@@ -116,6 +116,10 @@ part of this workflow yet. See [unplanned work](unplanned-work.md#workflow).
   whether I run it or add an exception. Do not work around the refusal.
 - **Stage files by path.** Never use `git add .`, `git add -A` or
   `git commit -a`.
+- **Never commit the sandbox's placeholders**, such as `.bashrc`, `.mcp.json` and
+  `.claude/agents`. Inside the sandbox, `git status` lists them as untracked, but
+  they are device files that do not exist outside it. Do not add them to an
+  ignore file, because that could hide a real file later.
 - **Never discard uncommitted work**, for example with `git reset --hard`,
   `git clean`, `git checkout --` or `git restore`. The working tree may contain
   my own changes. Leave them alone.
@@ -132,7 +136,7 @@ part of this workflow yet. See [unplanned work](unplanned-work.md#workflow).
   is left, which files changed, and which decisions are open. Remove the note
   when the step is ticked.
 - **The session start hook** (`.claude/helpers/current-step.cjs`) prints the
-  current step and the uncommitted changes, once it is set up in
+  current step and the uncommitted changes. It is set up in
   `.claude/settings.json`. It depends on the format in
   [Writing steps](plan/index.md#writing-steps) and on the plan's list in
   `doc/SUMMARY.md`. If either changes, update the hook and its tests too. Run
