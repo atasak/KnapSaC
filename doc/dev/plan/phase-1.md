@@ -34,7 +34,7 @@ Parts left for later are in [unplanned work](../unplanned-work.md#workflow).
 
 - [x] **Full review** (*Procedures* in doc/dev/claude.md).
 
-- [ ] 1I7: **Safe program and Git tests** (stands alone; R1). The current rule
+- [x] 1I7: **Safe program and Git tests** (stands alone; R1). The current rule
   puts test packages inside this repository. KnapSaC also searches parent
   directories for a repository, so a failed `git init` could make it change
   KnapSaC's own files. Change the rules in the work instructions and at the start

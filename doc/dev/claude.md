@@ -97,20 +97,39 @@ part of this workflow yet. See [unplanned work](unplanned-work.md#workflow).
   ([problem 2](problems.md#2-the-tests-affect-files-outside-the-project)). The
   sandbox does not reliably prevent this. `cargo check` and `cargo clippy` with
   `--all-targets` are fine, because they compile the tests without running them.
-- **The same applies to the program.** Until
+- **Only run the program with a temporary registry and temporary packages.**
+  This rule is permanent. It does not end when
   [problem 1](problems.md#1-add-and-download-overwrite-manifestjson) is fixed,
-  run it only with a temporary registry and package inside `target/claude/`.
+  because `initialize` still replaces any registry.
 - **Never test Git operations on this repository or a real remote.** Use
   temporary local repositories, also as remotes. Blocking `git push` for the AI
   does not block a push made by KnapSaC itself.
+- **Test the program and Git in a new directory outside every repository.** Make
+  it with `mktemp -d "$TMPDIR/knapsac-XXXXXX"`, and keep all files for the test
+  in it, including the registry, packages and remotes. Never put them inside this
+  repository, not even in `target/claude/`. KnapSaC and Git also search parent
+  directories for a repository, so after a failed `git init` they could change
+  KnapSaC's own files. Automated tests follow the
+  [conventions](conventions.md#tests).
+- **Before each run of the program or a Git test:**
+    - Check which repository root Git finds, with
+      `git -C <directory> rev-parse --show-toplevel` for each directory that the
+      run uses. For a bare repository, use `--absolute-git-dir` instead. The
+      result must be the intended test repository in the new directory. If there
+      should be no repository, Git must say that it found none. Otherwise, do not
+      run the test. Also do this for the new directory itself, before `git init`.
+    - Set the registry path explicitly, as an absolute path in the new directory.
+      Give it as an argument, such as `-r`. Do not rely on an existing
+      environment variable or a default path.
 
 ## Tools
 
 - **The check scripts** are in `dev/scripts/`: `check_links.py` and
   `all_checks.py`, which runs [all checks](procedures/all-checks.md).
 - **Temporary files** go in `target/claude/design/` or
-  `target/claude/implement/`. Remove only files that you created, or tracked
-  files that the step says to remove.
+  `target/claude/implement/`. Files for testing the program or Git go in a new
+  directory in `$TMPDIR` instead, as described under [Tests](#tests). Remove only
+  files that you created, or tracked files that the step says to remove.
 - **Edit the repository's files with the file tools.** A script may make a
   mechanical change to many files. Check `git status` and the diff afterwards.
 - **Use simple shell commands:** one command per call, without loops, `;`, `&&`

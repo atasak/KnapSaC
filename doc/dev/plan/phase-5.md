@@ -2,10 +2,17 @@
 
 This phase adds packages, from creating them to downloading them.
 
-Test Git operations **only with temporary local repositories**, including local
-remotes. Check the result of every `git` and compiler command. Commit only the
-intended files, and never change existing commits or push to an unexpected
-remote. **Do not port `Registry::publish` or `Registry::upload` from
+Run the program and test Git operations **only with temporary local
+repositories**, including local remotes. Put them and the registry in a new
+directory **outside every repository**, made with `mktemp -d` in `$TMPDIR`.
+Before each run, check which repository root Git finds, and set the registry
+path explicitly. These rules are permanent. The details are under
+[Tests](../claude.md#tests) in the work instructions. Automated tests follow the
+[conventions](../conventions.md#tests).
+
+Check the result of every `git` and compiler command. Commit only the intended
+files, and never change existing commits or push to an unexpected remote. **Do
+not port `Registry::publish` or `Registry::upload` from
 `module_deps_refactor_2` as they are.** See
 [their problems](../problems.md#git-and-data-safety).
 

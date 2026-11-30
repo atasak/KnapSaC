@@ -40,10 +40,14 @@ Reviews check new and changed code against this page.
   declares them with `#[cfg(test)] mod foo_test;`. They use the module's
   non-private interface. Do not split a test file by topic.
 - **Each test uses its own new temporary directory**, also in documentation
-  tests. Tests never use fixed names in a shared directory. They do not depend on
-  other tests or on their order.
+  tests. If it uses the program or Git, this directory is outside every
+  repository. Tests never use fixed names in a shared directory. They do not
+  depend on other tests or on their order.
 - **Tests do not use the network, the user's registry or the user's Git
-  settings.** Git tests use temporary local repositories, also as remotes.
+  settings.** They set the registry path explicitly. Git tests use temporary
+  local repositories, also as remotes. Before each operation that uses a
+  repository, they check that Git finds the intended repository root, or none if
+  there should be no repository.
 - **A test for an error checks for that specific error.** A failure during setup
   must not make the test pass.
 - **Use property tests where a rule holds for many inputs.** Examples are saving
