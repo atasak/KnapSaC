@@ -102,6 +102,8 @@ part of this workflow yet. See [unplanned work](unplanned-work.md#workflow).
 
 ## Tools
 
+- **The check scripts** are in `dev/scripts/`: `check_links.py` and
+  `all_checks.py`, which runs [all checks](procedures/all-checks.md).
 - **Temporary files** go in `target/claude/design/` or
   `target/claude/implement/`. Remove only files that you created, or tracked
   files that the step says to remove.

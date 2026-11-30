@@ -39,7 +39,7 @@ check. Parts left for later are in
       `.claude/agents` to `git status`. Never commit them. Check whether they
       also appear outside the sandbox. If so, the user can add the confirmed
       placeholders to `.git/info/exclude`.
-- [ ] 1I6: **Check scripts** (after 1I1, 1I3). Adapt `check_links.py` and
+- [x] 1I6: **Check scripts** (after 1I1, 1I3). Adapt `check_links.py` and
   `all_checks.py` from the other project. Leave out the checks for the game. A
   missing script or program must be reported as an error. `all_checks.py` must
   not run any tests until 2I1 allows it. Update the procedures to use the
@@ -47,11 +47,19 @@ check. Parts left for later are in
   and a wrong path in a skill, and passes on this project. `all_checks.py` shows
   the result of each check and reports tests as not run.
 
-  Note: waiting for the user to find the original scripts. If the original root
-  `CLAUDE.md` and `.cargo/config.toml` are found too, check whether anything in
-  them is useful here.
-
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
+
+  Note: three of all checks fail because of Rust code from before this phase.
+  *All checks* cannot be ticked until this is settled:
+    - **Formatting:** existing files are not formatted with `rustfmt`.
+    - **Clippy:** it stops at two warnings in `src/lib/src/utils.rs`. There may
+      be more.
+    - **API documentation:** the warnings in both crates include plain URLs and
+      `<VALUE>` in `src/tool/src/options.rs`. `clap` also uses these comments for
+      the help, so check the help after changing them.
+
+  Recommendation: discuss these as review findings, and fix them in one step
+  before *All checks*, without changing what the program does.
 
 - [ ] **All checks** (*Procedures* in doc/dev/claude.md).
 

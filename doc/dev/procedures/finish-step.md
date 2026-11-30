@@ -13,15 +13,13 @@ Run only the checks for what changed:
 | Rust code, **once step 2I1 allows tests** | The tests of the changed modules |
 | Documentation comments or the public interface | `cargo doc --workspace --no-deps`, without warnings. **Once step 2I1 allows tests**, also the documentation tests of the changed crate |
 | Commands or their help | Compare the changed commands with the [design](../../design/command-line-interface.md). Update `man.txt` only as the plan describes. |
-| Pages in `doc/` | `mdbook build doc`, and check the changed links and their `#section` parts |
+| Pages in `doc/`, `CLAUDE.md` or skills | `mdbook build doc` and `python3 dev/scripts/check_links.py` |
+| The scripts in `dev/scripts/` | Run the changed script. Check that it finds a problem that should be found. |
 | The session start hook, `doc/SUMMARY.md` or the step format | `node --test .claude/helpers/current-step.test.cjs` and `node .claude/helpers/current-step.cjs` |
 
 **Until step 2I1 allows tests, do not run `cargo test` in any form.** Say in the
 handover that the tests were not run. See *Tests* in the
 [work instructions](../claude.md#tests).
-
-`mdbook build` reports missing pages in `SUMMARY.md`, but not other broken
-links. Check those by hand until the link check from step 1I6 is available.
 
 Fix a failing check and run it again. If the fix needs a decision, ask the user.
 If existing code causes a warning, do not add unrelated fixes to the step.
