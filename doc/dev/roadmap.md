@@ -66,7 +66,7 @@ These tasks do not depend on the decision about the branch.
 |---|---|---|
 | 0.1 | **Make the tests safe.** Give each test its own temporary directory. Replace clones from GitHub with local test repositories. Make `should_panic` tests check for the intended error, and make `test_save` work on its own. Then run the full test suite, including the documentation tests, and record the results. | – |
 | 0.2 | **Stop `add` and `download` from overwriting `manifest.json`.** Never replace a file that is not a valid KnapSaC manifest. Check everything before writing. Test a new file, a KnapSaC manifest, another tool's file, a downloaded manifest, and a failed save. If `add` and `download` will not be kept, they can be disabled instead. | 0.1 |
-| 0.3 | Decide whether to commit `Cargo.lock` (recommended, because the project contains a program). Run builds and tests automatically on every supported platform. | 0.1 for tests |
+| 0.3 | Run builds and tests automatically on every supported platform. | 0.1 for tests |
 | 0.4 | If the current commands will be used before they are replaced, fix [problems 3 to 8](problems.md#confirmed-defects) and test each fix. Otherwise, make sure the new code does not have the same problems. | 0.1, and the answer to D3 |
 
 ### Phase 1: build the foundation

@@ -200,18 +200,6 @@ run them normally until they are safe.
   computer.
 - **Missing section:** the script does not run `search --help`.
 
-### 10. Dependency versions are not locked
-
-**Severity:** low. **Verified:** Git's ignore rules were checked with
-`git check-ignore`. The effect on later builds was found by reading.
-
-- **Location:** `.gitignore` and the `Cargo.toml` files.
-- **Trigger:** building from a fresh checkout.
-- **Consequence:** `Cargo.lock` is ignored by Git. Cargo can therefore choose
-  different compatible versions over time, and a later build can behave
-  differently or fail. The current versions do compile. This matters because the
-  repository contains a program, not only a library.
-
 ## Differences from the design
 
 The [comparison of features](implemented.md#features-in-the-design) lists
