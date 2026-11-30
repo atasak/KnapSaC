@@ -6,9 +6,10 @@ Decoupling Dependency Management from Programming Languages and Ecosystems*
 (Radboud University Nijmegen, 2023). The thesis applies it to the programming
 language Single Assignment C (SaC).
 
-This book has three sections:
+This book contains:
 
-- [Design](design/README.md): the design of KnapSaC.
-- [Design rationale](design/rationale.md): the reasoning behind that design.
-- [Implementation status](status/README.md): what is implemented, which
-  problems are known, and what remains to be done.
+- [Design](design/README.md): the design of KnapSaC, including the
+  [reasoning behind it](design/rationale.md).
+- [Development](dev/README.md): what is implemented, which problems are known,
+  and what remains to be done.
+- [Thesis](thesis.md): the thesis that the design comes from.

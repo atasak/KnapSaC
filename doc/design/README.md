@@ -1,3 +1,102 @@
 # Design
 
-The content of this page is still to be written.
+This section documents the design of KnapSaC from Job Cuppen's master's thesis,
+*Language-Agnostic Dependency Management* (version of 6 June 2023). You do not
+need to have read the thesis.
+
+> These pages describe **the design in the thesis**, which may differ from the
+> code. The thesis itself says that its implementation deviates slightly from
+> its descriptions (§10.4). Remarks such as "not implemented" come from the thesis
+> and describe the situation in 2023. For the current state, see
+> [Development](../dev/README.md).
+
+## The design in brief
+
+KnapSaC keeps track of which modules a program depends on and where their build
+artifacts are. Compilers ask KnapSaC for this information, so a language can use
+it without changing its syntax or parser.
+
+```text
+   developer / maintainer              compiler (such as sac2c)
+       |            ^                      |            ^
+       | commands   | choices to make      | commands   | paths, yes/no
+       v            |                      v            |
+   +------------------------------------------------------------+
+   |  KnapSaC       command-line tool                           |
+   |  KnapSaC-lib   Rust library that implements the commands   |
+   +------------------------------------------------------------+
+       |                     |                       |
+       v                     v                       v
+   registry             package directories     remote Git
+   (one JSON file)      (local Git repos)       repositories
+```
+
+This diagram combines §7.2, §8.1, ch. 10 and Appendix B. It is not a figure from
+the thesis.
+
+The main ideas are:
+
+- **Dependencies do not have to be packages.** There are
+  [three kinds of module](concepts-and-terminology.md#kinds-of-module). *Stray*
+  modules are known only by name and output location. *Standalone* modules are
+  tracked by source path. *Package* modules belong to a package with a version.
+  An *executable* can have dependencies, but cannot be one.
+- **Choices are remembered.** If a name could refer to several modules, the
+  developer chooses one. KnapSaC
+  [stores the choice](dependency-resolution.md#resolving-a-module-name) for later
+  builds.
+- **Guarantees depend on the kind of module.** Package modules may depend only on
+  other package modules. They are the only kind meant to be reproducible on
+  other machines. Their design still has
+  [important gaps](packages-and-versioning.md#gaps-and-contradictions).
+- **Packages use Git.** Versions are Git tags, and packages are shared through
+  remote Git repositories.
+- **The linker must use the chosen libraries.** This requires
+  [linking by absolute path](sac-compiler-integration.md#change-v-link-by-absolute-path),
+  which the thesis designs but did not implement.
+
+## Pages
+
+| Page | Contents |
+|---|---|
+| [Design rationale](rationale.md) | Goals, requirements, decisions, alternatives and trade-offs |
+| [Concepts and terminology](concepts-and-terminology.md) | Terms, kinds of module, and packages |
+| [Registry format](registry-format.md) | The JSON file, its fields, and rules for consistency |
+| [Packages and versioning](packages-and-versioning.md) | Identity, storage, versions, the manifest, builds, and the life of a package |
+| [Dependency resolution](dependency-resolution.md) | Allowed dependencies, finding modules, reproducibility and safety |
+| [Command-line interface](command-line-interface.md) | All commands, and operations without a command |
+| [Compiler integration](compiler-integration.md) | What any compiler needs to do to use KnapSaC |
+| [SaC compiler integration](sac-compiler-integration.md) | The five changes to `sac2c` |
+| [Limitations and future work](limitations-and-future-work.md) | Limitations and ideas named in the thesis |
+
+Start with the rationale and concepts. Before implementing something, also read
+**Gaps and contradictions** on the relevant page. These sections list decisions
+that the thesis leaves open.
+
+## References and labels
+
+- "§8.1", "ch. 10" and "B.12" refer to a section, chapter and appendix section
+  of the thesis. Figure and footnote numbers are also those of the thesis.
+- Page numbers are the printed ones. For numbered pages, add 7 to get the page in
+  the PDF: printed page 40 is PDF page 47.
+- Anything marked as inferred, implied, suggested or a consequence is an
+  interpretation, not a statement from the thesis. The same applies to
+  suggestions and consequences under "Gaps and contradictions".
+- The examples come from the thesis, sometimes combined or shortened. The text
+  says when examples are combined.
+- Chapter 10 is titled "Contribution VI", but it is the *fourth* contribution
+  (§1.4, ch. 9). "VI" is probably a mistake for "IV".
+
+## Parts of the thesis used
+
+| Part of the thesis | Use in this section |
+|---|---|
+| Ch. 1 and 3: introduction and problems | Only the goals and problems, in the rationale |
+| Ch. 2: terminology | Concepts and terminology |
+| Ch. 4: npm and Nix | Not covered; lessons come from later chapters |
+| Ch. 5: versioning schemes | Only the conclusions that affect the design |
+| Ch. 6: common features | Only the requirements and lessons behind them |
+| Ch. 7, 8 and 10, and Appendices A and B: design and implementation | Covered |
+| Ch. 9: SaC | Only what is needed for the compiler changes |
+| Ch. 11: related work | Only ideas that affect the design or future work |
+| Ch. 12 and 13: conclusion and future work | Covered, except for the code size figures in ch. 12 |
