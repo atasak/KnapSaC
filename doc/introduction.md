@@ -11,5 +11,5 @@ This book contains:
 - [Design](design/README.md): the design of KnapSaC, including the
   [reasoning behind it](design/rationale.md).
 - [Development](dev/README.md): what is implemented, which problems are known,
-  what remains to be done, and the current [plan](dev/plan.md).
+  the [implementation plan](dev/plan/index.md), and how we work.
 - [Thesis](thesis.md): the thesis that the design comes from.

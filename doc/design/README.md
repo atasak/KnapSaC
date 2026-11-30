@@ -1,14 +1,18 @@
 # Design
 
-This section documents the design of KnapSaC from Job Cuppen's master's thesis,
-*Language-Agnostic Dependency Management* (version of 6 June 2023). You do not
-need to have read the thesis.
+This section is the **source of truth** for the design of KnapSaC. It started
+from Job Cuppen's master's thesis, *Language-Agnostic Dependency Management*
+(version of 6 June 2023), which is now background. You do not need to have read
+it.
 
-> These pages describe **the design in the thesis**, which may differ from the
-> code. The thesis itself says that its implementation deviates slightly from
-> its descriptions (§10.4). Remarks such as "not implemented" come from the thesis
-> and describe the situation in 2023. For the current state, see
-> [Development](../dev/README.md).
+> These pages describe **the design in the thesis**, unless they say that
+> KnapSaC does something differently. When a gap is settled, the page is updated
+> with the new design and how it differs from the thesis.
+>
+> **The code may differ from the design.** The thesis itself says that its
+> implementation deviates slightly from its descriptions (§10.4). Remarks such
+> as "not implemented" come from the thesis and describe the situation in 2023.
+> For the current state, see [Development](../dev/README.md).
 
 ## The design in brief
 

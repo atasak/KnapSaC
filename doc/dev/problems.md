@@ -219,7 +219,7 @@ everything. These differences have the greatest effect:
 
 **The registry formats are incompatible.** Changing the types in the code is not
 enough. Existing registries and manifests must be converted, or their users must
-be told to start again. That is a [decision for the project](roadmap.md#decisions).
+be told to start again. That is a [decision for the project](plan/phase-3.md).
 
 ## Uncertain concerns
 
