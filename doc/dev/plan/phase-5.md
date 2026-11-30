@@ -20,6 +20,10 @@ Points for the design steps:
   [gaps](../../design/packages-and-versioning.md#git-and-the-manifest).
 - **Errors.** What happens after an error in each operation? See the
   [gaps](../../design/packages-and-versioning.md#gaps-and-contradictions).
+- **Download directories** (R8). Do their names still need `nanoid`? The old code
+  used version 0.4.0, and 4I5 may have removed it. If it is still needed, using
+  version 0.5.0 or newer becomes its own step. That step reads the release notes
+  and checks the format of the identifiers.
 
 - [ ] **Design check** (*Procedures* in doc/dev/claude.md).
 

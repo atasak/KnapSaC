@@ -27,8 +27,10 @@ phase 3 or later. Formatting, Clippy and API documentation may still have their
   tests and the full test suite.
 
   When the tests are safe, remove the ban on running them from the root
-  `CLAUDE.md`, the work instructions, the procedures and `all_checks.py`.
-  Keep the rules about running the program and testing Git operations.
+  `CLAUDE.md`, the work instructions, the procedures and `all_checks.py`. Ask the
+  user to remove the rules against `cargo test` and `cargo t` from
+  `.claude/settings.json` before the first approved run. Keep the rules about
+  running the program and testing Git operations.
 
   *Done when:* no test uses a shared path or the network, each unit test also
   passes on its own, `cargo test --workspace` passes twice in a row, the results

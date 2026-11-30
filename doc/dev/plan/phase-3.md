@@ -23,7 +23,11 @@ Points for the design steps:
   converted? Must the current commands keep working? Will they be used before
   they are replaced, or should `add` and `download` be disabled? Needed for 2I2
   and 2I4. If problems 3 to 8 are not fixed in the current commands, the new code
-  must avoid them.
+  must avoid them. When is each current command removed, how does the program
+  keep compiling until then, and what happens to `initialize`? The steps assume
+  that the new data model is built next to the old one, and that 4I5 replaces all
+  current commands at once (R16). `download` is then not available until 5I7. If
+  that is a problem, change the steps. Each answer needs a matching step.
 - **Registry format.** How should package module dependencies be stored? How are
   locks, format versions and paths handled? See the
   [gaps](../../design/registry-format.md#gaps-and-contradictions).
@@ -39,14 +43,26 @@ Points for the design steps:
   explains why. Remove *Known failures* from the procedure, and the references to
   it. *Done when:* formatting, Clippy and API documentation pass, all tests pass,
   and the help is the same as before.
+- [ ] 3I5: **Update `git2`** (after 2I1, 3I4; R6). Update it from 0.14.4 to
+  0.21.0, or a newer version if there is one. Read the release notes first. Also
+  read the advisories for CVE-2024-24575 and CVE-2024-24577, and record whether
+  they affect KnapSaC. According to its changelog, `git2` 0.18.2 fixed them by
+  updating `libgit2`. Since 0.21.0, HTTPS and SSH are off by default. Enable
+  HTTPS, and ask the user whether SSH is needed. Test cloning and finding
+  repositories with temporary local repositories. Ask the user before any test
+  over HTTPS, because it needs the network. *Done when:* the tests pass, the
+  program is built with HTTPS, and the result for both advisories is in
+  [Known problems](../problems.md).
 - [ ] 2I2: **Safe `manifest.json`** (this phase's design; after 2I1). Stop `add`
   and `download` from overwriting the file
   ([problem 1](../problems.md#1-add-and-download-overwrite-manifestjson)). Never
   replace a file that is not a valid KnapSaC manifest, and keep the contents of
   one that is. Check everything before writing. If the design disables `add` and
   `download`, do that instead. *Done when:* tests cover a new file, a KnapSaC
-  manifest, another tool's file, a downloaded manifest and a failed save. If the
-  commands are disabled, tests show that they change nothing.
+  manifest, another tool's file, a downloaded manifest, a failed save, and a
+  directory that is not a repository but is inside one (R1). In that last case,
+  nothing changes in the parent repository, and no manifest is created there. If
+  the commands are disabled, tests show that they change nothing.
 - [ ] 2I4: **Other problems in the current commands** (this phase's design; after
   2I1, 2I2). If the design says that the current commands will be used before
   they are replaced, split this step and fix
@@ -56,8 +72,10 @@ Points for the design steps:
 - [ ] 3I1: **Data model** (this phase's design; after 2I1). Port the registry,
   modules and dependencies from `module_deps_refactor_2`. Use the
   [designed JSON format](../../design/registry-format.md), including versions in
-  package dependencies. Follow the decision about existing data. Add tests for
-  loading and saving each example in the design.
+  package dependencies. Follow the decision about existing data. **Build this
+  next to the old data model** (R16). In this phase, the program keeps using only
+  the old one. Old and new code must never use the same registry file. Add tests
+  for loading and saving each example in the design.
 - [ ] 3I2: **Reliable storage** (this phase's design; after 3I1). Keep the
   registry path configurable, and return errors instead of crashing. Protect
   files from partial writes and simultaneous changes. Handle paths consistently.

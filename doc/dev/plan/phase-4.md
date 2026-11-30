@@ -18,7 +18,22 @@ Points for the design steps:
 
 - [ ] **Design check** (*Procedures* in doc/dev/claude.md).
 
-- [ ] 4I1: **Items** (this phase's design; after 3I2, 3I3). Implement
+- [ ] 4I5: **Switch to the new registry** (this phase's design; after 2I4, 3I1,
+  3I2, 3I3; R16). In one step, remove all current commands and the old data
+  model, and make the program use the new registry. Old and new commands must
+  never use the same file, because the formats are incompatible, and `add`,
+  `remove` and `search` work differently in the design. Follow phase 3's
+  decisions about existing data, the current commands and `initialize`. Never
+  overwrite an old registry without the user's permission. Remove dependencies
+  that are no longer used. *Done when:* no old command or data model is left, the
+  build and tests pass, and a test shows that an old registry is handled as
+  designed.
+- [ ] 4I6: **Update `clap`** (after 4I5; R7). Update it from 3.2.25 to 4.6.10, or
+  a newer version if there is one, before adding new commands. Read the release
+  notes first. Version 4.0 removed `parse(from_os_str)` and changed the help
+  layout. Version 4.6 needs Rust 1.85. *Done when:* the build and tests pass, and
+  the user has seen the differences between the help before and after.
+- [ ] 4I1: **Items** (this phase's design; after 3I2, 3I3, 4I5, 4I6). Implement
   [`add`, `mark-as-module`, `remove`, `get` and `has`](../../design/command-line-interface.md#item-commands)
   for modules and executables. Renaming a module must update dependencies on it,
   or be refused. Test exit codes and repeated calls.
