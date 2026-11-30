@@ -18,11 +18,13 @@ test. No deny rule was tried in Claude Code. How rules match comes from the
 reviewer's reading of its documentation.
 
 **Decisions so far:** the user agreed with the recommendations of R1 to R4, R6 to
-R8 and R10. They are planned together with the other findings. R5 (failing checks
-in older code) is planned as step 3I4, because there is no coding in phases 1 and
-2. R10 also settles that the workflow's own scripts may be fixed in phase 1. For
-R9, graft will be **repaired and kept**, because it saves many tokens as the
-project grows. R11 to R21 are not decided yet.
+R8, R10, R11 and R15. They are planned together with the other findings. R5
+(failing checks in older code) is planned as step 3I4, because there is no coding
+in phases 1 and 2. R10 also settles that the workflow's own scripts may be fixed
+in phase 1. For R9, graft will be **repaired and kept**, because it saves many
+tokens as the project grows. R14 (use `--locked` in the Cargo checks) was
+rejected, because an updated `Cargo.lock` is not a big problem. R12, R13 and R16
+to R21 are not decided yet.
 
 ### Safety
 
@@ -145,11 +147,6 @@ project grows. R11 to R21 are not decided yet.
   changes. The automatic hook runs outside the sandbox and is not affected.
   *Recommendation:* leave out untracked device files by checking the file type,
   not by using a list of names.
-- **R14: Cargo checks can change `Cargo.lock` and still pass (low, missing option
-  confirmed).** Clippy, build, doc and test in `all_checks.py` do not use
-  `--locked`. If `Cargo.toml` and the lock file disagree, Cargo can update the
-  lock file. This was not tested.
-  *Recommendation:* add `--locked` to all four, also in the procedure.
 - **R15: a missing tool can be shown as failed (low, confirmed by reading).**
   `all_checks.py` shows "not run" only if a command cannot start. If Cargo
   starts but Clippy or `rustfmt` is missing, the result is **FAILED**. The exit
