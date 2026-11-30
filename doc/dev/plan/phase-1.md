@@ -71,6 +71,18 @@ Parts left for later are in [unplanned work](../unplanned-work.md#workflow).
   empty cache. Only test the deny rules with commands that do no harm if a rule
   does not work. **Never use `cargo test` for this.** Compare its rules with
   Claude Code's documentation instead.
+
+  **Note: not finished.**
+    - **Done:** the proposal is in `target/claude/implement/settings.json`, which
+      Git ignores. Its rules were compared with Claude Code's documentation and,
+      by reading, with the procedures' commands. None of it has been tested.
+    - **Left:** the user reviews and installs the proposal. Then do the checks
+      under 1I8 in [To review](../to_review.md#steps) in a new session, commit
+      `.claude/settings.json` and tick the step.
+    - **Changed files:** `doc/dev/claude.md` (*Tools*), `doc/dev/to_review.md` and
+      this file.
+    - **Open decisions:** the choices under 1I8 in To review. Add `crates.io`
+      again only if the download check needs it.
 - [ ] 1I9: **Reliable session start hook** (after 1I4; R10, R12, R13). Fix
   `.claude/helpers/current-step.cjs`:
     - Only report a finished phase if *Wrap-up* is ticked and no checkbox is open

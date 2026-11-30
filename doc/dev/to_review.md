@@ -18,6 +18,86 @@ any decisions, and anything left undone.
     - **Decision:** the [code conventions](conventions.md#tests) now have the
       same rules for automated tests. These do not have to use the `mktemp`
       command, but check the repository root themselves. 2I1 has to follow this.
+- **1I8: Safer settings. Not finished:** the settings are not installed or
+  tested. The proposal is in `target/claude/implement/settings.json`, and the new
+  text is under *Tools* in the [work instructions](claude.md#tools). No tests were
+  changed, removed or run.
+    - **Decide:** are these choices right?
+        - **All of `git checkout` is blocked**, because a pattern cannot tell a
+          path from a branch. `git switch` replaces it, and no procedure uses it.
+          This also applies in temporary test repositories.
+        - **`git -C <directory> push` is blocked for every directory**, so also
+          between temporary test repositories. The rule also matches other
+          `git -C` commands with the separate word `push`, for example in a commit
+          message. A rule for only `git -C .` would miss absolute paths.
+        - **`git stash pop` is blocked too.** It removes a stash, which could be
+          the user's. `list`, `show` and `apply` still work.
+        - **Cargo cannot write `.global-cache`.** SQLite also needs to create a
+          temporary file next to it, so it would need write access to all of
+          `~/.cargo`. Cargo uses this file to track which downloads are used, so a
+          Cargo outside the sandbox may delete downloads that are only used inside
+          it. They are then downloaded again. With `--verbose`, Cargo may warn
+          about this.
+        - **`crates.io` is removed.** The index gives `static.crates.io` as the
+          download address. `crates.io` is only its address for the web API.
+        - **The Cargo credentials are blocked for the sandbox and, with `Read`
+          rules, for the file tools.** These rules also block editing them.
+    - **Known gaps:**
+        - The rules miss other forms, such as `cargo --locked test`,
+          `git -c <setting> push`, `git add -v .`, `git commit -m "…" -a -- <file>`
+          and commands in scripts.
+        - `.claude/helpers` is only protected from shell commands, so the file
+          tools can still change it. A Git command that has to change files there,
+          such as a branch switch, can fail halfway. The user runs it instead.
+        - Cargo must be able to write to `registry` and `git`. A sandboxed command
+          can therefore change sources that Cargo later builds outside the
+          sandbox. The same applies to `target/`.
+        - Lists from all active settings files are combined. Another file can
+          therefore add access to all of `~/.cargo` or to `crates.io`.
+        - The documentation does not say what happens with a `denyRead` path that
+          does not exist, or give an example of one file in `allowWrite`. Neither
+          credentials file exists now. Both lock files exist, and must exist for
+          their rules to work.
+    - **Install** (the user, in a terminal, in the project's root). Claude Code can
+      apply changes to settings in open sessions, so close those first:
+        1. `cp .claude/settings.json target/claude/implement/settings-before-1I8.json`
+        2. `cp target/claude/implement/settings.json .claude/settings.json`
+        3. Start a new session. If every command fails, close it, copy the file
+           from step 1 back, and report the error.
+    - **Check in the new session.** Run each command as it is, one per call. All
+      are harmless if a rule does not work. Stop if a result is not as expected.
+        1. The hook printed the current step. `/status` shows no settings errors,
+           and `/permissions` lists all new rules, including the `cargo test` and
+           `cargo t` rules. Do not run those.
+        2. The *Config* tab of `/sandbox` shows both blocked write paths and both
+           credentials paths. It does not allow writing to all of `~/.cargo`, or
+           access to `crates.io`. If it does, find the other settings file.
+        3. `find .claude/helpers ~/.cargo/bin ~/.cargo -maxdepth 0 -writable`
+           prints nothing. It only checks access and writes nothing. The same for
+           `find .claude/helpers -type f -writable`.
+        4. `find ~/.cargo/registry ~/.cargo/git ~/.cargo/.package-cache ~/.cargo/.package-cache-mutate -maxdepth 0 -writable`
+           prints all four paths.
+        5. `cargo check --workspace`, `cargo build --workspace` and
+           `cargo update --dry-run --verbose` work. A warning about last-use data
+           is expected. Report any other new warning.
+        6. `mktemp -d "$TMPDIR/knapsac-XXXXXX"` prints a new directory. In the next
+           two commands, replace `<directory>` with it.
+           `git -C <directory> rev-parse --show-toplevel` must find no repository.
+           Otherwise, stop.
+        7. `env CARGO_HOME=<directory> cargo fetch --locked` downloads everything
+           into this empty cache. The user has to approve this one exception to
+           the rule against a variable in front of a command. If Claude Code asks
+           for access to another host, refuse it. Only if the download fails
+           because of `crates.io`, add it to the settings again and repeat this
+           check.
+        8. A permission rule refuses `git checkout -h`, `git stash -h` and
+           `git -C . push -h`. If a rule does not work, they only print help. The
+           same for `git add -u --dry-run` and `git add ./ --dry-run`, which
+           otherwise only list files. Never run the other blocked commands, not
+           even with `-h`. Only compare their rules with the documentation.
+        9. `git status` and `git diff` still work. The commit that finishes the
+           step, with `git add <files>` and `git commit -F <file> -- <files>`,
+           checks the commands from the procedures.
 
 ## Review findings
 
