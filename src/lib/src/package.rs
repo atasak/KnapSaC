@@ -32,7 +32,7 @@ impl Package {
     /// ```
     /// # use std::env;
     /// # use git2::Repository;
-    /// # use knapsac_lib::package::Package;
+    /// # use lib::package::Package;
     ///
     /// let path = env::temp_dir().join("mock_package_known");
     /// Repository::init(&path);
@@ -44,7 +44,7 @@ impl Package {
     /// ```rust, should_panic
     /// # use std::{env, fs};
     /// # use git2::Repository;
-    /// # use knapsac_lib::package::Package;
+    /// # use lib::package::Package;
     ///
     /// let path = env::temp_dir().join("not_a_repository");
     /// assert!(Repository::discover(&path).is_err());
@@ -88,7 +88,7 @@ impl Package {
     /// ```
     /// # use std::env;
     /// # use url::Url;
-    /// # use knapsac_lib::package::Package;
+    /// # use lib::package::Package;
     ///
     /// let url = Url::parse("https://github.com/jcuppen/JSON");
     /// let path = env::temp_dir();
@@ -102,7 +102,7 @@ impl Package {
     /// ```rust, should_panic
     /// # use std::env;
     /// # use url::Url;
-    /// # use knapsac_lib::package::Package;
+    /// # use lib::package::Package;
     ///
     /// let url = Url::parse("https://github.com/jcuppen/JSON");
     /// let path = env::temp_dir().join("invalid_dir");
@@ -114,7 +114,7 @@ impl Package {
     /// ```rust, should_panic
     /// # use std::{env, fs};
     /// # use url::Url;
-    /// # use knapsac_lib::package::Package;
+    /// # use lib::package::Package;
     ///
     /// let url = Url::parse("https://github.com/jcuppen/JSON").unwrap();
     /// let path = env::temp_dir().join("invalid.txt");
@@ -160,7 +160,7 @@ impl Package {
     /// # use std::env;
     /// # use std::path::{Path, PathBuf};
     /// # use git2::Repository;
-    /// # use knapsac_lib::package::Package;
+    /// # use lib::package::Package;
     ///
     /// let package_path = env::temp_dir().join("mock_package_known");
     /// Repository::init(&package_path);
@@ -174,7 +174,7 @@ impl Package {
     /// ```rust, should_panic
     /// # use std::env;
     /// # use git2::Repository;
-    /// # use knapsac_lib::package::Package;
+    /// # use lib::package::Package;
     ///
     /// let package_path = env::temp_dir().join("mock_package_known");
     /// Repository::init(&package_path);
@@ -196,8 +196,8 @@ impl Package {
     /// # use std::env;
     /// # use git2::Repository;
     /// # use url::Url;
-    /// # use knapsac_lib::package::Package;
-    /// # use knapsac_lib::dependency::Dependency;
+    /// # use lib::package::Package;
+    /// # use lib::dependency::Dependency;
     ///
     /// let url = Url::parse("https://github.com/jcuppen/JSON");
     /// let path = env::temp_dir().join("mock_package_known");
@@ -234,8 +234,8 @@ impl Package {
     /// # use std::env;
     /// # use git2::Repository;
     /// # use url::Url;
-    /// # use knapsac_lib::dependency::Dependency;
-    /// # use knapsac_lib::package::Package;
+    /// # use lib::dependency::Dependency;
+    /// # use lib::package::Package;
     ///
     /// let url = Url::parse("https://github.com/jcuppen/JSON");
     /// let path = env::temp_dir().join("mock_package_known");
@@ -267,8 +267,8 @@ impl Package {
     /// # use std::path::PathBuf;
     /// # use git2::Repository;
     /// # use url::Url;
-    /// # use knapsac_lib::module::Module;
-    /// # use knapsac_lib::package::Package;
+    /// # use lib::module::Module;
+    /// # use lib::package::Package;
     ///
     /// let url = Url::parse("https://github.com/jcuppen/JSON");
     /// # assert!(url.is_ok());
@@ -285,8 +285,8 @@ impl Package {
     /// # use std::env;
     /// # use std::path::PathBuf;
     /// # use git2::Repository;
-    /// # use knapsac_lib::module::Module;
-    /// # use knapsac_lib::package::Package;
+    /// # use lib::module::Module;
+    /// # use lib::package::Package;
     ///
     /// let package_path = env::temp_dir().join("mock_package_known");
     /// Repository::init(&package_path);
@@ -351,8 +351,8 @@ impl Package {
     /// # use std::path::PathBuf;
     /// # use git2::Repository;
     /// # use url::Url;
-    /// # use knapsac_lib::module::Module;
-    /// # use knapsac_lib::package::Package;
+    /// # use lib::module::Module;
+    /// # use lib::package::Package;
     ///
     /// let url = Url::parse("https://github.com/jcuppen/JSON");
     /// # assert!(url.is_ok());

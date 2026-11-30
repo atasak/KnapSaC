@@ -20,7 +20,7 @@ impl Module {
     /// # Examples
     /// ```
     /// # use std::path::PathBuf;
-    /// # use knapsac_lib::module::Module;
+    /// # use lib::module::Module;
     ///
     /// let module_path: PathBuf = ["src", "a.sac"].iter().collect();
     /// let module = Module::create(module_path, Some("a".to_string()));
@@ -29,7 +29,7 @@ impl Module {
     /// if no identifier is provides it will default to the file stem
     /// ```
     /// # use std::path::PathBuf;
-    /// # use knapsac_lib::module::Module;
+    /// # use lib::module::Module;
     ///
     /// let module_path: PathBuf = ["src", "a.sac"].iter().collect();
     /// let module = Module::create(module_path, None);
@@ -40,7 +40,7 @@ impl Module {
     /// Panics when received path is absolute
     /// ```rust, should_panic
     /// # use std::env;
-    /// # use knapsac_lib::module::Module;
+    /// # use lib::module::Module;
     ///
     /// let module_path = env::temp_dir();
     /// Module::create(module_path, Some("a".to_string()));
