@@ -17,10 +17,12 @@ Phase 1, full review. *Confirmed* means checked in the files or with a harmless
 test. No deny rule was tried in Claude Code. How rules match comes from the
 reviewer's reading of its documentation.
 
-**Decisions so far:** the user agreed with the recommendations of R1 to R4. They
-are planned together with the other findings. R5 (failing checks in older code)
-is planned as step 3I4, because there is no coding in phases 1 and 2. R6 to R21
-are not decided yet.
+**Decisions so far:** the user agreed with the recommendations of R1 to R4, R6 to
+R8 and R10. They are planned together with the other findings. R5 (failing checks
+in older code) is planned as step 3I4, because there is no coding in phases 1 and
+2. R10 also settles that the workflow's own scripts may be fixed in phase 1. For
+R9, graft will be **repaired and kept**, because it saves many tokens as the
+project grows. R11 to R21 are not decided yet.
 
 ### Safety
 
@@ -97,15 +99,21 @@ are not decided yet.
 
 ### Scripts and tools
 
-- **R9: graft has no tools (medium, confirmed; cause unknown; found in 1I5).**
-  `/mcp` shows graft as "no tools · connected" under the project's `.mcp.json`.
-  The AI's tool search finds none either. The Read tool does not find
-  `.mcp.json`. In the sandbox, it is only a placeholder. There is no `graft/`
-  directory in the root, where graft's skill says the index is. A missing index
-  is one possible cause, but this is not confirmed.
-  *Recommendation:* the user checks graft's command, arguments and config
-  location in `/mcp`, and runs `ls -la .mcp.json graft` outside the sandbox. Then
-  decide whether to repair or disable it. The workflow does not need it.
+- **R9: graft has no tools (medium, reproduced; found in 1I5).** `/mcp` showed
+  graft as "no tools · connected". The project had no index. In a temporary copy
+  of the code, `graft mcp <dir>` (graft 0.21.1) offered no tools without an index
+  and six tools after `graft build`. With `graft mcp --brains`, it offers no
+  tools in this project, even with an index. That option only serves a paired
+  Trail workspace.
+  *Done:* built the index in `graft/` with
+  `graft build --no-gitignore --no-ignore`, and added `/graft/` to `.gitignore`.
+  This needs no API key and does not use an LLM. `graft mcp` now offers six tools
+  for this project when started directly.
+  *Still to do:* the user reconnects graft in `/mcp` and checks that its command
+  does not use `--brains`. Find out where graft is configured, because `/mcp`
+  names the project's `.mcp.json`, but the Read tool does not find that file.
+  Then the AI calls one of the tools. Also describe how to build the index in the
+  work instructions, because a new clone does not have one.
 - **R10: the hook can wrongly say that a phase is finished (medium,
   reproduced).** `report` in `.claude/helpers/current-step.cjs` says that every
   step is ticked for an empty phase file, for `* [ ] 1I1: …`, and for a ticked
