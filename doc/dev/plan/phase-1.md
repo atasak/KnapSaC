@@ -33,12 +33,13 @@ check. Parts left for later are in
       restores the graft setting in `settings.local.json`. Then commit
       `.claude/settings.json`.
     - Check that a new session prints the current step and can use graft.
-    - Run `cargo check --workspace` in the sandbox with a new, empty target
-      directory. An earlier run passed, but everything was already built.
     - The sandbox adds placeholders such as `.bashrc`, `.mcp.json` and
       `.claude/agents` to `git status`. Never commit them. Check whether they
       also appear outside the sandbox. If so, the user can add the confirmed
       placeholders to `.git/info/exclude`.
+
+  Done: `cargo check --workspace` passed in the sandbox with a new, empty target
+  directory.
 - [x] 1I6: **Check scripts** (after 1I1, 1I3). Adapt `check_links.py` and
   `all_checks.py` from the other project. Leave out the checks for the game. A
   missing script or program must be reported as an error. `all_checks.py` must
