@@ -1,0 +1,7 @@
+- Create a mkBook setup in the doc directory
+- Read thesis and create documentation of relevant parts
+  - Skip context and other package managers
+  - Summarize reasoning behind the design
+  - Document the design
+- The KnapSac-lib directory contans part of the project that has been split off. I want to merge everything into one repository.
+- Check and document what has been implemented, what problems persist in the implementation, and what still needs to happen

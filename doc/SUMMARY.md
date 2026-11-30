@@ -16,4 +16,5 @@
   - [What is implemented](dev/implemented.md)
   - [Known problems](dev/problems.md)
   - [Remaining work](dev/roadmap.md)
+  - [Plan](dev/plan.md)
 - [Thesis](thesis.md)
