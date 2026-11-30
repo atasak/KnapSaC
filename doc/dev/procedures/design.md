@@ -5,8 +5,9 @@ Used when the user asks for the next design step. In Claude Code: `/design`.
 ## Find the step
 
 - Run `node .claude/helpers/current-step.cjs --design`. It prints the first open
-  design step or *Design steps* item in the plan. If it cannot find one because
-  of an error, look in the phase files, in the order of `doc/SUMMARY.md`.
+  design step in the plan, or the first open *Design steps* item with its
+  points. If it cannot find one because of an error, look in the phase files, in
+  the order of `doc/SUMMARY.md`.
 - If the user names a step or phase, use that one instead.
 - Read the steps it builds on and the design pages it affects, including
   **Gaps and contradictions**. Check the thesis where the reasoning matters.

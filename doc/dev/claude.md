@@ -166,8 +166,11 @@ part of this workflow yet. See [unplanned work](unplanned-work.md#workflow).
   is left, which files changed, and which decisions are open. Remove the note
   when the step is ticked.
 - **The session start hook** (`.claude/helpers/current-step.cjs`) prints the
-  current step and the uncommitted changes. It is set up in
+  current step and the uncommitted changes. It leaves out the sandbox's
+  placeholders, which it recognizes by their file type. If it does not
+  understand the phase file, it says so. It is set up in
   `.claude/settings.json`. It depends on the format in
   [Writing steps](plan/index.md#writing-steps) and on the plan's list in
-  `doc/SUMMARY.md`. If either changes, update the hook and its tests too. Run
-  the tests with `node --test .claude/helpers/current-step.test.cjs`.
+  `doc/SUMMARY.md`. If either changes, update the hook and its tests too. The
+  tests also check the format of the real files. Run them with
+  `node --test .claude/helpers/current-step.test.cjs`.

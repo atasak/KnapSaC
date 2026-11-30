@@ -98,6 +98,34 @@ any decisions, and anything left undone.
         9. `git status` and `git diff` still work. The commit that finishes the
            step, with `git add <files>` and `git commit -F <file> -- <files>`,
            checks the commands from the procedures.
+- **1I9: Reliable session start hook.** The changes are in
+  `.claude/helpers/current-step.cjs` and its tests. The work instructions, the
+  [design procedure](procedures/design.md) and
+  [Writing steps](plan/index.md#writing-steps) describe them. The settings did
+  not need changes.
+    - **Finished phases:** if the hook finds no open step, it checks whether the
+      phase is finished. If not, it says that the file was not understood, and
+      to look the step up by hand.
+    - **Placeholders:** in the sandbox, they are `/dev/null` mounted over regular
+      files. Directory listings still give the type of those files, so the hook
+      uses `lstat`. It leaves out an untracked path if it is a character device,
+      or a directory that contains only such devices. If it cannot read the type
+      or a path from Git, it shows the file.
+    - **Tests:** there are now 34 instead of 11. Two were changed and none were
+      removed. *All steps ticked* is now *A finished phase*, and its example has
+      a ticked wrap-up. *An open Design steps item* no longer expects the points
+      to be left out. New tests expect them instead. Tests cannot make device
+      files, so they use the type of the existing `/dev/null`. The Git tests use
+      a temporary repository and check its root.
+    - **Check:** the stricter format check for the real phase files. It also
+      fails for an open part below a ticked step, for text directly below a step
+      that is not indented, and if *Wrap-up* is not the last checkbox.
+    - **Decision:** the hook itself only looks for these format errors if it
+      finds no open step. If it finds a later open step, it still shows that one,
+      as before. For the real files, the format check finds errors such as
+      `* [ ] 1I1: …` and an open part below a ticked step.
+    - **Limit:** the hook still prints at most 60 lines of a step, and says how
+      many are left out. The points of every phase now fit.
 
 ## Review findings
 

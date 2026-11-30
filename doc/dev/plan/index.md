@@ -52,7 +52,9 @@ this is not a separate step.
   later phase may not have one yet. It must be added before the step starts.
 - **Unnumbered items** are written in this form, for example for the wrap-up:
   `- [ ] **Wrap-up** (*Procedures* in doc/dev/claude.md).` *Design steps* refers
-  to *Steps and phases* instead.
+  to *Steps and phases* instead. Everything between *Design steps* and the next
+  checkbox belongs to it, such as its points, which are not indented.
 
 The session start hook reads this format and the plan's list in
-`doc/SUMMARY.md`.
+`doc/SUMMARY.md`. Its tests check the format of both. It only reports a finished
+phase if *Wrap-up* is ticked and no checkbox is open at any level.
