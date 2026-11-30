@@ -12,11 +12,11 @@ pub(crate) struct Cli {
     /// If the environment variable KNAPSAC_REGISTRY_PATH is set and this option is omitted $KNAPSAC_REGISTRY_PATH will be used instead
     ///
     /// [Examples]
-    ///     ./tool -r /home/my_user/registry.json <SUBCOMMAND>
-    ///     ./tool -r /home/my\ user/registry.json <SUBCOMMAND>
-    ///     ./tool -r "/home/my user/registry.json" <SUBCOMMAND>
-    ///     ./tool -r $HOME/registry.json <SUBCOMMAND>
-    ///     ./tool <SUBCOMMAND> (only allowed when KNAPSAC_REGISTRY_PATH is set)
+    ///     ./knapsac -r /home/my_user/registry.json <SUBCOMMAND>
+    ///     ./knapsac -r /home/my\ user/registry.json <SUBCOMMAND>
+    ///     ./knapsac -r "/home/my user/registry.json" <SUBCOMMAND>
+    ///     ./knapsac -r $HOME/registry.json <SUBCOMMAND>
+    ///     ./knapsac <SUBCOMMAND> (only allowed when KNAPSAC_REGISTRY_PATH is set)
     ///
     /// [Caveats]
     /// Relative paths might work but are not supported
@@ -39,7 +39,7 @@ pub(crate) enum Command {
     /// [Examples]
     /// It is assumed there is a git repository on disk located at '/home/my_user/package/'
     ///    
-    ///     ./tool -r /home/registry.json add /home/package/file.txt
+    ///     ./knapsac -r /home/registry.json add /home/package/file.txt
     ///
     /// will result in the following entry being added to the registry:
     ///
@@ -78,7 +78,7 @@ pub(crate) enum Command {
     /// Removes a package from the registry
     ///
     /// [Examples]    
-    ///     ./tool -r /home/registry.json remove /home/package/file.txt
+    ///     ./knapsac -r /home/registry.json remove /home/package/file.txt
     ///
     /// will remove the following entry from the registry:
     ///
@@ -123,7 +123,7 @@ pub(crate) enum Command {
     /// Downloads the package and adds it to the registry
     ///
     /// [Examples]    
-    ///     ./tool -r /home/registry.json download https://example.com/user/package /home/my_user/package_root
+    ///     ./knapsac -r /home/registry.json download https://example.com/user/package /home/my_user/package_root    
     ///
     /// will download the package located at 'https://example.com/user/package'
     /// and store it in a random subdirectory of '/home/my_user/package_root/`
@@ -266,7 +266,7 @@ pub(crate) enum Command {
     ///
     /// the following command
     ///
-    ///    ./tool -r /home/registry.json add-module /home/package/a.txt -i my_a
+    ///    ./knapsac -r /home/registry.json add-module /home/package/a.txt -i my_a
     ///
     /// will add this to the Package's manifest file
     ///
@@ -277,7 +277,7 @@ pub(crate) enum Command {
     ///
     /// When the identifier is omitted the file stem will be used as the identifier instead.
     ///
-    ///     ./tool -r /home/registry.json add-module /home/package/a.txt
+    ///     ./knapsac -r /home/registry.json add-module /home/package/a.txt
     ///
     /// will add the following to the Package's manifest file
     ///

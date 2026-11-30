@@ -22,7 +22,7 @@ impl Registry {
     /// # Examples
     /// ```
     /// # use std::env;
-    /// # use lib::registry::Registry;
+    /// # use knapsac_lib::registry::Registry;
     ///
     /// let path = env::temp_dir().join("registry.json");
     /// # assert!(Registry::initialize(path).is_empty())
@@ -41,7 +41,7 @@ impl Registry {
     /// # Examples
     /// ```
     /// # use std::{env, fs};
-    /// # use lib::registry::Registry;
+    /// # use knapsac_lib::registry::Registry;
     ///
     /// let path = env::temp_dir().join("registry.json");
     /// fs::write(&path, "{\"packages\": []}").unwrap();
@@ -55,7 +55,7 @@ impl Registry {
     /// Panics when there is no file at given [`Path`]
     /// ```rust, should_panic
     /// # use std::env;
-    /// # use lib::registry::Registry;
+    /// # use knapsac_lib::registry::Registry;
     ///
     /// let path = env::temp_dir().join("nonexistent.json");
     /// assert!(!path.exists());
@@ -64,7 +64,7 @@ impl Registry {
     /// Panics when there is no JSON file at given [`Path`]
     /// ```rust, should_panic
     /// # use std::env;
-    /// # use lib::registry::Registry;
+    /// # use knapsac_lib::registry::Registry;
     ///
     /// let path = env::temp_dir().join("registry.txt");
     /// assert!(path.exists());
@@ -74,7 +74,7 @@ impl Registry {
     /// Panics when the given JSON file is not valid JSON
     /// ```rust, should_panic
     /// # use std::{env, fs};
-    /// # use lib::registry::Registry;
+    /// # use knapsac_lib::registry::Registry;
     ///
     /// let path = env::temp_dir().join("invalid.json");
     /// fs::write(&path, "{").unwrap();
@@ -87,7 +87,7 @@ impl Registry {
     /// Panics when JSON cannot be parsed to a valid [`Registry`]
     /// ```rust, should_panic
     /// # use std::{env, fs};
-    /// # use lib::registry::Registry;
+    /// # use knapsac_lib::registry::Registry;
     ///
     /// let path = env::temp_dir().join("invalid.json");
     /// fs::write(&path, "{ \"packages\": 12 }").unwrap();
@@ -116,8 +116,8 @@ impl Registry {
     /// ```
     /// # use std::env;
     /// # use git2::Repository;
-    /// # use lib::package::Package;
-    /// # use lib::registry::Registry;
+    /// # use knapsac_lib::package::Package;
+    /// # use knapsac_lib::registry::Registry;
     ///
     /// let mut registry = Registry::initialize(env::temp_dir().join("registry.json"));
     /// let package_path = env::temp_dir().join("mock_package_known");
@@ -131,8 +131,8 @@ impl Registry {
     /// ```
     /// # use std::{env, fs};
     /// # use git2::Repository;
-    /// # use lib::package::Package;
-    /// # use lib::registry::Registry;
+    /// # use knapsac_lib::package::Package;
+    /// # use knapsac_lib::registry::Registry;
     ///
     /// let registry = Registry::initialize(env::temp_dir().join("registry.json"));
     /// let package_path = env::temp_dir().join("mock_package_known");
@@ -145,7 +145,7 @@ impl Registry {
     /// Panics when given [`Path`] does not point to a git repository
     /// ```rust, should_panic
     /// # use std::{env, fs};
-    /// # use lib::registry::Registry;
+    /// # use knapsac_lib::registry::Registry;
     ///
     /// let registry = Registry::initialize(env::temp_dir().join("registry.json"));
     /// let package_path = env::temp_dir().join("not_a_repository");
@@ -190,8 +190,8 @@ impl Registry {
     /// ```
     /// # use std::env;
     /// # use git2::Repository;
-    /// # use lib::package::Package;
-    /// # use lib::registry::Registry;
+    /// # use knapsac_lib::package::Package;
+    /// # use knapsac_lib::registry::Registry;
     ///
     /// let mut registry = Registry::initialize(env::temp_dir().join("registry.json"));
     /// let package_path = env::temp_dir().join("mock_package_known");
@@ -205,8 +205,8 @@ impl Registry {
     /// ```
     /// # use std::env;
     /// # use git2::Repository;
-    /// # use lib::package::Package;
-    /// # use lib::registry::Registry;
+    /// # use knapsac_lib::package::Package;
+    /// # use knapsac_lib::registry::Registry;
     ///
     /// let mut registry = Registry::initialize(env::temp_dir().join("registry.json"));
     /// let package_path = env::temp_dir().join("mock_package_known");
@@ -240,8 +240,8 @@ impl Registry {
     /// ```
     /// # use std::{env, fs};
     /// # use git2::Repository;
-    /// # use lib::package::Package;
-    /// # use lib::registry::Registry;
+    /// # use knapsac_lib::package::Package;
+    /// # use knapsac_lib::registry::Registry;
     ///
     /// let mut registry = Registry::initialize(env::temp_dir().join("registry.json"));
     /// let package_path = env::temp_dir().join("mock_package_known");
@@ -262,8 +262,8 @@ impl Registry {
     /// ```
     /// # use std::env;
     /// # use git2::Repository;
-    /// # use lib::package::Package;
-    /// # use lib::registry::Registry;
+    /// # use knapsac_lib::package::Package;
+    /// # use knapsac_lib::registry::Registry;
     ///
     /// let mut registry = Registry::initialize(env::temp_dir().join("registry.json"));
     /// let package_path = env::temp_dir().join("mock_package_known");
