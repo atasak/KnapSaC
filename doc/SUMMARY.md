@@ -18,7 +18,7 @@
   - [The refactor branch](dev/roadmap.md)
   - [Implementation plan](dev/plan/index.md)
     - [Phase 1: workflow](dev/plan/phase-1.md)
-    - [Phase 2: safe code](dev/plan/phase-2.md)
+    - [Phase 2: safe tests](dev/plan/phase-2.md)
     - [Phase 3: foundation](dev/plan/phase-3.md)
     - [Phase 4: modules and compilers](dev/plan/phase-4.md)
     - [Phase 5: packages](dev/plan/phase-5.md)

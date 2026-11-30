@@ -23,7 +23,8 @@ handover that the tests were not run. See *Tests* in the
 
 Fix a failing check and run it again. If the fix needs a decision, ask the user.
 If existing code causes a warning, do not add unrelated fixes to the step.
-Report the warning, and plan a fix if needed.
+Report the warning, and plan a fix if needed. Until step 3I4 is done, the
+[known failures](all-checks.md#known-failures) do not block the tick.
 
 ## The tick
 

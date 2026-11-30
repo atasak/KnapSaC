@@ -30,13 +30,17 @@ mean the user; "you" means the AI.
 - **No implementation before the design check.** This includes fixes for bugs
   found during design work, which become implementation steps. It does not apply
   to a phase without a design check.
+- **No coding in phases 1 and 2**, unless the phase itself cannot be completed
+  without it. Changes and fixes to KnapSaC's code start in phase 3. Until then,
+  some [known failures](procedures/all-checks.md#known-failures) are allowed.
 - **Keep steps small.** A step is one coherent piece of work with its tests and
   documents. Split it if it turns out to need a decision.
 - **Stop after each step** for my review, unless I ask for several at once.
 - **Tick an implementation step as soon as it is done**, without waiting for my
   approval. If something is wrong, I untick it or we add another step.
-- **A check may fail between steps, but not between phases.** If a step leaves a
-  check failing, its *Done when* names the check and the step that will fix it.
+- **A check may fail between steps, but not between phases**, except for the
+  known failures. If a step leaves a check failing, its *Done when* names the
+  check and the step that will fix it.
 - **Finished phases do not change** (see [their index](done/index.md)).
 - **Commit after every step**, as described in
   [finishing a step](procedures/finish-step.md#the-commit). I allow this without

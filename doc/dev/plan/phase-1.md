@@ -2,8 +2,8 @@
 
 This phase adapts another project's AI workflow for KnapSaC. The user agreed on
 what to adopt before the phase started, so it has no design steps or design
-check. Parts left for later are in
-[unplanned work](../unplanned-work.md#workflow).
+check. It does not change KnapSaC's code, only the workflow and its own scripts.
+Parts left for later are in [unplanned work](../unplanned-work.md#workflow).
 
 - [x] 1I1: **Instructions and procedures** (stands alone). Write the work
   instructions, the code conventions and the procedures. Leave out the parts
@@ -34,17 +34,12 @@ check. Parts left for later are in
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
 
-  Note: three of all checks fail because of Rust code from before this phase.
-  *All checks* cannot be ticked until this is settled:
-    - **Formatting:** existing files are not formatted with `rustfmt`.
-    - **Clippy:** it stops at two warnings in `src/lib/src/utils.rs`. There may
-      be more.
-    - **API documentation:** the warnings in both crates include plain URLs and
-      `<VALUE>` in `src/tool/src/options.rs`. `clap` also uses these comments for
-      the help, so check the help after changing them.
-
-  Recommendation: discuss these as review findings, and fix them in one step
-  before *All checks*, without changing what the program does.
+  Note: the findings are in [To review](../to_review.md), with the decisions so
+  far. The others still need to be discussed. Formatting, Clippy and API
+  documentation fail because of older Rust code. This phase does not change
+  KnapSaC's code, so they are
+  [known failures](../procedures/all-checks.md#known-failures) that do not block
+  *All checks* or *Wrap-up*. Step 3I4 fixes them.
 
 - [ ] **All checks** (*Procedures* in doc/dev/claude.md).
 

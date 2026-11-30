@@ -1,9 +1,15 @@
-# Phase 2: safe code
+# Phase 2: safe tests
 
-This phase comes directly after the workflow. It makes the tests and the current
-commands safe. It does not depend on
-[the decision about the refactor branch](../roadmap.md), and has no design steps
-or design check.
+This phase comes directly after the workflow. It makes the tests safe and runs
+them automatically. Later phases cannot check their code without this. It does
+not depend on [the decision about the refactor branch](../roadmap.md), and has no
+design steps or design check.
+
+**It only changes the tests, not what KnapSaC does.** If the tests cannot be made
+safe without changing other code, stop and ask the user. If a test shows a bug in
+KnapSaC, do not fix it here. Discuss the test with the user, and plan the fix for
+phase 3 or later. Formatting, Clippy and API documentation may still have their
+[known failures](../procedures/all-checks.md#known-failures) until 3I4.
 
 - [ ] 2I1: **Safe tests** (stands alone). Fix
   [problem 2](../problems.md#2-the-tests-affect-files-outside-the-project) in the
@@ -27,25 +33,13 @@ or design check.
   *Done when:* no test uses a shared path or the network, each unit test also
   passes on its own, `cargo test --workspace` passes twice in a row, the results
   are in [What is implemented](../implemented.md), and the ban is removed.
-- [ ] 2I2: **Safe `manifest.json`** (after 2I1). Stop `add` and `download` from
-  overwriting the file
-  ([problem 1](../problems.md#1-add-and-download-overwrite-manifestjson)). Never
-  replace a file that is not a valid KnapSaC manifest, and keep the contents of
-  one that is. Check everything before writing. If `add` and `download` will not
-  be kept, the user may choose to disable them instead. *Done when:* tests cover
-  a new file, a KnapSaC manifest, another tool's file, a downloaded manifest and
-  a failed save. If the commands are disabled, tests show that they change
-  nothing.
 - [ ] 2I3: **Automatic checks** (after 2I1). Run builds and tests automatically
   on every supported platform. Ask the user which service and platforms to use.
-  *Done when:* the user has pushed the setup, and the checks pass on each chosen
-  platform.
-- [ ] 2I4: **Other problems in the current commands** (after 2I1, 2I2). Ask the
-  user whether the current commands will be used before they are replaced. If so,
-  split this step and fix
-  [problems 3 to 8](../problems.md#confirmed-defects), with a test for each. If
-  not, record that decision in phase 3, so that the new code avoids these
-  problems. *Done when:* the fixes are tested, or the decision is recorded.
+  If a platform needs changes to KnapSaC's code, plan them for phase 3 or later,
+  and ask the user whether to wait with that platform. *Done when:* the user has
+  pushed the setup, and the checks pass on each chosen platform.
+
+Steps 2I2 and 2I4 change KnapSaC's code, so they are in [phase 3](phase-3.md).
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
 

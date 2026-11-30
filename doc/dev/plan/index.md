@@ -9,7 +9,7 @@ the new code.
 | Phase | Result |
 |---|---|
 | [1: workflow](phase-1.md) | The project has a workflow for developing with AI |
-| [2: safe code](phase-2.md) | The tests and current commands no longer damage files |
+| [2: safe tests](phase-2.md) | The tests no longer damage files, and run automatically |
 | [3: foundation](phase-3.md) | The registry follows the design and is stored reliably |
 | [4: modules and compilers](phase-4.md) | A compiler can use KnapSaC, without packages |
 | [5: packages](phase-5.md) | Packages can be created, published, uploaded and downloaded |
@@ -20,6 +20,10 @@ the new code.
 number if it moves. When it is finished, its file moves to the
 [finished phases](../done/index.md). Update the link in the table, but keep the
 row.
+
+**There is no coding in phases 1 and 2**, unless the phase itself needs it
+([work instructions](../claude.md#steps-and-phases)). Phase 2 only changes the
+tests. Changes and fixes to KnapSaC's code start in phase 3.
 
 The steps in phases 3 to 7 are a **starting point**. Each phase's design steps
 revise them, and add a *Done when* where it is missing.
