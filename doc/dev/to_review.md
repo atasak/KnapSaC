@@ -18,13 +18,15 @@ test. No deny rule was tried in Claude Code. How rules match comes from the
 reviewer's reading of its documentation.
 
 **Decisions so far:** the user agreed with the recommendations of R1 to R4, R6 to
-R8, R10, R11 and R15. They are planned together with the other findings. R5
-(failing checks in older code) is planned as step 3I4, because there is no coding
-in phases 1 and 2. R10 also settles that the workflow's own scripts may be fixed
+R8, R10 to R13, R15, R16 and R18. They are planned together with the other
+findings. For R16, the steps must also be put in an order that avoids the
+problem. R5 (failing checks in older code) is planned as step 3I4, because there
+is no coding in phases 1 and 2. R10 also settles that the workflow's own scripts may be fixed
 in phase 1. For R9, graft will be **repaired and kept**, because it saves many
 tokens as the project grows. R14 (use `--locked` in the Cargo checks) was
-rejected, because an updated `Cargo.lock` is not a big problem. R12, R13 and R16
-to R21 are not decided yet.
+rejected, because an updated `Cargo.lock` is not a big problem. R17 (add missing
+design points) is not needed, because each phase starts by adding its design
+steps. R19 to R21 are not decided yet.
 
 ### Safety
 
@@ -159,23 +161,23 @@ to R21 are not decided yet.
   confirmed).** 3I1 replaces the data model, but the new commands start in 4I1.
   No step says how the old program keeps compiling, when its commands are
   removed, or what happens to `initialize`. Checks may not fail between phases.
-  *Recommendation:* add these questions to *Existing data and commands* in
-  phase 3, and require steps for the answers.
-- **R17: some decisions have no design point (medium, confirmed by comparing the
-  pages).**
-    - Phase 5's points do not name some of the gaps in
-      [packages and versioning](../design/packages-and-versioning.md#gaps-and-contradictions),
-      such as what `create` includes and the dependencies of downloaded packages.
-      Only *Errors* links to all of them. 5I3 and 5I4 do not directly depend on
-      this phase's design.
-    - No point covers the allowed types of URL, which 5I6 and 5I7 need
-      ([uncertain concerns](problems.md#uncertain-concerns)), or links to the
-      gaps in compiler integration.
-    - The conventions ask for property tests, but no step plans the library.
+  All nine current commands use the old `Registry`. `add`, `remove` and `search`
+  also exist in the new design, where they work differently. The registry formats
+  are incompatible, so old and new commands must never use the same file.
+  *Agreed:* add these questions to *Existing data and commands* in phase 3,
+  require steps for the answers, and reorder the steps to avoid the problem.
+  *Proposed order (not decided yet):*
+    1. 3I1 to 3I3 build the new data model **next to** the old code. The program
+       keeps using only the old code, so it always compiles.
+    2. Phase 4 starts with a new step, 4I5. In one change, it removes all old
+       commands and the old data model, and makes the program use the new
+       registry. What happens to `initialize` follows the design. The `clap`
+       update (R7) comes next, so the old commands do not need to be updated.
+    3. 4I1 and later steps add the new commands. `download` is not available
+       again until 5I7.
 
-  *Recommendation:* add design points for these, with property tests in phase 3,
-  URLs in phase 5 and compiler integration in phase 4. Add the missing design
-  dependencies to 5I3 and 5I4.
+  The design decision about the current commands, or about the refactor branch,
+  can still change this order.
 - **R18: the wrap-up does not check `settings.local.json` (low, confirmed).** Its
   `git status` and `git diff` do not show this ignored file, which tools can
   change. To check, run `git check-ignore -v .claude/settings.local.json`. It is
@@ -185,9 +187,13 @@ to R21 are not decided yet.
 - **R19: failures from older code can block every tick (low, confirmed by
   reading).** [Finishing a step](procedures/finish-step.md) requires its checks
   to pass, but does not allow unrelated fixes. The work instructions only allow
-  failures that the step causes.
-  *Recommendation:* allow the tick if the failure already existed, the step adds
-  no new ones, and the failure and the step that will fix it are recorded.
+  failures that the step causes. The
+  [known failures](procedures/all-checks.md#known-failures) are now an exception,
+  but only those three, and only until 3I4. Later failures, for example after a
+  Clippy update, can still block a step.
+  *Recommendation:* for later failures between steps, also allow the tick if the
+  failure already existed, the step adds no new ones, and the failure and the
+  step that will fix it are recorded.
 - **R20: some design files are never cleaned up (low, confirmed by reading).**
   Only the design check cleans `target/claude/design/`, but a full review can add
   design steps after it. The wrap-up only cleans `implement/`.
