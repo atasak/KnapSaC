@@ -1,0 +1,9 @@
+[book]
+title = "KnapSaC"
+language = "en"
+src = "."
+
+[build]
+build-dir = "../target/book"
+# Fail on SUMMARY.md links to missing files instead of creating empty pages.
+create-missing = false
