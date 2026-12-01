@@ -41,6 +41,23 @@ phase 3 or later. Formatting, Clippy and API documentation may still have their
   and ask the user whether to wait with that platform. *Done when:* the user has
   pushed the setup, and the checks pass on each chosen platform.
 
+  **Note:** nothing has been set up yet. The user decided:
+    - **Platforms:** Linux x86-64 and macOS on Apple Silicon. Not Windows,
+      because SaC does not support it. Windows users can use WSL.
+    - **Checks:** `cargo build --workspace --locked` and
+      `cargo test --workspace --locked` on both platforms. Links, the session
+      start hook's tests and the book only on Linux, with a fixed version of
+      `mdbook`. Formatting, Clippy and API documentation are added in 3I4. Add
+      this to 3I4 in this step.
+    - **When:** every push to a branch, pull requests from forks, and manual
+      starts. A newer push cancels the older run on the same branch, except on
+      `main`.
+    - **Rust:** the latest stable version, updated and printed in each run.
+
+  **Open:** the service. The project is on GitHub now, but will probably move to
+  its existing group later. Ask the user where that group is, and whether to set
+  up the checks for GitHub now or for the group's service.
+
 Steps 2I2 and 2I4 change KnapSaC's code, so they are in [phase 3](phase-3.md).
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
