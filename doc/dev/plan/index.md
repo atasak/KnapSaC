@@ -14,7 +14,7 @@ the new code.
 | [4: modules and compilers](phase-4.md) | A compiler can use KnapSaC, without packages |
 | [5: packages](phase-5.md) | Packages can be created, published, uploaded and downloaded |
 | [6: SaC](phase-6.md) | `sac2c` uses KnapSaC |
-| [7: help](phase-7.md) | The help is complete and generated reliably |
+| [7: help](phase-7.md) | The help is complete |
 
 **The order of the phases is their order in `doc/SUMMARY.md`.** A phase keeps its
 number if it moves. When it is finished, its file moves to the

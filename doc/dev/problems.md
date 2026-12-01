@@ -159,24 +159,6 @@ directory, and some cloned from GitHub. They now follow the
   - `Package::download` hides the cause of a failed clone. It also leaves behind
     the directory that it created.
 
-### 9. `generate_man.sh` can produce incorrect help
-
-**Severity:** low. **Verified:** found by reading the script and `man.txt`.
-
-- **Location:** `generate_man.sh` and `man.txt`.
-- **Wrong directory or missing program:** the script uses relative paths, does
-  not build the program, and does not stop after errors. It replaces `man.txt`
-  at the start. If it runs in the wrong directory, it writes a `man.txt` there.
-  If it runs in the root before the program is built, the help in the existing
-  file is lost.
-- **Portability:** the script uses `#!/bin/sh` with `echo -e`. Not every `sh`
-  supports this option, and some print `-e` as text.
-- **Local settings in the help:** `clap` includes the values of environment
-  variables in the help text. `man.txt` contains
-  `KNAPSAC_REGISTRY_PATH=/home/job/registry.json`, a path from someone's
-  computer.
-- **Missing section:** the script does not run `search --help`.
-
 ## Differences from the design
 
 The [comparison of features](implemented.md#features-in-the-design) lists

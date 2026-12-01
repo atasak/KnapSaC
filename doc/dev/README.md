@@ -61,9 +61,9 @@ how we work.
 
 ## Method and checks
 
-All source code, tests, `man.txt` and `generate_man.sh` were read. Each command
-was traced from `src/tool/src/options.rs` through `src/tool/src/main.rs` to the
-library. All source files on both branches were read too.
+All source code and tests were read. Each command was traced from
+`src/tool/src/options.rs` through `src/tool/src/main.rs` to the library. All
+source files on both branches were read too.
 
 On these pages:
 

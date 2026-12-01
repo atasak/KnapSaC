@@ -156,9 +156,6 @@ These important cases have no test:
 
 ## Help text
 
-`man.txt` contains saved help output, and `generate_man.sh` recreates it. They
-were compared with `options.rs` by reading. The command descriptions match, and
-both use `./knapsac` in the examples. `search` appears in the main command list,
-but has no section of its own. The script was not run, because it overwrites
-`man.txt`. See
-[problem 9](problems.md#9-generate_mansh-can-produce-incorrect-help).
+The program's only help is its built-in `--help`, which comes from
+`src/tool/src/options.rs`. From reading the code, every command except `search`
+has a description.
