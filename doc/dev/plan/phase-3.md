@@ -93,7 +93,8 @@ phase and later ones.
       (`v2.1.0-PuurGeluk-327-g066561c7e`), without uncommitted changes. The
       installed debug build, `2.1.0-PuurGeluk-327-g06656`, matches this commit.
       It was built on 2026-11-30 at 11:46:46, when the files in `build_d` were
-      also made. It is not confirmed that it is the same build.
+      also made. Its help names that clone's `build_d` as its build directory, so
+      it was very probably built there.
     - **Changes I to IV:** nothing found so far. The text files at this commit do
       not mention KnapSaC, and neither do the commit messages on any branch in
       the clone. In the history of `src`, `cmake`, `setup` and `CMakeLists.txt`,
@@ -112,9 +113,20 @@ phase and later ones.
       `FMGRfindFile (PK_tree_path, …)`. The thesis only has `tree/host/`, without
       the last directory or the variant. `global/options.c` adds directories to
       the search paths, also for `-o`. `modules/cctools.c`, line 627, uses
-      `PK_lib_path` for the linker. The general help says that `-o` sets only the
-      directory for a module. It also says that the libraries are `<name>.a` and
-      `<name>.so`, so compare this with the code. Still read all of this.
+      `PK_lib_path` for the linker. Still read all of this.
+    - **A module can have two output directories,** according to the help (lines
+      90 to 99). `-o` is for its tree and `-olib` for its code. Without `-olib`,
+      the code also goes to the directory of `-o`. `-install` writes to the
+      central repository instead. `-T` adds a search path for trees, and `-L` one
+      for modules. KnapSaC
+      [stores one location](../../design/compiler-integration.md#requirements-for-the-toolchain),
+      so this affects 3D4 and phases 4 and 6. Still check it in the code, as well
+      as `-notree` and the general help's `<name>.a` and `<name>.so`.
+    - **Other options in the help:** `-M` lists the dependencies of a file and
+      exits, `-C <name>` prints one setting and `-prsc` prints them all. The
+      environment variable `SAC2CRC` selects a configuration file. The help does
+      not mention KnapSaC. Still check whether `-M` uses the same search, because
+      `resolve` must also work there or be skipped.
     - **Type of file:** `scanparse/parser.c` sets it on lines 6904 and 6905
       (module), 7002 and 7003 (class), and 7022 and 7023 (program). Still check
       whether it is known before dependencies are looked up.
@@ -123,10 +135,10 @@ phase and later ones.
       uses `isatty` for standard error (line 695) and standard output (line 723).
       Still check why, and whether `sac2c` can ask.
     - **Left:** the parts marked "still" above, aliases, and then the rest of the
-      step. The version is saved in `target/claude/design/sac2c-version.txt`. The
-      user was also asked for `sac2c-help.txt` (`sac2c -h all`) and
-      `sac2c-path.txt` (`command -v sac2c`). The AI cannot run `sac2c` in the
-      sandbox.
+      step. `target/claude/design/` contains the version in `sac2c-version.txt`
+      and the full help in `sac2c-help.txt`. The help has only been searched for
+      the topics of this step. The path of `sac2c` is no longer needed. The AI
+      cannot run `sac2c` in the sandbox.
 - [ ] 3D4: **Registry contents** (3D2, 3D3, 3D10). Design the format for modules,
   executables, stray and standalone dependencies, and choices. How is the format
   version stored, and how are older, newer and unknown formats handled? What must
