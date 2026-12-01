@@ -134,7 +134,9 @@ These are **library only**. They are used in documentation examples:
 
 There are 21 unit tests and 17 documentation tests. **The user ran them on Linux
 for step 2I1, and all of them passed:** the unit tests, the documentation tests,
-each unit test on its own, and `cargo test --workspace` twice in a row.
+each unit test on its own, and `cargo test --workspace` twice in a row. After
+2I5, the AI ran `cargo test --workspace` and the two changed tests on their own.
+They passed too.
 
 | Code | Tests | What they cover |
 |---|---|---|

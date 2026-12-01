@@ -31,7 +31,8 @@ how we work.
    [problem 1](problems.md#1-add-and-download-overwrite-manifestjson).
 4. **The tests are safe to run, but important cases are missing.** Each test
    that uses files has its own temporary directory, and no test uses the network.
-   The program itself has no tests. See
+   Unusual Git settings are an
+   [accepted risk](conventions.md#tests). The program itself has no tests. See
    [Test coverage](implemented.md#test-coverage).
 5. **`module_deps_refactor_2` is much closer to the design but unfinished.** Its
    library compiles, but the current program does not compile with it. It has no
