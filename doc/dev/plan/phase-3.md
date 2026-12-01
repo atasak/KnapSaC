@@ -77,40 +77,56 @@ phase and later ones.
   the checked version and the answers, and 3D4, 3D7 and the points of phases 4
   and 6 match them.
 
-  **Not finished.** `sac2c` has not been read yet. Only this note was added.
+  **Not finished.** The code has only been searched, not read. Only this note was
+  added. The paths below are relative to `src/libsac2c/` in the clone.
+    - **Open decision:** how may the AI read whole files in the clone? Sandboxed
+      searches work, but `permissions.blockReadsOutsideWorkingDirectories`
+      refused the Read tool. Do not work around this with shell commands. Do not
+      read the clone any further until the user decides.
     - **Decided:** the user gives read-only access to their clone, with
       `sandbox.filesystem.allowRead` in `.claude/settings.local.json`. We check
-      the commit that is checked out there, which should be about the latest. The
-      user does not know whether changes I to IV from 2023 were merged. Check
-      this in the code and the Git history, including other branches.
-    - **Left:** first check that the clone can be read. The setting first
-      contained the example path `/absolute/path/to/sac2c`, which must be replaced
-      with the real path. Then record the branch, the full commit hash and any
-      uncommitted changes. The user will run `sac2c -h`, `sac2crc -h` and the
-      version command, probably `sac2c -V`. Compare the installed version with
-      the commit. If they differ, do not use the help as evidence for the
-      commit, unless the user builds that commit and runs the commands from it.
-      Then do the rest of the step.
-    - **Installed version:** `sac2c -h` says `2.1.0-PuurGeluk-327-g06656`. This
-      looks like the format of `git describe`, with a commit that starts with
-      `06656`. Check this. According to the general help, `-o` sets only the
-      directory for a module, not the file name. It also says that the libraries
-      are `<name>.a` and `<name>.so` in the current directory by default. This
-      differs from the thesis's `tree/host/`, so compare both with the code. The
-      details are in other sections, such as `options`, `lib`, `custom` and
-      `env`. `sac2c -h all` prints all sections. The user was asked to save its
-      output, the version and the path of `sac2c` in `target/claude/design/`, as
-      `sac2c-help.txt`, `sac2c-version.txt` and `sac2c-path.txt`. The AI cannot
-      run `sac2c` in the sandbox.
-    - **Location:** the clone is probably `/home/niek/sac/sac2c`, with a build in
-      `build_d`. Ask the user to confirm this. Check whether the installed
-      `sac2c` comes from that build.
-    - **`sac2crc` may not be a program.** `build_d/sac2crc` does not exist.
-      `build_d/sac2crc_d` exists, but running it gives "permission denied". It
-      may be a configuration file or a directory. Do not make it executable.
-      Check in the code what it is, and how `sac2c` reads its configuration. If
-      there is no program, propose removing `sac2crc -h` from this step.
-    - **Open decisions:** none yet.
+      the commit that is checked out there. The user does not know whether
+      changes I to IV from 2023 were merged. Check this in the code and the Git
+      history, including other branches.
+    - **Version:** the clone is `/home/niek/sac/sac2c`, on `develop`, at
+      `066561c7e3f3538baa6bb3579d442a8a55efead5` of 2026-11-09
+      (`v2.1.0-PuurGeluk-327-g066561c7e`), without uncommitted changes. The
+      installed debug build, `2.1.0-PuurGeluk-327-g06656`, matches this commit.
+      It was built on 2026-11-30 at 11:46:46, when the files in `build_d` were
+      also made. It is not confirmed that it is the same build.
+    - **Changes I to IV:** nothing found so far. The text files at this commit do
+      not mention KnapSaC, and neither do the commit messages on any branch in
+      the clone. In the history of `src`, `cmake`, `setup` and `CMakeLists.txt`,
+      apart from the changes made in merge commits, the only matches are two
+      comments about "knapsack" that have nothing to do with KnapSaC. The clone
+      has its full history, but no `FETCH_HEAD`, so it was probably not fetched
+      after it was made. Other names for the changes are possible. Still read the
+      module code, and compare it with each change.
+    - **`sac2crc` is not a program**, but `sac2c`'s configuration.
+      `build_d/sac2crc_d` is a file. Comments in `global/resource.c` (lines 30 to
+      32 and 479 to 602) describe a global file or one from the build, and the
+      user's `~/.sac2crc`, which is a file or a directory. Propose removing
+      `sac2crc -h` from this step. Still read how the paths are combined.
+    - **Finding modules:** `modules/modulemanager.c`, lines 298 to 300, looks for
+      `tree/<target_env>/<sbi>/lib<module>Tree<variant><extension>` with
+      `FMGRfindFile (PK_tree_path, …)`. The thesis only has `tree/host/`, without
+      the last directory or the variant. `global/options.c` adds directories to
+      the search paths, also for `-o`. `modules/cctools.c`, line 627, uses
+      `PK_lib_path` for the linker. The general help says that `-o` sets only the
+      directory for a module. It also says that the libraries are `<name>.a` and
+      `<name>.so`, so compare this with the code. Still read all of this.
+    - **Type of file:** `scanparse/parser.c` sets it on lines 6904 and 6905
+      (module), 7002 and 7003 (class), and 7022 and 7023 (program). Still check
+      whether it is known before dependencies are looked up.
+    - **Asking the developer:** a search for common input functions found no clear
+      prompt for the developer, but did not check every match. `global/globals.c`
+      uses `isatty` for standard error (line 695) and standard output (line 723).
+      Still check why, and whether `sac2c` can ask.
+    - **Left:** the parts marked "still" above, aliases, and then the rest of the
+      step. The version is saved in `target/claude/design/sac2c-version.txt`. The
+      user was also asked for `sac2c-help.txt` (`sac2c -h all`) and
+      `sac2c-path.txt` (`command -v sac2c`). The AI cannot run `sac2c` in the
+      sandbox.
 - [ ] 3D4: **Registry contents** (3D2, 3D3, 3D10). Design the format for modules,
   executables, stray and standalone dependencies, and choices. How is the format
   version stored, and how are older, newer and unknown formats handled? What must
