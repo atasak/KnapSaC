@@ -39,6 +39,8 @@ This improvement is agreed, but not planned yet:
     - Keep small example projects with their expected results in the repository.
       They cover every rule, and things that must not be reported. A Python test
       runs the built program on them, so this does not need `cargo test`.
+      `cargo test` is now allowed, so ask the user whether this should still be a
+      Python test.
 
 ## Automatic checks
 
@@ -65,6 +67,10 @@ already decided:
 
 ## For the design of phase 3
 
+Step 3D9 in [phase 3](plan/phase-3.md) gives each of these points a place in the
+plan, or rejects it. The last three come from the full review of phase 2, and
+depend on which of the current code stays.
+
 - **Restrict file access by default.** The user has agreed to plan a design step
   and an implementation step for this in phase 3. The proposal for the design:
     - Without the Cargo feature `real-directories`, KnapSaC only uses paths in one
@@ -85,6 +91,28 @@ already decided:
 - **Should loading a registry check the file extension?** `Registry::save` only
   accepts `.json`, but `Registry::load` accepts any extension. A registry in a
   `.txt` file can therefore be loaded, but not saved. Decide this in 3D6.
+- **Saving a registry to a directory (R3).** `test_save_directory` in
+  `src/lib/src/registry_test.rs` uses a directory called `registry`.
+  `Registry::save` refuses it only because it has no extension, so a missing
+  path would give the same error. From reading, a directory called
+  `registry.json` makes `save` panic. If this code stays, test a missing path
+  without an extension, check that nothing is created, and add the panic to
+  [problem 8](problems.md#8-failures-are-hard-to-handle) and to 2I4. In any case,
+  add the directory to the tests in 3I2.
+- **Missing tests for the registry and packages (R4).** All 38 tests would still
+  pass if `Registry::add` and `Registry::remove` did not save. They only check
+  the object in memory. No test loads a registry that contains a package, saves
+  after loading, checks a stored remote URL, uses a subdirectory, makes a clone
+  fail, or uses `get_module_by_location`. *Test coverage* in
+  [What is implemented](implemented.md#test-coverage) does not list these gaps.
+  Add tests for the code that stays, and the same cases to the steps for the new
+  code where they apply. List the gaps that remain. For the old code, one test
+  can load a registry, add a package, reload it, remove the package and reload
+  again. It can use a subdirectory and a known remote URL, which is only stored.
+- **Documentation examples (R12).** If these examples stay, show the import of
+  `TestDir`. The crate is not published, so readers cannot tell where it comes
+  from. In the example for `Package::create`, also check the package's root with
+  `strip_prefix`.
 
 ## Optional features
 
