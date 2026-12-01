@@ -2,6 +2,7 @@ use crate::registry::Registry;
 
 use knapsac_test_support::{assert_no_repository, TestDir};
 use std::collections::HashSet;
+use std::env;
 use std::fs;
 use std::path::PathBuf;
 
@@ -64,11 +65,23 @@ fn test_save_directory() {
 
 #[test]
 /// Should fail when [`Registry`]'s `location` is a relative path.
-/// `save` checks this before it writes anything.
+/// The path leads to this test's directory, in case `save` does write the file.
 fn test_save_relative() {
-    let registry = empty_registry(PathBuf::from("./registry.json"));
+    let dir = TestDir::new();
+    let path = dir.join("registry.json");
+    // Go up from the current directory to the root, and then down to `path`.
+    let current_dir = env::current_dir().unwrap();
+    let mut relative: PathBuf = current_dir.components().skip(1).map(|_| "..").collect();
+    relative.push(path.strip_prefix("/").unwrap());
+    assert!(relative.is_relative());
+    assert_eq!(
+        relative.parent().unwrap().canonicalize().unwrap(),
+        dir.path()
+    );
 
-    assert_eq!(registry.save(), Err("Path is relative"));
+    assert_eq!(empty_registry(relative).save(), Err("Path is relative"));
+
+    assert!(!path.exists());
 }
 
 #[test]

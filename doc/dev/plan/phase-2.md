@@ -44,7 +44,7 @@ Step 2I3 is now in [unplanned work](../unplanned-work.md#automatic-checks).
   and 2I6. The others are part of 3D9 or 3I5. R13, the known failures, is
   already covered by 3I4.
 
-- [ ] 2I5: **Remaining test safety** (after 2I1; R1, R2, R8).
+- [x] 2I5: **Remaining test safety** (after 2I1; R1, R2, R8).
     - `test_save_relative` in `src/lib/src/registry_test.rs` saves to
       `./registry.json`. Only the check that it tests prevents it from writing to
       `src/lib/`. Use a relative path to a file in a new `TestDir` instead:

@@ -85,7 +85,14 @@ impl TestDir {
     /// Creates a local repository to clone from, and returns its `file` URL.
     ///
     /// It is a bare repository with one commit, which contains one file. This
-    /// panics if the Git settings could make a clone use another location.
+    /// panics if this repository's Git settings, which include the user's, could
+    /// make a clone use another location.
+    ///
+    /// **Limit:** this does not check conditional settings (`includeIf`) that only
+    /// apply to the clone. libgit2 compares their conditions with each repository's
+    /// own Git directory and `HEAD`. Such a setting could still make the clone use
+    /// another location, including the network, or write outside the [`TestDir`].
+    /// This needs unusual settings, so the risk is accepted.
     pub fn remote(&self, name: &str, file_name: &str, contents: &str) -> Url {
         let path = self.directory(name);
         let repository = init(&path, true);
@@ -112,8 +119,8 @@ impl TestDir {
             .expect("test setup: cannot commit");
 
         let url = Url::from_file_path(&path).expect("test setup: cannot create a URL");
-        // The repository's configuration also contains the user's settings,
-        // including those that only apply to repositories in some directories.
+        // The repository's configuration also contains the user's settings. It
+        // only includes conditional settings that apply to this repository.
         let config = repository
             .config()
             .expect("test setup: cannot read Git's settings");
@@ -184,7 +191,8 @@ fn init(path: &Path, bare: bool) -> Repository {
     Repository::init_opts(path, &options).expect("test setup: cannot create a repository")
 }
 
-/// Checks that the Git settings cannot make a clone of `url` use other locations.
+/// Checks that the settings in `config` cannot make a clone of `url` use other
+/// locations. [`TestDir::remote`] describes the limit of this check.
 fn assert_safe_to_clone(config: &Config, url: &Url) {
     let entries = config
         .entries(None)

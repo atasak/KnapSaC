@@ -51,8 +51,14 @@ Reviews check new and changed code against this page.
     - **Exception:** `libgit2` may read the user's and system's Git settings,
       because `git2` can only prevent this with `unsafe` code. They must not
       affect what a test checks, or make a clone use another location. The test
-      package `src/test_support` checks this before a clone. Tests use it to
-      create their directories and repositories.
+      package `src/test_support` checks the remote's settings before a clone.
+      Tests use it to create their directories and repositories.
+    - **Accepted risk:** this check can miss conditional settings (`includeIf`)
+      that only apply to the clone, because libgit2 compares them with each
+      repository's own Git directory and `HEAD`. They could still make the clone
+      use another location, including the network, or write outside the test's
+      directory. This needs unusual settings. Checking another repository would
+      only reduce the risk, and preventing it needs `unsafe` code.
 - **A test for an error checks for that specific error.** A failure during setup
   must not make the test pass.
 - **Use property tests where a rule holds for many inputs.** Examples are saving

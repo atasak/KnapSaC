@@ -29,7 +29,8 @@ fn join_rejects_absolute_path() {
 }
 
 #[test]
-#[should_panic(expected = "is in the repository")]
+// The setup can fail with a similar message, but not for this directory.
+#[should_panic(expected = "/package/nested` is in the repository")]
 fn finds_parent_repository() {
     let dir = TestDir::new();
     let nested = dir.repository("package").join("nested");
