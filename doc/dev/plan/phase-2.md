@@ -40,6 +40,10 @@ Steps 2I2 and 2I4 change KnapSaC's code, so they are in [phase 3](phase-3.md).
 Step 2I3 is now in [unplanned work](../unplanned-work.md#automatic-checks).
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
+  **Not finished:** the review, the checks and the check for dependency updates
+  are done. Findings R1 to R13 are in [To review](../to_review.md), and no
+  decisions have been made yet. Still to do: discuss them with the user, at most
+  5 at a time, and then plan the work. Only that page and this note changed.
 
 - [ ] **All checks** (*Procedures* in doc/dev/claude.md).
 
