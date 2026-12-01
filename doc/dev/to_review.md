@@ -126,6 +126,37 @@ any decisions, and anything left undone.
       `* [ ] 1I1: …` and an open part below a ticked step.
     - **Limit:** the hook still prints at most 60 lines of a step, and says how
       many are left out. The points of every phase now fit.
+- **1I10: Complete link check.** The changes are in `dev/scripts/check_links.py`,
+  which describes its rules at the start, and in the description in
+  [all checks](procedures/all-checks.md). The script found no problems in the
+  project. The repository has no tests for its scripts, so the 64 made-up
+  examples were temporary. No tests were changed or removed, and `cargo test`
+  was not run.
+    - **Code blocks:** the script now recognizes lists, quotes, tables and code
+      blocks, instead of reading one line at a time. For all 35 pages of the
+      book, it finds the same number of links as mdBook, and the same heading
+      ids. Links in inline code and indented code are no longer checked, because
+      they are not links. The same applies to HTML comments and to
+      `<pre>`, `<script>`, `<style>` and `<textarea>` blocks.
+    - **Decide:** are these rules right?
+        - **Paths in `CLAUDE.md`:** inline code without spaces or special
+          characters that contains a `/`, or that ends in a known extension, such
+          as `Cargo.toml`. A branch name such as `origin/main` is therefore
+          reported as a missing file. Paths inside a command, and files without a
+          `/` or a known extension, such as `.gitignore`, are not checked.
+        - **Reference links:** `[x][y]` and `[x][]` are reported even without a
+          definition. Put ordinary text such as `a[0][1]` in backticks. `[x]`
+          alone is only reported if the page defines `x`. Otherwise, it looks the
+          same as ordinary text, so a missing definition is not found.
+        - **`<https://…>` is allowed.** It is always an external address, and the
+          script does not check those.
+        - **Skills:** each procedure's skill has the same name as its page, and
+          names that page in backticks and no other procedure. Links do not
+          count, and the skill's `name:` is not checked. Other skills may name
+          any page. As before, they must name at least one, except for graft.
+    - **Limits:** it is not a complete Markdown parser. For example, it reads
+      other HTML blocks as normal text, so code fences in them can be
+      misunderstood. Any normal link in `SUMMARY.md` counts as listing the page.
 
 ## Review findings
 

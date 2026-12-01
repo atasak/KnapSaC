@@ -98,7 +98,7 @@ Parts left for later are in [unplanned work](../unplanned-work.md#workflow).
   *Done when:* the tests cover each of these cases and the format of the real
   `doc/SUMMARY.md` and phase files, without depending on the current step. The
   hook shows the points of phase 3 with `--design`.
-- [ ] 1I10: **Complete link check** (after 1I6; R11). Extend `check_links.py`:
+- [x] 1I10: **Complete link check** (after 1I6; R11). Extend `check_links.py`:
     - Check the paths in backticks in the root `CLAUDE.md`.
     - Report links with a title, links in angle brackets and reference links as
       unsupported.
