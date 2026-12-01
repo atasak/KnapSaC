@@ -9,17 +9,12 @@ Run only the checks for what changed:
 
 | Changed | Checks |
 |---|---|
-| Rust code | `cargo build --workspace` and `cargo clippy --workspace --all-targets -- -D warnings` |
-| Rust code, **once step 2I1 allows tests** | The tests of the changed modules |
-| Documentation comments or the public interface | `cargo doc --workspace --no-deps`, without warnings. **Once step 2I1 allows tests**, also the documentation tests of the changed crate |
+| Rust code | `cargo build --workspace`, `cargo clippy --workspace --all-targets -- -D warnings` and the tests of the changed modules |
+| Documentation comments or the public interface | `cargo doc --workspace --no-deps`, without warnings, and the documentation tests of the changed crate |
 | Commands or their help | Compare the changed commands with the [design](../../design/command-line-interface.md). Update `man.txt` only as the plan describes. |
 | Pages in `doc/`, `CLAUDE.md` or skills | `mdbook build doc` and `python3 dev/scripts/check_links.py` |
 | The scripts in `dev/scripts/` | Run the changed script. Check that it finds a problem that should be found. |
 | The session start hook, `doc/SUMMARY.md`, any phase file or the step format | `node --test .claude/helpers/current-step.test.cjs` and `node .claude/helpers/current-step.cjs` |
-
-**Until step 2I1 allows tests, do not run `cargo test` in any form.** Say in the
-handover that the tests were not run. See *Tests* in the
-[work instructions](../claude.md#tests).
 
 Fix the failures that the step causes, and run the check again. If a fix needs a
 decision, ask the user. Do not add fixes for existing problems to the step, unless
@@ -52,9 +47,8 @@ not apply to a check that did not run, or whose tool is missing
 ## The tick
 
 - Tick an implementation step when its *Done when* is met and its checks pass,
-  except for the failures allowed [above](#the-checks). The tests are not part of
-  its checks until step 2I1 allows them. Tick a design step only after the user
-  approves it. Remove any note about unfinished work.
+  except for the failures allowed [above](#the-checks). Tick a design step only
+  after the user approves it. Remove any note about unfinished work.
 - Update [What is implemented](../implemented.md) and
   [Known problems](../problems.md) if the step changes what they say.
 - If the user asked for several steps at once, describe each one under *Steps* in

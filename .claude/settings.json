@@ -16,8 +16,6 @@
     "deny": [
       "Read(~/.cargo/credentials.toml)",
       "Read(~/.cargo/credentials)",
-      "Bash(cargo test *)",
-      "Bash(cargo t *)",
       "Bash(git add .)",
       "Bash(git add . *)",
       "Bash(git add ./ *)",

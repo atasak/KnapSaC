@@ -29,11 +29,10 @@ how we work.
    manifest. This happens even if the file belongs to something else. `download`
    uses the same code. Fix this before using the program on real packages. See
    [problem 1](problems.md#1-add-and-download-overwrite-manifestjson).
-4. **The tests need work before they can be used.** The unit tests write and
-   delete files with fixed names in the system's temporary directory. Some
-   documentation tests contain similar code, and three also contain code that
-   clones a repository from GitHub. See
-   [problem 2](problems.md#2-the-tests-affect-files-outside-the-project).
+4. **The tests are safe to run, but important cases are missing.** Each test
+   that uses files has its own temporary directory, and no test uses the network.
+   The program itself has no tests. See
+   [Test coverage](implemented.md#test-coverage).
 5. **`module_deps_refactor_2` is much closer to the design but unfinished.** Its
    library compiles, but the current program does not compile with it. It has no
    tests, no `download` and no code that writes a manifest. Its upload code can
@@ -80,7 +79,7 @@ On these pages:
 | `cargo check` of the `module_deps_refactor` library | `834b28d` | Passed with 2 warnings about unused code |
 | `cargo check` of the `module_deps_refactor_2` library | `a0079d1` | Passed without warnings |
 | `cargo check` of the current program with that library | Program from `10b3abd`, library from `a0079d1` | **Failed with 23 errors** |
-| `cargo test` | – | **Not run** |
+| `cargo test` | – | **Not run during the audit.** Newer results are under [Test coverage](implemented.md#test-coverage). |
 | `download` | – | **Not run**, because it needs a remote repository |
 | `module_deps_refactor_2` at run time | – | **Not run**, because it always uses a registry in the home directory, and some operations commit or push |
 
@@ -97,10 +96,11 @@ The test package was a minimal Git repository, written by hand and without any
 commits. Registry and package paths were always absolute and pointed to
 temporary files.
 
-**Why the tests were not run:** running them normally is unsafe, because of
+**Why the tests were not run during the audit:** running them normally was
+unsafe at the time, because of
 [problem 2](problems.md#2-the-tests-affect-files-outside-the-project). An attempt
 to run only the unit tests, with a separate temporary directory, was blocked by
-the audit environment. It is therefore unknown which tests pass.
+the audit environment.
 
 A combined run was also blocked. It would have tested a module path containing
 `..`, and `search` with a missing manifest. Those two problems were found by

@@ -50,33 +50,10 @@ Three details make this worse:
 
 ### 2. The tests affect files outside the project
 
-**Severity:** high (data loss and unreliable tests). **Verified:** found by
-reading. No tests were run.
-
-This applies to both the **unit tests** and the **documentation tests**. Do not
-run them normally until they are safe.
-
-- **Location:** the unit tests in `src/lib/src/registry.rs`, and
-  documentation tests in `registry.rs` and `package.rs` in the same directory.
-- **Trigger:** running `cargo test --workspace`. At the root, plain `cargo test`
-  also runs them.
-- **Consequences:**
-  - Tests use fixed names in `env::temp_dir()`, such as `registry.json`,
-    `registry.txt`, `invalid.json`, `invalid.txt` and `mock_package_known`. They
-    can replace other files with those names. `test_save` deletes
-    `registry.json`, and one documentation test deletes the directory
-    `not_a_repository` and everything in it.
-  - `test_save` **requires** `registry.json` to exist. It fails if the file is
-    missing, for example when run by itself with an empty temporary directory.
-  - Tests share files and can run at the same time, so they can interfere with
-    each other. The result can depend on their order or on an earlier run.
-  - Three documentation tests clone `https://github.com/jcuppen/JSON`: the first
-    examples for `Package::download` and `Package::add_module`, and the example
-    for `Package::remove_module`. They depend on the network and on an external
-    repository that can change. Each leaves a clone in the temporary directory.
-  - Some `should_panic` examples also accept a panic during setup. For example,
-    the one that loads `registry.txt` passes if the file is missing, because its
-    `assert!` panics before `Registry::load` is called.
+**Fixed in step 2I1.** This entry remains because other pages refer to the
+problems by number. The tests used shared files in the system's temporary
+directory, and some cloned from GitHub. They now follow the
+[conventions](conventions.md#tests), with the test package `src/test_support`.
 
 ### 3. A missing package or manifest stops other commands
 

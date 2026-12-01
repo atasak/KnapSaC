@@ -1,21 +1,17 @@
-use std::fmt::{Display, Formatter};
-use crate::manifest::Manifest;
 use crate::dependency::Dependency;
+use crate::manifest::Manifest;
 use crate::module::Module;
 use crate::utils::{discover_git_repository, infer_working_directory};
+use std::fmt::{Display, Formatter};
 
-use std::fs::create_dir;
 use git2::Repository;
-use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
 use nanoid::nanoid;
+use serde::{Deserialize, Serialize};
+use std::fs::create_dir;
+use std::path::{Path, PathBuf};
 use url::Url;
 
-#[derive(Deserialize, Serialize)]
-#[derive(Clone)]
-#[derive(Debug)]
-#[derive(PartialEq, Eq)]
-#[derive(Hash)]
+#[derive(Deserialize, Serialize, Clone, Debug, PartialEq, Eq, Hash)]
 /// A [`Package`] represents an package managed by KnapSaC
 pub struct Package {
     pub(crate) local_location: PathBuf,
@@ -30,37 +26,25 @@ impl Package {
     ///
     /// # Examples
     /// ```
-    /// # use std::env;
-    /// # use git2::Repository;
     /// # use knapsac_lib::package::Package;
+    /// # use knapsac_test_support::TestDir;
     ///
-    /// let path = env::temp_dir().join("mock_package_known");
-    /// Repository::init(&path);
+    /// let dir = TestDir::new();
+    /// let path = dir.repository("package");
     /// let package = Package::create(&path);
     /// ```
     ///
     /// # Panics
     /// Panics when the given [`Path`] does not point to a valid [`Repository`]
-    /// ```rust, should_panic
-    /// # use std::{env, fs};
-    /// # use git2::Repository;
-    /// # use knapsac_lib::package::Package;
-    ///
-    /// let path = env::temp_dir().join("not_a_repository");
-    /// assert!(Repository::discover(&path).is_err());
-    /// let package = Package::create(&path);
-    /// ```
     pub fn create<P: AsRef<Path>>(path: P) -> Self {
         let local_repository_root = infer_working_directory(path);
         let repository = discover_git_repository(&local_repository_root);
         let remotes = repository.remotes().unwrap();
 
         let package = match remotes.is_empty() {
-            true => {
-                Package {
-                    local_location: local_repository_root,
-                    remote_location: None,
-                }
+            true => Package {
+                local_location: local_repository_root,
+                remote_location: None,
             },
             false => {
                 let remote_name_str = remotes.get(0).unwrap();
@@ -70,7 +54,7 @@ impl Package {
                     local_location: local_repository_root,
                     remote_location: Url::parse(remote.url().unwrap()).ok(),
                 }
-            },
+            }
         };
 
         Manifest::initialize().save(package.manifest_location());
@@ -86,42 +70,23 @@ impl Package {
     ///
     /// # Examples
     /// ```
-    /// # use std::env;
-    /// # use url::Url;
+    /// # use knapsac_lib::module::Module;
     /// # use knapsac_lib::package::Package;
+    /// # use knapsac_test_support::{assert_no_repository, TestDir};
     ///
-    /// let url = Url::parse("https://github.com/jcuppen/JSON");
-    /// let path = env::temp_dir();
-    /// # assert!(url.is_ok());
-    /// # assert!(path.exists());
-    /// let package = Package::download(url.unwrap(), path);
+    /// let dir = TestDir::new();
+    /// let path = dir.directory("packages");
+    /// // A local repository that contains `JSON.sac`
+    /// let url = dir.remote("remote", "JSON.sac", "module JSON;");
+    /// # assert_no_repository(&path);
+    /// let package = Package::download(url, path);
+    /// # // This panics if the file was not downloaded.
+    /// # package.add_module(Module::create("JSON.sac", None));
     /// ```
     ///
     /// # Panics
-    /// Panics when no directory exists at given [`Path`]
-    /// ```rust, should_panic
-    /// # use std::env;
-    /// # use url::Url;
-    /// # use knapsac_lib::package::Package;
-    ///
-    /// let url = Url::parse("https://github.com/jcuppen/JSON");
-    /// let path = env::temp_dir().join("invalid_dir");
-    /// # assert!(url.is_ok());
-    /// assert!(!path.exists());
-    /// let package = Package::download(url.unwrap(), &path);
-    /// ```
-    /// Panics when given [`Path`] points to a file
-    /// ```rust, should_panic
-    /// # use std::{env, fs};
-    /// # use url::Url;
-    /// # use knapsac_lib::package::Package;
-    ///
-    /// let url = Url::parse("https://github.com/jcuppen/JSON").unwrap();
-    /// let path = env::temp_dir().join("invalid.txt");
-    /// # fs::write(&path, "hello");
-    /// assert!(path.is_file());
-    /// let package = Package::download(url, path);
-    /// ```
+    /// * Panics when no directory exists at given [`Path`]
+    /// * Panics when given [`Path`] points to a file
     pub fn download<P: AsRef<Path>>(url: Url, path: P) -> Self {
         if !path.as_ref().is_dir() {
             panic!("No directory found @ {}", path.as_ref().display());
@@ -157,33 +122,23 @@ impl Package {
     ///
     /// # Examples
     /// ```
-    /// # use std::env;
-    /// # use std::path::{Path, PathBuf};
-    /// # use git2::Repository;
+    /// # use std::path::PathBuf;
     /// # use knapsac_lib::package::Package;
+    /// # use knapsac_test_support::TestDir;
     ///
-    /// let package_path = env::temp_dir().join("mock_package_known");
-    /// Repository::init(&package_path);
-    /// assert!(package_path.exists());
+    /// let dir = TestDir::new();
+    /// let package_path = dir.repository("package");
     /// let package = Package::create(&package_path);
     /// assert_eq!(package.strip_prefix(package_path.join("example.txt")), PathBuf::from("example.txt"))
     /// ```
     ///
     /// # Panics
-    /// Panics when the given [`Path`] is not a prefix of the [`Package`]'s `local_location`
-    /// ```rust, should_panic
-    /// # use std::env;
-    /// # use git2::Repository;
-    /// # use knapsac_lib::package::Package;
-    ///
-    /// let package_path = env::temp_dir().join("mock_package_known");
-    /// Repository::init(&package_path);
-    /// assert!(package_path.exists());
-    /// let other_path = env::temp_dir().join("mock_package_registered").join("example.txt");
-    /// Package::create(&package_path).strip_prefix(&other_path);
-    /// ```
+    /// Panics when the [`Package`]'s `local_location` is not a prefix of the given [`Path`]
     pub fn strip_prefix<P: AsRef<Path>>(&self, path: P) -> PathBuf {
-        path.as_ref().strip_prefix(self.local_location.clone()).unwrap().to_path_buf()
+        path.as_ref()
+            .strip_prefix(self.local_location.clone())
+            .unwrap()
+            .to_path_buf()
     }
 
     /// Adds a [`Dependency`] to a [`Package`]
@@ -193,19 +148,15 @@ impl Package {
     ///
     /// # Examples
     /// ```
-    /// # use std::env;
-    /// # use git2::Repository;
     /// # use url::Url;
     /// # use knapsac_lib::package::Package;
     /// # use knapsac_lib::dependency::Dependency;
+    /// # use knapsac_test_support::TestDir;
     ///
-    /// let url = Url::parse("https://github.com/jcuppen/JSON");
-    /// let path = env::temp_dir().join("mock_package_known");
-    /// Repository::init(&path);
-    /// # assert!(url.is_ok());
-    /// assert!(path.exists());
-    /// let package = Package::create(path);
-    /// let dependency = Dependency::create(url.unwrap());
+    /// let dir = TestDir::new();
+    /// let package = Package::create(dir.repository("package"));
+    /// let url = Url::parse("https://example.com/user/package").unwrap();
+    /// let dependency = Dependency::create(url);
     /// package.add_dependency(dependency.clone());
     /// assert!(package.has_dependency(&dependency));
     /// ```
@@ -231,19 +182,15 @@ impl Package {
     ///
     /// # Examples
     /// ```
-    /// # use std::env;
-    /// # use git2::Repository;
     /// # use url::Url;
     /// # use knapsac_lib::dependency::Dependency;
     /// # use knapsac_lib::package::Package;
+    /// # use knapsac_test_support::TestDir;
     ///
-    /// let url = Url::parse("https://github.com/jcuppen/JSON");
-    /// let path = env::temp_dir().join("mock_package_known");
-    /// Repository::init(&path);
-    /// # assert!(url.is_ok());
-    /// assert!(path.exists());
-    /// let package = Package::create(path);
-    /// let dependency = Dependency::create(url.unwrap());
+    /// let dir = TestDir::new();
+    /// let package = Package::create(dir.repository("package"));
+    /// let url = Url::parse("https://example.com/user/package").unwrap();
+    /// let dependency = Dependency::create(url);
     /// package.add_dependency(dependency.clone());
     /// assert!(package.has_dependency(&dependency));
     /// package.remove_dependency(&dependency);
@@ -263,17 +210,18 @@ impl Package {
     ///
     /// # Examples
     /// ```
-    /// # use std::env;
+    /// # use std::fs;
     /// # use std::path::PathBuf;
-    /// # use git2::Repository;
-    /// # use url::Url;
     /// # use knapsac_lib::module::Module;
     /// # use knapsac_lib::package::Package;
+    /// # use knapsac_test_support::TestDir;
     ///
-    /// let url = Url::parse("https://github.com/jcuppen/JSON");
-    /// # assert!(url.is_ok());
-    /// let package = Package::download(url.unwrap(), env::temp_dir());
-    /// let module_path: PathBuf = ["src","JSON.sac"].iter().collect();
+    /// let dir = TestDir::new();
+    /// let package_path = dir.repository("package");
+    /// let package = Package::create(&package_path);
+    /// let module_path: PathBuf = ["src", "JSON.sac"].iter().collect();
+    /// # fs::create_dir(package_path.join("src")).unwrap();
+    /// fs::write(package_path.join(&module_path), "module JSON;").unwrap();
     /// let module = Module::create(module_path, None);
     /// package.add_module(module.clone());
     /// assert!(package.has_module(&module));
@@ -281,22 +229,6 @@ impl Package {
     ///
     /// # Panics
     /// Panics when module_path does not point to an existing file
-    /// ```rust, should_panic
-    /// # use std::env;
-    /// # use std::path::PathBuf;
-    /// # use git2::Repository;
-    /// # use knapsac_lib::module::Module;
-    /// # use knapsac_lib::package::Package;
-    ///
-    /// let package_path = env::temp_dir().join("mock_package_known");
-    /// Repository::init(&package_path);
-    /// assert!(package_path.exists());
-    /// let package = Package::create(&package_path);
-    /// let module_path: PathBuf = ["nonexistent.c"].iter().collect();
-    /// assert!(!package_path.join(&module_path).exists());
-    /// let module = Module::create(&module_path, None);
-    /// package.add_module(module);
-    /// ```
     pub fn add_module(&self, module: Module) {
         let mut manifest = self.load_manifest();
 
@@ -317,7 +249,9 @@ impl Package {
     /// # Examples
     /// //TODO
     pub fn get_module_by_location<P: AsRef<Path>>(&self, location: P) -> Option<Module> {
-        self.load_manifest().get_module_by_location(location).cloned()
+        self.load_manifest()
+            .get_module_by_location(location)
+            .cloned()
     }
 
     /// Checks the [`Package`] if it provides a given [`Module`]
@@ -337,7 +271,10 @@ impl Package {
     /// * `identifier` - The identifier to check for
     ///
     pub(crate) fn has_modules_with_identifiers(&self, identifiers: &[String]) -> bool {
-        self.load_manifest().modules.iter().any(|m|identifiers.contains(&m.identifier))
+        self.load_manifest()
+            .modules
+            .iter()
+            .any(|m| identifiers.contains(&m.identifier))
     }
 
     /// Removes a [`Module`] from a [`Package`]
@@ -347,17 +284,18 @@ impl Package {
     ///
     /// # Examples
     /// ```
-    /// # use std::env;
+    /// # use std::fs;
     /// # use std::path::PathBuf;
-    /// # use git2::Repository;
-    /// # use url::Url;
     /// # use knapsac_lib::module::Module;
     /// # use knapsac_lib::package::Package;
+    /// # use knapsac_test_support::TestDir;
     ///
-    /// let url = Url::parse("https://github.com/jcuppen/JSON");
-    /// # assert!(url.is_ok());
-    /// let package = Package::download(url.unwrap(), env::temp_dir());
+    /// let dir = TestDir::new();
+    /// let package_path = dir.repository("package");
+    /// let package = Package::create(&package_path);
     /// let module_path: PathBuf = ["src", "JSON.sac"].iter().collect();
+    /// # fs::create_dir(package_path.join("src")).unwrap();
+    /// fs::write(package_path.join(&module_path), "module JSON;").unwrap();
     /// let module = Module::create(&module_path, None);
     /// package.add_module(module.clone());
     /// assert!(package.has_module(&module));

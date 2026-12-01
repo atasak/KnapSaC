@@ -1,0 +1,11 @@
+[package]
+name = "knapsac_test_support"
+version = "0.0.0"
+edition = "2021"
+description = "Temporary directories and repositories for KnapSaC's tests"
+publish = false
+
+[dependencies]
+git2 = "0.14"
+tempfile = "3"
+url = "2.2"

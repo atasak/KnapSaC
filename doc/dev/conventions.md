@@ -48,6 +48,11 @@ Reviews check new and changed code against this page.
   local repositories, also as remotes. Before each operation that uses a
   repository, they check that Git finds the intended repository root, or none if
   there should be no repository.
+    - **Exception:** `libgit2` may read the user's and system's Git settings,
+      because `git2` can only prevent this with `unsafe` code. They must not
+      affect what a test checks, or make a clone use another location. The test
+      package `src/test_support` checks this before a clone. Tests use it to
+      create their directories and repositories.
 - **A test for an error checks for that specific error.** A failure during setup
   must not make the test pass.
 - **Use property tests where a rule holds for many inputs.** Examples are saving

@@ -1,10 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-#[derive(Deserialize, Serialize)]
-#[derive(Hash)]
-#[derive(Eq, PartialEq)]
-#[derive(Clone)]
+#[derive(Deserialize, Serialize, Hash, Eq, PartialEq, Clone)]
 pub struct Module {
     pub identifier: String,
     pub(crate) location: PathBuf,
@@ -38,21 +35,12 @@ impl Module {
     ///
     /// # Panics
     /// Panics when received path is absolute
-    /// ```rust, should_panic
-    /// # use std::env;
-    /// # use knapsac_lib::module::Module;
-    ///
-    /// let module_path = env::temp_dir();
-    /// Module::create(module_path, Some("a".to_string()));
-    /// ```
     pub fn create<P: AsRef<Path>>(path: P, id: Option<String>) -> Self {
         if path.as_ref().is_absolute() {
             panic!("Path is absolute")
         }
         let identifier: String = match id {
-            None => {
-                String::from(path.as_ref().file_stem().unwrap().to_str().unwrap())
-            }
+            None => String::from(path.as_ref().file_stem().unwrap().to_str().unwrap()),
             Some(id) => id,
         };
         Module {

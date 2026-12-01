@@ -29,6 +29,7 @@ missing code.
 | Module | `src/lib/src/module.rs`, `Module` | An identifier and a relative path |
 | Dependency | `src/lib/src/dependency.rs`, `Dependency` | A URL only |
 | Finding the repository | `src/lib/src/utils.rs`, `infer_working_directory` | Looks in the given path and its parent directories |
+| Test package | `src/test_support/src/lib.rs`, `TestDir` | Temporary directories and repositories. Only used by tests |
 
 `Manifest` and the functions in `utils.rs` are private to the library.
 
@@ -131,18 +132,18 @@ These are **library only**. They are used in documentation examples:
 
 ## Test coverage
 
-**No tests were run**, so it is unknown which pass.
-[Problem 2](problems.md#2-the-tests-affect-files-outside-the-project) explains
-why. There are 5 unit tests and 28 documentation tests, counted by reading the
-code. The table shows what they are meant to cover.
+There are 21 unit tests and 17 documentation tests. **The user ran them on Linux
+for step 2I1, and all of them passed:** the unit tests, the documentation tests,
+each unit test on its own, and `cargo test --workspace` twice in a row.
 
 | Code | Tests | What they cover |
 |---|---|---|
 | The program | None | Command parsing, output, exit codes and complete commands are not tested. |
-| `Registry` | 5 unit tests and 13 documentation tests | Saving, creating, loading, adding, removing and finding packages |
-| `Package` | 12 documentation tests, of which 3 clone from GitHub | Creating, downloading, paths, dependencies and modules |
-| `Module` | 3 documentation tests | Identifiers, and rejecting absolute paths |
+| `Registry` | 10 unit tests and 8 documentation tests | Saving, creating, loading, adding, removing and finding packages, and their errors |
+| `Package` | 5 unit tests and 7 documentation tests | Creating, downloading from a local repository, paths, dependencies and modules, and their errors |
+| `Module` | 1 unit test and 2 documentation tests | Identifiers, and rejecting absolute paths |
 | `Manifest`, `Dependency` and `utils.rs` | No tests of their own | Used indirectly by other tests |
+| The test package | 5 unit tests | New directories and their removal, rejected names, finding a parent repository, and Git settings that make a clone unsafe |
 
 These important cases have no test:
 

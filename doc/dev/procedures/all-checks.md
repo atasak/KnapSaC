@@ -20,12 +20,7 @@ it still runs the others. The output of each check goes to
 | Clippy | `cargo clippy --workspace --all-targets -- -D warnings` |
 | Build | `cargo build --workspace` |
 | API documentation | `cargo doc --workspace --no-deps`, without warnings |
-| All tests, including documentation tests | `cargo test --workspace` (**only once step 2I1 allows tests**) |
-
-**Until step 2I1 allows tests, skip `cargo test` in every form.** The script
-shows it as **not run**, not as passed. Only 2I1 may change `TESTS_ALLOWED` in
-the script. See *Tests* in the [work instructions](../claude.md#tests). Phase 1
-can be completed without the tests. Every later phase needs them to pass.
+| All tests, including documentation tests | `cargo test --workspace` |
 
 **A missing tool is shown in one of two ways.** In both cases, the script exits
 with an error:

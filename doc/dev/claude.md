@@ -94,12 +94,6 @@ part of this workflow yet. See [unplanned work](unplanned-work.md#workflow).
 
 ## Tests
 
-- **Do not run `cargo test`, in any form, until step 2I1 allows it.** The unit
-  tests and documentation tests can overwrite and delete files in the system's
-  temporary directory, and some clone from GitHub
-  ([problem 2](problems.md#2-the-tests-affect-files-outside-the-project)). The
-  sandbox does not reliably prevent this. `cargo check` and `cargo clippy` with
-  `--all-targets` are fine, because they compile the tests without running them.
 - **Only run the program with a temporary registry and temporary packages.**
   This rule is permanent. It does not end when
   [problem 1](problems.md#1-add-and-download-overwrite-manifestjson) is fixed,

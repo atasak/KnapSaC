@@ -40,6 +40,29 @@ This improvement is agreed, but not planned yet:
       They cover every rule, and things that must not be reported. A Python test
       runs the built program on them, so this does not need `cargo test`.
 
+## For the design of phase 3
+
+- **Restrict file access by default.** The user has agreed to plan a design step
+  and an implementation step for this in phase 3. The proposal for the design:
+    - Without the Cargo feature `real-directories`, KnapSaC only uses paths in one
+      new temporary directory, which is given explicitly. The feature is off by
+      default, also in release builds. KnapSaC refuses other paths and never
+      redirects them. If no directory is given, it stops.
+    - Compilation fails if the feature is combined with `test`, `doctest` or
+      `debug_assertions`. This does not cover integration tests in release mode,
+      so test commands never enable the feature.
+    - The caller gives the directory to the library, without global state. Before
+      each operation, the library checks the resolved paths, including `..`,
+      symbolic links and the parents of new files. It also checks the repository
+      root that Git finds, and that remotes are local and in the directory.
+    - Decide how this works for compilers that KnapSaC starts. Coordinate the
+      design with 3D5, 3D6 and 3D8. Implement it after 2I1, but before 2I2 and any
+      other step that changes how KnapSaC writes files. Decide the order with 3I4
+      and 3I5.
+- **Should loading a registry check the file extension?** `Registry::save` only
+  accepts `.json`, but `Registry::load` accepts any extension. A registry in a
+  `.txt` file can therefore be loaded, but not saved. Decide this in 3D6.
+
 ## Optional features
 
 These are ideas from the thesis. They are **not** needed to complete the plan.

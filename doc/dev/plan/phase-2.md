@@ -11,7 +11,7 @@ KnapSaC, do not fix it here. Discuss the test with the user, and plan the fix fo
 phase 3 or later. Formatting, Clippy and API documentation may still have their
 [known failures](../procedures/all-checks.md#known-failures) until 3I4.
 
-- [ ] 2I1: **Safe tests** (stands alone). Fix
+- [x] 2I1: **Safe tests** (stands alone). Fix
   [problem 2](../problems.md#2-the-tests-affect-files-outside-the-project) in the
   unit tests **and** the documentation tests:
     - Give each test its own new temporary directory. If this needs a new
