@@ -91,6 +91,25 @@ phase and later ones.
       the commit. If they differ, do not use the help as evidence for the
       commit, unless the user builds that commit and runs the commands from it.
       Then do the rest of the step.
+    - **Installed version:** `sac2c -h` says `2.1.0-PuurGeluk-327-g06656`. This
+      looks like the format of `git describe`, with a commit that starts with
+      `06656`. Check this. According to the general help, `-o` sets only the
+      directory for a module, not the file name. It also says that the libraries
+      are `<name>.a` and `<name>.so` in the current directory by default. This
+      differs from the thesis's `tree/host/`, so compare both with the code. The
+      details are in other sections, such as `options`, `lib`, `custom` and
+      `env`. `sac2c -h all` prints all sections. The user was asked to save its
+      output, the version and the path of `sac2c` in `target/claude/design/`, as
+      `sac2c-help.txt`, `sac2c-version.txt` and `sac2c-path.txt`. The AI cannot
+      run `sac2c` in the sandbox.
+    - **Location:** the clone is probably `/home/niek/sac/sac2c`, with a build in
+      `build_d`. Ask the user to confirm this. Check whether the installed
+      `sac2c` comes from that build.
+    - **`sac2crc` may not be a program.** `build_d/sac2crc` does not exist.
+      `build_d/sac2crc_d` exists, but running it gives "permission denied". It
+      may be a configuration file or a directory. Do not make it executable.
+      Check in the code what it is, and how `sac2c` reads its configuration. If
+      there is no program, propose removing `sac2crc -h` from this step.
     - **Open decisions:** none yet.
 - [ ] 3D4: **Registry contents** (3D2, 3D3, 3D10). Design the format for modules,
   executables, stray and standalone dependencies, and choices. How is the format
