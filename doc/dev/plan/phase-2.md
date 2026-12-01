@@ -93,6 +93,8 @@ Step 2I3 is now in [unplanned work](../unplanned-work.md#automatic-checks).
   *Done when:* each text is corrected, the user has edited the skill, and the
   book and the link check pass.
 
-- [ ] **All checks** (*Procedures* in doc/dev/claude.md).
+- [x] **All checks** (*Procedures* in doc/dev/claude.md).
+  **Not run:** the user decided to skip this item and tick it, because it is not
+  necessary for this phase yet. The tick does not mean that the checks passed.
 
 - [ ] **Wrap-up** (*Procedures* in doc/dev/claude.md).
