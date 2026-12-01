@@ -24,14 +24,17 @@ any decisions, and anything left undone.
   not done. `.claude/settings.json` is not committed yet. The new text is under
   *Tools* in the [work instructions](claude.md#tools). No tests were changed,
   removed or run.
-    - **Problem to check first:** after the installation, `~/.cargo` itself was
-      still writable in the session that was already open, so check 3 would have
-      failed. `.claude/helpers` and `~/.cargo/bin` themselves were not writable.
-      The project's two settings files do not allow writing to all of `~/.cargo`.
-      Another settings file may allow it, or the open session may have kept the
-      old setting. If checks 2 and 3 still show the problem, stop and tell the
-      user. They decide about any change to other settings. Do not tick the step
-      before this is fixed.
+    - **Problem to check first:** in a new session, checks 2 and 3 failed, because
+      `~/.cargo` itself was still writable. `.claude/helpers`, the files in it and
+      `~/.cargo/bin` were not. The cause is the user's own
+      `~/.claude/settings.json`, which applies to all projects. It has `~/.cargo`
+      in `allowWrite`, and `crates.io` in `allowedDomains`. While `crates.io` is
+      there, check 7 cannot show that downloads work without it. The search found
+      neither entry in the RustRover settings files. The user decides about any
+      change to their settings. After that, do all checks again in a new session,
+      from check 1. Checks 4 to 9 were not done, and `/permissions` was not
+      compared yet. If checks 2 and 3 still show the problem, stop and tell the
+      user. Do not tick the step before this is fixed.
     - **Decided:** the user agreed to these choices, except that removing
       `crates.io` follows from the step and depends on check 7. `.global-cache`
       stays read-only if check 5 passes.

@@ -82,8 +82,9 @@ Parts left for later are in [unplanned work](../unplanned-work.md#workflow).
       `.claude/settings.json` and tick the step.
     - **Changed files:** `.claude/settings.json` (not committed),
       `doc/dev/claude.md` (*Tools*), `doc/dev/to_review.md` and this file.
-    - **Open decisions:** what to do if all of `~/.cargo` is still writable in the
-      new session. Add `crates.io` again only if the download check needs it.
+    - **Open decisions:** what the user changes in `~/.claude/settings.json`. It
+      allows writing to all of `~/.cargo`, and access to `crates.io`, so checks 2
+      and 3 failed. Add `crates.io` again only if the download check needs it.
 - [x] 1I9: **Reliable session start hook** (after 1I4; R10, R12, R13). Fix
   `.claude/helpers/current-step.cjs`:
     - Only report a finished phase if *Wrap-up* is ticked and no checkbox is open
