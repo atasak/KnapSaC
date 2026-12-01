@@ -137,6 +137,8 @@ Parts left for later are in [unplanned work](../unplanned-work.md#workflow).
   *Done when:* the AI has used one of graft's MCP tools in a session, and the
   work instructions describe how to build the index.
 
-- [ ] **All checks** (*Procedures* in doc/dev/claude.md).
+- [x] **All checks** (*Procedures* in doc/dev/claude.md).
+  **Not run:** the user decided to skip this item and tick it. The tick does not
+  mean that the checks passed.
 
 - [ ] **Wrap-up** (*Procedures* in doc/dev/claude.md).
