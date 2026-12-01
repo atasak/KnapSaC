@@ -22,6 +22,24 @@ These parts of the workflow that we adapted may be useful later:
   check script must be reported as an error. From reading the original hook, it
   would silently skip the check.
 
+This improvement is agreed, but not planned yet:
+
+- **Rewrite the link check in Rust, with a Markdown parser library.**
+  `dev/scripts/check_links.py` now contains its own partial Markdown parser,
+  which is hard to maintain and has no permanent tests. Use `pulldown-cmark`, and
+  first check that the installed mdBook uses it too, and with which version and
+  options.
+    - Keep the current rules, which are described at the start of the script. The
+      user has agreed to them. Keep using the script until the new program gives
+      the expected results.
+    - Make it a separate package in `dev/`, outside KnapSaC's workspace, so that
+      its dependencies stay out of KnapSaC. Add its formatting and Clippy checks
+      to `all_checks.py`, and change the link check's command there and in the
+      procedures.
+    - Keep small example projects with their expected results in the repository.
+      They cover every rule, and things that must not be reported. A Python test
+      runs the built program on them, so this does not need `cargo test`.
+
 ## Optional features
 
 These are ideas from the thesis. They are **not** needed to complete the plan.

@@ -138,22 +138,9 @@ any decisions, and anything left undone.
       ids. Links in inline code and indented code are no longer checked, because
       they are not links. The same applies to HTML comments and to
       `<pre>`, `<script>`, `<style>` and `<textarea>` blocks.
-    - **Decide:** are these rules right?
-        - **Paths in `CLAUDE.md`:** inline code without spaces or special
-          characters that contains a `/`, or that ends in a known extension, such
-          as `Cargo.toml`. A branch name such as `origin/main` is therefore
-          reported as a missing file. Paths inside a command, and files without a
-          `/` or a known extension, such as `.gitignore`, are not checked.
-        - **Reference links:** `[x][y]` and `[x][]` are reported even without a
-          definition. Put ordinary text such as `a[0][1]` in backticks. `[x]`
-          alone is only reported if the page defines `x`. Otherwise, it looks the
-          same as ordinary text, so a missing definition is not found.
-        - **`<https://…>` is allowed.** It is always an external address, and the
-          script does not check those.
-        - **Skills:** each procedure's skill has the same name as its page, and
-          names that page in backticks and no other procedure. Links do not
-          count, and the skill's `name:` is not checked. Other skills may name
-          any page. As before, they must name at least one, except for graft.
+    - **Decided:** the user agreed to the rules at the start of the script.
+      Rewriting it in Rust with a Markdown parser library is
+      [unplanned work](unplanned-work.md#workflow).
     - **Limits:** it is not a complete Markdown parser. For example, it reads
       other HTML blocks as normal text, so code fences in them can be
       misunderstood. Any normal link in `SUMMARY.md` counts as listing the page.
