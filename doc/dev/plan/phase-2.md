@@ -93,6 +93,14 @@ Step 2I3 is now in [unplanned work](../unplanned-work.md#automatic-checks).
   *Done when:* each text is corrected, the user has edited the skill, and the
   book and the link check pass.
 
+  **Not finished:** all the other text is corrected. Still to do: the user
+  removes the sentence from the skill. Then run the book and the link check,
+  remove this note, tick the step, and update its entry in
+  [To review](../to_review.md). Commit the skill too. There are no open
+  decisions. Changed: the README, the work instructions, the conventions, *What
+  is implemented*, *Known problems*, *Finishing a step*, unplanned work, *To
+  review* and this note.
+
 - [ ] **All checks** (*Procedures* in doc/dev/claude.md).
 
 - [ ] **Wrap-up** (*Procedures* in doc/dev/claude.md).

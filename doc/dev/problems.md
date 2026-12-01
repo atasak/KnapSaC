@@ -3,7 +3,7 @@
 This page has four separate parts:
 
 1. [Confirmed defects](#confirmed-defects) in the current code, most serious
-   first.
+   first. Problem 2 is already fixed, but keeps its place and number.
 2. [Differences from the design](#differences-from-the-design). The code works
    differently or lacks a feature, but this is not necessarily a bug.
 3. [Uncertain concerns](#uncertain-concerns), which need a decision or more
@@ -53,7 +53,8 @@ Three details make this worse:
 **Fixed in step 2I1.** This entry remains because other pages refer to the
 problems by number. The tests used shared files in the system's temporary
 directory, and some cloned from GitHub. They now follow the
-[conventions](conventions.md#tests), with the test package `src/test_support`.
+[conventions](conventions.md#tests), with the test support crate in
+`src/test_support`.
 
 ### 3. A missing package or manifest stops other commands
 

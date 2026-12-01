@@ -150,13 +150,13 @@ implementation. It is still missing operations that the thesis says exist.
 
 | | Thesis (ch. 12) | Current code | Branch |
 |---|---|---|---|
-| Library | 916 | 940 | About 800 |
+| Library | 916 | 917 | About 800 |
 | Program | 1122 | 462 | None |
 
 The thesis does not say how it counted lines. The current figures include blank
-lines, comments and tests. Much of the library consists of documentation
-examples. The branch figure was calculated from Git's change statistics, not
-counted.
+lines, comments and tests, but not the test support crate in
+`src/test_support`. Much of the library consists of documentation examples. The
+branch figure was calculated from Git's change statistics, not counted.
 
 **The similar library sizes do not show that this is the same code.** Its
 features are different. The program is also less than half the size given in

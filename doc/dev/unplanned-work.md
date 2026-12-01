@@ -13,9 +13,9 @@ together with its findings.
 These parts of the workflow that we adapted may be useful later:
 
 - **Running a phase unattended.** Each step would run in a fresh subagent, and
-  steps that need a decision would wait. Consider this only after step 2I1 is
-  done and one phase has been completed step by step. It also needs a procedure
-  for reviewing the finished steps together.
+  steps that need a decision would wait. Consider this only after one phase has
+  been completed step by step. It also needs a procedure for reviewing the
+  finished steps together.
 - **Parallel sessions**, such as designing one phase while implementing another.
 - **Hooks that record each session's files and check them at the end of a turn.**
   These are most useful with subagents or parallel sessions. A missing link

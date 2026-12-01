@@ -8,7 +8,7 @@ audited, explains the method, and covers the refactor branches.
 |---|---|
 | **Works** | Normal use was tried with the program and worked. This does not mean that edge cases are correct. |
 | **Partial** | Something useful works, but important behaviour is missing or wrong. |
-| **Not run** | The code exists and can be reached, but was only read. |
+| **Not run** | The command exists, but was not run with the program. |
 | **Library only** | Public in the library, but not used by the program. |
 | **Missing** | There is no code for it. |
 
@@ -29,7 +29,7 @@ missing code.
 | Module | `src/lib/src/module.rs`, `Module` | An identifier and a relative path |
 | Dependency | `src/lib/src/dependency.rs`, `Dependency` | A URL only |
 | Finding the repository | `src/lib/src/utils.rs`, `infer_working_directory` | Looks in the given path and its parent directories |
-| Test package | `src/test_support/src/lib.rs`, `TestDir` | Temporary directories and repositories. Only used by tests |
+| Test support crate | `src/test_support/src/lib.rs`, `TestDir` | Temporary directories and repositories. Only used by tests |
 
 `Manifest` and the functions in `utils.rs` are private to the library.
 
@@ -45,7 +45,7 @@ ends in `.json`.
 | `initialize` | Writes an empty registry and replaces any existing file. The help mentions this. | `Registry::initialize` | **Works** |
 | `add <PATH>` | Finds the Git repository and registers it, with the URL of the first remote that Git lists. **Also replaces `manifest.json` with an empty manifest.** | `Package::create`, `Registry::add` | **Partial:** [problem 1](problems.md#1-add-and-download-overwrite-manifestjson) and [problem 6](problems.md#6-remote-urls-can-be-lost-or-cause-duplicate-packages) |
 | `remove <PATH>` | Removes the package from the registry, but keeps its files. | `Registry::get_by_local_location`, `Registry::remove` | **Partial:** [problem 3](problems.md#3-a-missing-package-or-manifest-stops-other-commands) |
-| `download <URL> <DIR>` | Clones a repository into a new directory with a random name, then does the same as `add`. The directory can also be set with `KNAPSAC_PACKAGE_ROOT`. | `Package::download`, `Registry::add` | **Not run.** From reading: no version, build or cleanup after errors; also has [problem 1](problems.md#1-add-and-download-overwrite-manifestjson). |
+| `download <URL> <DIR>` | Clones a repository into a new directory with a random name, then does the same as `add`. The directory can also be set with `KNAPSAC_PACKAGE_ROOT`. | `Package::download`, `Registry::add` | **Not run.** A documentation test does run `Package::download`, with a local repository. From reading: no version, build or cleanup after errors; also has [problem 1](problems.md#1-add-and-download-overwrite-manifestjson). |
 | `add-dependency -v <URL> <PATH>` | Adds a URL to the package's manifest. It does not check or download the dependency. | `Package::add_dependency` | **Works** |
 | `remove-dependency -v <URL> <PATH>` | Removes a URL from the package's manifest. | `Package::remove_dependency` | **Works** |
 | `add-module <FILE> [-i <ID>]` | Adds a file to the manifest of the package that contains it. The default identifier is the file name without its extension. | `Package::strip_prefix`, `Module::create`, `Package::add_module` | **Partial:** [problem 4](problems.md#4-some-paths-crash-add-module-and-remove-module) and [problem 5](problems.md#5-one-file-can-have-several-module-entries) |
@@ -143,7 +143,7 @@ each unit test on its own, and `cargo test --workspace` twice in a row.
 | `Package` | 5 unit tests and 7 documentation tests | Creating, downloading from a local repository, paths, dependencies and modules, and their errors |
 | `Module` | 1 unit test and 2 documentation tests | Identifiers, and rejecting absolute paths |
 | `Manifest`, `Dependency` and `utils.rs` | No tests of their own | Used indirectly by other tests |
-| The test package | 5 unit tests | New directories and their removal, rejected names, finding a parent repository, and Git settings that make a clone unsafe |
+| The test support crate | 5 unit tests | New directories and their removal, rejected names, finding a parent repository, and Git settings that make a clone unsafe |
 
 These important cases have no test:
 

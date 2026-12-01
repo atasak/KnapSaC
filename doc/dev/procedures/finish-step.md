@@ -10,6 +10,8 @@ Run only the checks for what changed:
 | Changed | Checks |
 |---|---|
 | Rust code | `cargo build --workspace`, `cargo clippy --workspace --all-targets -- -D warnings` and the tests of the changed modules |
+| The test support crate (`src/test_support`) | Also `cargo test --workspace`, because the library's tests use it |
+| A `Cargo.toml` or `Cargo.lock` | `cargo build --workspace`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` |
 | Documentation comments or the public interface | `cargo doc --workspace --no-deps`, without warnings, and the documentation tests of the changed crate |
 | Commands or their help | Compare the changed commands with the [design](../../design/command-line-interface.md). |
 | Pages in `doc/`, `CLAUDE.md` or skills | `mdbook build doc` and `python3 dev/scripts/check_links.py` |

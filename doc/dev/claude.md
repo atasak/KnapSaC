@@ -151,11 +151,11 @@ part of this workflow yet. See [unplanned work](unplanned-work.md#workflow).
 - **Use simple shell commands:** one command per call, without loops, `;`, `&&`
   or a variable in front. A pipe into a filter such as `head` is fine. Quote
   patterns that contain `*`.
-- **The test and Git rules in `.claude/settings.json` catch mistakes, but are not
-  a security boundary.** They compare the text of a command with patterns. Other
-  forms still get through, such as `cargo +stable test` or a command in a script.
-  If a command is not blocked, that does not mean that it is allowed. The rules
-  on this page still apply.
+- **The Git rules in `.claude/settings.json` catch mistakes, but are not a
+  security boundary.** They compare the text of a command with patterns. Other
+  forms still get through, such as a Git command in a script. If a command is
+  not blocked, that does not mean that it is allowed. The rules on this page
+  still apply.
 - **Use `git switch` for branches, not `git checkout`.** A pattern cannot tell
   `git checkout <path>`, which discards changes, from `git checkout <branch>`.
 - **If a command is refused, tell me.** We then decide whether it was needed, and
