@@ -130,7 +130,7 @@ Parts left for later are in [unplanned work](../unplanned-work.md#workflow).
   *Done when:* the pages say this, do not contradict each other, and
   `git check-ignore -v .claude/settings.local.json` names the project's
   `.gitignore`.
-- [ ] 1I12: **Graft** (stands alone; R9). Make graft's MCP tools work, and keep
+- [x] 1I12: **Graft** (stands alone; R9). Make graft's MCP tools work, and keep
   graft. It had no tools because the project had no index. The index has been
   built, and Git ignores it. `graft mcp` now offers six tools when started
   directly, and the command line works. The tools were still missing in the

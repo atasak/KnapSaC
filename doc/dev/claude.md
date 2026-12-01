@@ -129,6 +129,25 @@ part of this workflow yet. See [unplanned work](unplanned-work.md#workflow).
 
 - **The check scripts** are in `dev/scripts/`: `check_links.py` and
   `all_checks.py`, which runs [all checks](procedures/all-checks.md).
+- **Graft** finds code with an index in `graft/`. Git ignores this directory, so
+  each clone needs its own index. In Claude Code, graft's MCP tools have names
+  that start with `mcp__graft__`, and may have to be loaded with ToolSearch first.
+  `graft_find_code` only gives the best matches, so it can miss the right code.
+  To find every match in the indexed files, use `graft_find_all`.
+    - **In a new clone,** build the index in the project's root, with
+      `graft build --no-gitignore --no-ignore`. The options prevent graft from
+      adding `graft/` to `.gitignore`, which already contains it, and from writing
+      a `.ignore` file for ripgrep. Graft updates an existing index before it
+      answers a question about the code. `graft_check_freshness` can suggest
+      `graft build --deep`, which uses an LLM, or committing `graft/`. Do neither.
+    - **If the tools are missing,** check that the index exists, and build it if
+      needed. Then ask me to reconnect graft or start a new session. If there are
+      still no tools, I look at graft's command and config location in `/mcp`.
+      With `--brains`, it has no tools in this project, even with an index. The
+      `graft` command can be used in the meantime.
+    - **Never run `graft init`.** It adds hooks to the reviewed settings and,
+      without `--no-global`, to my settings for all projects. I decide about any
+      change to the configuration.
 - **Temporary files** go in `target/claude/design/` or
   `target/claude/implement/`. Files for testing the program or Git go in a new
   directory in `$TMPDIR` instead, as described under [Tests](#tests). Remove only

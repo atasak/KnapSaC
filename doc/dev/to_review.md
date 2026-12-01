@@ -166,6 +166,30 @@ any decisions, and anything left undone.
     - **Limit:** Git has no earlier version of `.claude/settings.local.json`. The
       wrap-up can only look for settings that the steps or the user's decisions
       do not explain.
+- **1I12: Graft.** The AI used four of graft's MCP tools: `graft_find_code`,
+  `graft_check_freshness`, `graft_file_api` and `graft_find_all`. *Tools* in the
+  [work instructions](claude.md#tools) now describes graft. Only documents
+  changed, apart from the index, which graft updated itself. No tests were
+  changed, removed or run. `graft init` and `graft build` were not run, except
+  with `--help`. What the two options of `graft build` do comes from that help.
+    - **Result:** the source lines that were compared match graft's answers. But
+      two searches with `graft_find_code`, for where the registry is read and
+      written and for how it is saved, did not show `Registry::load` or
+      `Registry::save`. Both did show a test of `save`. The two functions are in
+      the index: `graft_file_api` lists them. The instructions therefore say that
+      `graft_find_code` can miss the right code.
+    - **Freshness:** before the first search, `graft_check_freshness` said that
+      the index was out of date for `check_links.py`. The search updated it, and
+      the next check reported that it matches the code. Both checks also started
+      with `NO GRAPH` and advised `graft build --deep`. The tools work without
+      it. Before the update, the check also advised committing `graft/`.
+    - **Check:** the instructions say not to follow that advice. Git ignores
+      `graft/`, and `--deep` uses an LLM.
+    - **Not known:** why the tools were missing before and work now. The steps
+      for missing tools come from the plan and were not tried.
+    - **`.mcp.json`:** in the sandbox, it is a placeholder. The tools work, so
+      the rule about placeholders did not change. Where graft is configured was
+      not checked.
 
 ## Review findings
 
