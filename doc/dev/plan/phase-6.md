@@ -13,8 +13,8 @@ do.**
 
 Points for the design steps:
 
-- **Check `sac2c`** (after *Newer code* in [phase 3](phase-3.md)). Choose the
-  version to use. Check it for
+- **Check `sac2c`** (3D1). There is no newer code to use
+  ([phase 3](phase-3.md)). Choose the version to use. Check it for
   [changes I to IV](../../design/sac-compiler-integration.md#overview), and
   compare its calls with KnapSaC's commands. This only involves reading, so it is
   part of the design work. It replaces task 4.1 from the original roadmap.

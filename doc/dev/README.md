@@ -114,8 +114,8 @@ run.
 ## The thesis compared with the code
 
 The thesis (June 2023) describes an implementation that differs from the code
-here. This table checks its claims **against this repository only**. It says
-nothing about whether other code exists or where it might be.
+here. This table checks its claims **against this repository only**. The user
+asked whether there is newer code for KnapSaC or `sac2c`, and there is none.
 
 "Branch" means `module_deps_refactor_2`. **The branch contains only the library
 and no command-line program.** It can therefore support a claim about an

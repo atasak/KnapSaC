@@ -39,14 +39,14 @@ Points for the design steps:
   Check everything before changing files or the registry. Handle executables,
   duplicate identifiers and existing output directories. Update only dependencies
   on the exact modules being moved.
-- [ ] 5I2: **Manifest** (this phase's design; after 2I2, 3I1, 3I2). Write and
+- [ ] 5I2: **Manifest** (3D4, this phase's design; after 2I2, 3I1, 3I2). Write and
   import the [manifest](../../design/packages-and-versioning.md#manifest).
   Include dependencies, and do not overwrite files that belong to other tools.
 - [ ] 5I3: **Build modules** (after 5I1). Use the
   [`language` fields](../../design/packages-and-versioning.md#building-modules),
   and report failed builds.
-- [ ] 5I4: **Dependencies on package modules** (after 4I2, 4I3, 4I4, 5I1).
-  Support
+- [ ] 5I4: **Dependencies on package modules** (3D4; after 4I2, 4I3, 4I4,
+  5I1). Support
   [finding their output locations](../../design/dependency-resolution.md#finding-the-output-location).
   Add `add package-module` with a version. Extend `get`, `has by-source`,
   `search` and the `dependencies` commands to package modules where the design

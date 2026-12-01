@@ -4,33 +4,67 @@ This phase builds the data model and reliable storage for the registry. It is
 the first phase that changes what KnapSaC does. It therefore also fixes the known
 failures in the checks and, where needed, the problems in the current commands.
 
-- [ ] **Design steps** (*Steps and phases* in doc/dev/claude.md).
+- [x] **Design steps** (*Steps and phases* in doc/dev/claude.md).
 
-Points for the design steps:
+Each design step also revises the implementation steps that it affects, in this
+phase and later ones.
 
-- **Newer code.** Is there any newer code, for KnapSaC or `sac2c`, that should be
-  used? The thesis describes
+- [x] 3D1: **Newer code** (stands alone). Is there any newer code, for KnapSaC or
+  `sac2c`, that should be used? The thesis describes
   [features that are not here](../README.md#the-thesis-compared-with-the-code).
-  Settle this before choosing how to use the branch. Phase 6 also needs the
-  answer.
-- **The refactor branch** (after *Newer code*). How should
-  `module_deps_refactor_2` be used? The
+  Phase 6 also needs the answer. **Answer:** the user asked, and there is no
+  newer code. Nothing has to be compared before 3D2.
+
+- [ ] 3D2: **The refactor branch** (3D1). How should `module_deps_refactor_2` be
+  used? If it is ported, which parts? The
   [recommendation](../roadmap.md#recommendation) is to port the useful parts in
   small steps. The steps below assume this. With another option, the work still
   applies, but the starting code differs. If the branch is merged, do not release
-  or use its Git operations before the matching steps in phase 5 are done.
-- **Existing data and commands.** Must existing registries and manifests be
-  converted? Must the current commands keep working? Will they be used before
-  they are replaced, or should `add` and `download` be disabled? Needed for 2I2
-  and 2I4. If problems 3 to 8 are not fixed in the current commands, the new code
-  must avoid them. When is each current command removed, how does the program
-  keep compiling until then, and what happens to `initialize`? The steps assume
-  that the new data model is built next to the old one, and that 4I5 replaces all
-  current commands at once (R16). `download` is then not available until 5I7. If
-  that is a problem, change the steps. Each answer needs a matching step.
-- **Registry format.** How should package module dependencies be stored? How are
-  locks, format versions and paths handled? See the
-  [gaps](../../design/registry-format.md#gaps-and-contradictions).
+  or use its Git operations before the matching steps in phase 5 are done. *Done
+  when:* the chosen option is in [The refactor branch](../roadmap.md), and the
+  implementation steps match it.
+- [ ] 3D3: **Existing data and commands** (3D2). Must existing registries and
+  manifests be converted? Must the current commands keep working? Will they be
+  used before they are replaced, or should `add` and `download` be disabled?
+  Needed for 2I2 and 2I4. If problems 3 to 8 are not fixed in the current
+  commands, the new code must avoid them. When is each current command removed,
+  how does the program keep compiling until then, and what happens to
+  `initialize`? The steps assume that the new data model is built next to the old
+  one, and that 4I5 replaces all current commands at once (R16). `download` is
+  then not available until 5I7. If that is a problem, change the steps. *Done
+  when:* each answer has a matching implementation step, including 4I5.
+- [ ] 3D4: **Registry contents** (3D2, 3D3). How are the dependencies of package
+  modules stored? How is the format version stored, and how are old, newer and
+  unknown formats handled? Which key should Figure 50 use? See the
+  [gaps](../../design/registry-format.md#gaps-and-contradictions). This step only
+  decides how package identifiers and versions are stored. Their meaning is part
+  of *Identity and versions* in [phase 5](phase-5.md). *Done when:* the
+  registry format describes this, and its gaps on these topics are removed.
+- [ ] 3D5: **Paths** (3D4). How are relative paths, `..`, symbolic links, and
+  missing or moved files handled? What about paths that JSON cannot represent?
+  Include the path of the registry itself. *Done when:* the registry format
+  describes this, and its gap about paths is removed.
+- [ ] 3D6: **Reliable storage** (3D3, 3D4, 3D5). Decide the registry's file name
+  and location, how it is locked and written, and how corrupt files are handled.
+  A lock must cover reading, changing and writing the file. Processes that reach
+  the same registry by different paths, such as through a symbolic link, must use
+  the same lock. Library code always gets the path from its caller. *Done when:*
+  the registry format describes this, and its gap about file handling is removed.
+- [ ] 3D7: **Registry rules** (3D4, 3D5). What happens to dependencies when a
+  module is removed or renamed? A renamed module's new identifier may already be
+  a key in the same `dependencies` object, and the source code may still use the
+  old one. How do modules with the same identifier but different source paths
+  work? When is each rule checked? The output and exit codes of the commands are
+  part of *Command behaviour* in [phase 4](phase-4.md). *Done when:* the
+  [rules](../../design/registry-format.md#rules-for-a-consistent-registry) give
+  the answers, and 3I3 and 4I1 match them.
+- [ ] 3D8: **Structure and tests of the new code** (3D2, 3D3, 3D4, 3D5, 3D6,
+  3D7). Where does the new code go, next to the old code? Which error types and
+  identifier types does it use? Choose the library for property tests, as the
+  [conventions](../conventions.md#tests) require, and add an implementation step
+  for it before 3I1. Update the dependencies of 3I1 to 3I3 to match. *Done when:*
+  the development pages describe these decisions, and each open implementation
+  step in this phase has the right dependencies and a *Done when*.
 
 - [ ] **Design check** (*Procedures* in doc/dev/claude.md).
 
@@ -53,7 +87,7 @@ Points for the design steps:
   over HTTPS, because it needs the network. *Done when:* the tests pass, the
   program is built with HTTPS, and the result for both advisories is in
   [Known problems](../problems.md).
-- [ ] 2I2: **Safe `manifest.json`** (this phase's design; after 2I1). Stop `add`
+- [ ] 2I2: **Safe `manifest.json`** (3D3; after 2I1). Stop `add`
   and `download` from overwriting the file
   ([problem 1](../problems.md#1-add-and-download-overwrite-manifestjson)). Never
   replace a file that is not a valid KnapSaC manifest, and keep the contents of
@@ -63,24 +97,24 @@ Points for the design steps:
   directory that is not a repository but is inside one (R1). In that last case,
   nothing changes in the parent repository, and no manifest is created there. If
   the commands are disabled, tests show that they change nothing.
-- [ ] 2I4: **Other problems in the current commands** (this phase's design; after
-  2I1, 2I2). If the design says that the current commands will be used before
-  they are replaced, split this step and fix
+- [ ] 2I4: **Other problems in the current commands** (3D3; after 2I1, 2I2).
+  If the design says that the current commands will be used before they are
+  replaced, split this step and fix
   [problems 3 to 8](../problems.md#confirmed-defects), with a test for each. If
   not, record in the steps for the new code which of these problems each one must
   avoid. *Done when:* the fixes are tested, or the later steps name the problems.
-- [ ] 3I1: **Data model** (this phase's design; after 2I1). Port the registry,
+- [ ] 3I1: **Data model** (3D2, 3D3, 3D4, 3D5, 3D8; after 2I1). Port the registry,
   modules and dependencies from `module_deps_refactor_2`. Use the
   [designed JSON format](../../design/registry-format.md), including versions in
   package dependencies. Follow the decision about existing data. **Build this
   next to the old data model** (R16). In this phase, the program keeps using only
   the old one. Old and new code must never use the same registry file. Add tests
   for loading and saving each example in the design.
-- [ ] 3I2: **Reliable storage** (this phase's design; after 3I1). Keep the
+- [ ] 3I2: **Reliable storage** (3D2, 3D5, 3D6, 3D8; after 3I1). Keep the
   registry path configurable, and return errors instead of crashing. Protect
   files from partial writes and simultaneous changes. Handle paths consistently.
   Test failures and simultaneous changes.
-- [ ] 3I3: **Registry rules** (this phase's design; after 3I1). Enforce the
+- [ ] 3I3: **Registry rules** (3D2, 3D5, 3D7, 3D8; after 3I1). Enforce the
   [rules](../../design/registry-format.md#rules-for-a-consistent-registry).
   Include removing and renaming modules, and identifiers shared by modules with
   different source paths. Test each rule.

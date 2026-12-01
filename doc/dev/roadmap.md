@@ -1,9 +1,9 @@
 # The refactor branch
 
 This page compares the ways to use `module_deps_refactor_2`. **No choice has been
-made yet.** This is decided during the design of
-[phase 3](plan/phase-3.md), after checking whether there is newer code. All
-planned work is in the [implementation plan](plan/index.md).
+made yet.** This is decided in step 3D2 of [phase 3](plan/phase-3.md). There is
+no newer code for KnapSaC or `sac2c` that could be used instead. All planned work
+is in the [implementation plan](plan/index.md).
 [What is implemented](implemented.md) and [Known problems](problems.md) contain
 the evidence.
 
@@ -19,8 +19,7 @@ the evidence.
 ## Recommendation
 
 **Option C: port the useful parts of `module_deps_refactor_2` in small, tested
-steps.** First check whether there is newer code. If there is, compare it with
-the design and the branch before starting to port.
+steps.**
 
 - **The branch has the right structure.** It has maps for packages and items, a
   distinction between modules and executables, and the three kinds of dependency.
