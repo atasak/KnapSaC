@@ -76,6 +76,22 @@ phase and later ones.
   [SaC compiler integration](../../design/sac-compiler-integration.md) describes
   the checked version and the answers, and 3D4, 3D7 and the points of phases 4
   and 6 match them.
+
+  **Not finished.** `sac2c` has not been read yet. Only this note was added.
+    - **Decided:** the user gives read-only access to their clone, with
+      `sandbox.filesystem.allowRead` in `.claude/settings.local.json`. We check
+      the commit that is checked out there, which should be about the latest. The
+      user does not know whether changes I to IV from 2023 were merged. Check
+      this in the code and the Git history, including other branches.
+    - **Left:** first check that the clone can be read. The setting first
+      contained the example path `/absolute/path/to/sac2c`, which must be replaced
+      with the real path. Then record the branch, the full commit hash and any
+      uncommitted changes. The user will run `sac2c -h`, `sac2crc -h` and the
+      version command, probably `sac2c -V`. Compare the installed version with
+      the commit. If they differ, do not use the help as evidence for the
+      commit, unless the user builds that commit and runs the commands from it.
+      Then do the rest of the step.
+    - **Open decisions:** none yet.
 - [ ] 3D4: **Registry contents** (3D2, 3D3, 3D10). Design the format for modules,
   executables, stray and standalone dependencies, and choices. How is the format
   version stored, and how are older, newer and unknown formats handled? What must
