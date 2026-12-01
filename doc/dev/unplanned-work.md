@@ -40,6 +40,29 @@ This improvement is agreed, but not planned yet:
       They cover every rule, and things that must not be reported. A Python test
       runs the built program on them, so this does not need `cargo test`.
 
+## Automatic checks
+
+This was step 2I3. Run builds and tests automatically on every supported
+platform. The user postponed this until the project is more mature and has moved
+to its group. It can then probably use the group's runners. Until then, the
+[procedures](claude.md#procedures) run the checks, but only on the computer where
+they are used. Nothing has been set up yet.
+
+Decide which service to use after the move, and check that it has runners for
+both platforms. If a platform needs changes to KnapSaC's code, plan them
+separately, and ask the user whether to wait with that platform. The user has
+already decided:
+
+- **Platforms:** Linux x86-64 and macOS on Apple Silicon. Not Windows, because
+  SaC does not support it. Windows users can use WSL.
+- **Checks:** `cargo build --workspace --locked` and
+  `cargo test --workspace --locked` on both platforms. Links, the session start
+  hook's tests and the book only on Linux, with a fixed version of `mdbook`. Add
+  formatting, Clippy and API documentation once 3I4 is done.
+- **When:** every push to a branch, pull requests from forks, and manual starts.
+  A newer push cancels the older run on the same branch, except on `main`.
+- **Rust:** the latest stable version, updated and printed in each run.
+
 ## For the design of phase 3
 
 - **Restrict file access by default.** The user has agreed to plan a design step
