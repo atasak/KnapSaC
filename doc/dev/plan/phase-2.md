@@ -65,7 +65,7 @@ Step 2I3 is now in [unplanned work](../unplanned-work.md#automatic-checks).
 
   *Done when:* both tests check this, the limit is described in both places, and
   `cargo test --workspace` passes.
-- [ ] 2I6: **Incorrect text** (after 2I5; R6, R10, R11).
+- [x] 2I6: **Incorrect text** (after 2I5; R6, R10, R11).
     - *Tools* in the [work instructions](../claude.md#tools): the settings no
       longer contain rules about tests. Name only the Git rules, and use a Git
       example instead of `cargo +stable test`. Keep the rules for running the
@@ -92,14 +92,6 @@ Step 2I3 is now in [unplanned work](../unplanned-work.md#automatic-checks).
 
   *Done when:* each text is corrected, the user has edited the skill, and the
   book and the link check pass.
-
-  **Not finished:** all the other text is corrected. Still to do: the user
-  removes the sentence from the skill. Then run the book and the link check,
-  remove this note, tick the step, and update its entry in
-  [To review](../to_review.md). Commit the skill too. There are no open
-  decisions. Changed: the README, the work instructions, the conventions, *What
-  is implemented*, *Known problems*, *Finishing a step*, unplanned work, *To
-  review* and this note.
 
 - [ ] **All checks** (*Procedures* in doc/dev/claude.md).
 

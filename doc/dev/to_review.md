@@ -23,10 +23,9 @@ any decisions, and anything left undone.
   was left undone. All 38 tests passed, and both changed tests also passed on
   their own. Clippy and the API documentation **FAILED** with only the known
   failures.
-- **2I6: Incorrect text (not finished).** **Still to do by the user:** remove
-  "Read it before running any tests." from the description in
-  `.claude/skills/all-checks/SKILL.md`. Everything else is done, and no tests
-  were changed or removed. **Check** these choices:
+- **2I6: Incorrect text.** The user removed "Read it before running any tests."
+  from the `all-checks` skill. Nothing was left undone, and no tests were
+  changed or removed. **Check** these choices:
     - *Not run* in [What is implemented](implemented.md) now means that the
       command was not run with the program. Its old meaning, "only read", no
       longer fits `download`, because a documentation test runs
