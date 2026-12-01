@@ -77,20 +77,38 @@ phase and later ones.
   the checked version and the answers, and 3D4, 3D7 and the points of phases 4
   and 6 match them.
 
-  **Not finished.** The relevant code has been read. Only this note was added.
+  **Not finished.** The relevant code has been read. Only this note and the
+  sentence about `knapsac build` in unplanned work were added.
   The paths below are relative to `src/libsac2c/` in the clone.
-    - **Open decisions**, with the AI's recommendation. The design pages and
-      other steps must not be changed until the user decides:
-        1. Replace `mark-as-module` by one registration that includes the type.
-           A class counts as a module.
-        2. Store output locations under names that the compiler chooses, such as
-           `tree` and `code`. The core does not interpret these names.
-        3. `knapsac resolve` asks the developer itself, through `/dev/tty`. It
-           does not ask if there is no terminal, or if an option says so.
-        4. Design indirect dependencies, described below, in 3D7 and phase 4.
-        5. Do not use KnapSaC for source code from standard input, or to find
-           the compiler's own modules (`preludename` and `rterrorname`).
-    - **Decided:** the user gives read-only access to their clone, with
+    - **Open decisions 4 and 5.** The user will answer these in the next session.
+      Explain them again, with the example below. These are the AI's
+      recommendations, which the user has not agreed to yet:
+        - **4:** design indirect dependencies, described below, in 3D7 and phase
+          4. As a starting point, use `X`'s recorded choice for `Y`, and stop with
+          a clear error if one build needs two different modules called `Y`. Also
+          cover stray modules, whose dependencies are not recorded. In phase 6,
+          `sac2c` passes on which module needs `Y`.
+        - **5:** do not use KnapSaC in a build with source code from standard
+          input, because it has no path. Also never use it to find the compiler's
+          own modules (`preludename` and `rterrorname`), even for another module.
+          Otherwise, a registered module with the same name could be chosen.
+    - **Agreed decisions 1 to 3.** They are not in the design pages or the other
+      steps yet:
+        - **1:** replace `mark-as-module` by one registration that includes the
+          type and, for a module, its name. A class counts as a module. If parsing
+          fails later, the entry stays.
+        - **2:** store output locations under names that the compiler chooses,
+          such as `tree` and `code`. The core does not interpret these names. 3D4
+          decides the format, and what happens if a location is missing, for
+          example with `-notree`. `sac2c` adds the directories for the target.
+        - **3:** `knapsac resolve` asks the developer itself, through `/dev/tty`,
+          and only writes its result to standard output. It does not ask if it
+          cannot open `/dev/tty`, or if an option says so. Automated builds
+          should use that option. Phase 4 decides its name, and what happens if
+          parallel builds ask at the same time. The user adds that a later
+          `knapsac build` can ask in the terminal in which it was started. This
+          is also in [unplanned work](../unplanned-work.md#later-features).
+    - **Access:** the user gives read-only access to their clone, with
       `sandbox.filesystem.allowRead` in `.claude/settings.local.json`. The Read
       tool is refused there, but the user allows read-only shell commands. We check
       the commit that is checked out there. The user does not know whether
@@ -187,9 +205,12 @@ phase and later ones.
       names and functions in the tree all use the module's name. Two modules with
       the same name therefore cannot be used together just by adding syntax. This
       would need large changes to `sac2c`.
-    - **Left:** the user's decisions, then the changes to the design pages, 3D4,
-      3D7 and phases 4 and 6, and the user's approval. `target/claude/design/` contains the version in `sac2c-version.txt`
-      and the full help in `sac2c-help.txt`. The help has only been searched for
+    - **Left:** decisions 4 and 5. Then change the design pages, 3D4, 3D7 and
+      phases 4 and 6, and correct this step's text about `sac2crc -h`. Update
+      aliases in unplanned work and the long-term direction. Then ask the user to
+      approve the changes. Before using the clone again, check that it is still at
+      the commit under *Version*. `target/claude/design/` contains the version in
+      `sac2c-version.txt` and the full help in `sac2c-help.txt`. The help has only been searched for
       the topics of this step. The path of `sac2c` is no longer needed. The AI
       cannot run `sac2c` in the sandbox.
 - [ ] 3D4: **Registry contents** (3D2, 3D3, 3D10). Design the format for modules,

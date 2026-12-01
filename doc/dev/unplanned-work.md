@@ -80,7 +80,8 @@ After [phase 8](plan/phase-8.md), decide with the user which of them become phas
 and in what order. This order is suggested:
 
 1. **Build and run commands**, with build modes and compiler flags in the
-   configuration file. These only need local packages and a backend.
+   configuration file. These only need local packages and a backend. The build
+   command asks its questions in the terminal in which it was started.
 2. **The package index**, with the update command, reminders or automatic checks,
    notices about new versions, and the index from modules to packages.
 
