@@ -15,14 +15,26 @@ any decisions, and anything left undone.
   removed or run, and the new commands were not tried.
     - **Check:** the commands for the repository check. For a bare repository,
       which has no working directory, the rule uses `--absolute-git-dir`.
-    - **Decision:** the [code conventions](conventions.md#tests) now have the
+    - **Decided:** the [code conventions](conventions.md#tests) now have the
       same rules for automated tests. These do not have to use the `mktemp`
       command, but check the repository root themselves. 2I1 has to follow this.
-- **1I8: Safer settings. Not finished:** the settings are not installed or
-  tested. The proposal is in `target/claude/implement/settings.json`, and the new
-  text is under *Tools* in the [work instructions](claude.md#tools). No tests were
-  changed, removed or run.
-    - **Decide:** are these choices right?
+      The user agreed.
+- **1I8: Safer settings. Not finished:** the user has installed the proposal from
+  `target/claude/implement/settings.json`, but the checks in a new session are
+  not done. `.claude/settings.json` is not committed yet. The new text is under
+  *Tools* in the [work instructions](claude.md#tools). No tests were changed,
+  removed or run.
+    - **Problem to check first:** after the installation, `~/.cargo` itself was
+      still writable in the session that was already open, so check 3 would have
+      failed. `.claude/helpers` and `~/.cargo/bin` themselves were not writable.
+      The project's two settings files do not allow writing to all of `~/.cargo`.
+      Another settings file may allow it, or the open session may have kept the
+      old setting. If checks 2 and 3 still show the problem, stop and tell the
+      user. They decide about any change to other settings. Do not tick the step
+      before this is fixed.
+    - **Decided:** the user agreed to these choices, except that removing
+      `crates.io` follows from the step and depends on check 7. `.global-cache`
+      stays read-only if check 5 passes.
         - **All of `git checkout` is blocked**, because a pattern cannot tell a
           path from a branch. `git switch` replaces it, and no procedure uses it.
           This also applies in temporary test repositories.
@@ -58,12 +70,11 @@ any decisions, and anything left undone.
           does not exist, or give an example of one file in `allowWrite`. Neither
           credentials file exists now. Both lock files exist, and must exist for
           their rules to work.
-    - **Install** (the user, in a terminal, in the project's root). Claude Code can
-      apply changes to settings in open sessions, so close those first:
-        1. `cp .claude/settings.json target/claude/implement/settings-before-1I8.json`
-        2. `cp target/claude/implement/settings.json .claude/settings.json`
-        3. Start a new session. If every command fails, close it, copy the file
-           from step 1 back, and report the error.
+    - **Installed:** the installed file was identical to the proposal. There is no
+      backup, but Git has the old version. If every command fails in the new
+      session, the user closes it, runs `git restore .claude/settings.json` in
+      their own terminal, and reports the error. This only works until the new
+      settings are committed.
     - **Check in the new session.** Run each command as it is, one per call. All
       are harmless if a rule does not work. Stop if a result is not as expected.
         1. The hook printed the current step. `/status` shows no settings errors,
@@ -85,11 +96,12 @@ any decisions, and anything left undone.
            `git -C <directory> rev-parse --show-toplevel` must find no repository.
            Otherwise, stop.
         7. `env CARGO_HOME=<directory> cargo fetch --locked` downloads everything
-           into this empty cache. The user has to approve this one exception to
-           the rule against a variable in front of a command. If Claude Code asks
-           for access to another host, refuse it. Only if the download fails
-           because of `crates.io`, add it to the settings again and repeat this
-           check.
+           into this empty cache. The user agreed to this exception to the rule
+           against a variable in front of a command, for this check only. If
+           Claude Code asks for access to another host, the user refuses it. Only
+           if the download fails because `crates.io` is missing, the user adds it
+           to the settings again. This check is then repeated once, which the
+           exception also allows.
         8. A permission rule refuses `git checkout -h`, `git stash -h` and
            `git -C . push -h`. If a rule does not work, they only print help. The
            same for `git add -u --dry-run` and `git add ./ --dry-run`, which
@@ -117,13 +129,16 @@ any decisions, and anything left undone.
       to be left out. New tests expect them instead. Tests cannot make device
       files, so they use the type of the existing `/dev/null`. The Git tests use
       a temporary repository and check its root.
-    - **Check:** the stricter format check for the real phase files. It also
-      fails for an open part below a ticked step, for text directly below a step
-      that is not indented, and if *Wrap-up* is not the last checkbox.
-    - **Decision:** the hook itself only looks for these format errors if it
-      finds no open step. If it finds a later open step, it still shows that one,
-      as before. For the real files, the format check finds errors such as
-      `* [ ] 1I1: …` and an open part below a ticked step.
+    - **Decided:** the user agreed to the stricter format check for the real
+      phase files. It also fails for an open part below a ticked step, for text
+      directly below a step that is not indented, and if *Wrap-up* is not the
+      last checkbox.
+    - **Decided:** the hook itself only looks for format errors if it finds no
+      open step. If it finds a later open step, it still shows that one, as
+      before. For the real files, the format check finds errors such as
+      `* [ ] 1I1: …` and an open part below a ticked step. The user agreed, and
+      [finishing a step](procedures/finish-step.md#the-checks) now requires the
+      hook's checks after every change to a phase file.
     - **Limit:** the hook still prints at most 60 lines of a step, and says how
       many are left out. The points of every phase now fit.
 - **1I10: Complete link check.** The changes are in `dev/scripts/check_links.py`,
@@ -147,10 +162,10 @@ any decisions, and anything left undone.
 - **1I11: Clearer procedures.** Only documents and `.gitignore` changed. No tests
   were changed, removed or run. How `all_checks.py` shows a missing tool follows
   from its code, and was not tried. No files were cleaned up.
-    - **Check:** the rules for failures in
-      [finishing a step](procedures/finish-step.md#the-checks). The
-      [work instructions](claude.md#steps-and-phases) summarize them.
-    - **Choices in these rules:**
+    - **Decided:** the user agreed to the rules for failures in
+      [finishing a step](procedures/finish-step.md#the-checks), and to the
+      cleanup rules below. The [work instructions](claude.md#steps-and-phases)
+      summarize the rules for failures:
         - A failure is recorded in the step's *Done when*, also if it already
           existed. The step that will fix it must be in the same phase, before
           *All checks*. The AI adds both if they are missing.
@@ -183,8 +198,8 @@ any decisions, and anything left undone.
       the next check reported that it matches the code. Both checks also started
       with `NO GRAPH` and advised `graft build --deep`. The tools work without
       it. Before the update, the check also advised committing `graft/`.
-    - **Check:** the instructions say not to follow that advice. Git ignores
-      `graft/`, and `--deep` uses an LLM.
+    - **Decided:** the instructions say not to follow that advice. Git ignores
+      `graft/`, and `--deep` uses an LLM. The user agreed.
     - **Not known:** why the tools were missing before and work now. The steps
       for missing tools come from the plan and were not tried.
     - **`.mcp.json`:** in the sandbox, it is a placeholder. The tools work, so

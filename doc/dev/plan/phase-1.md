@@ -75,14 +75,15 @@ Parts left for later are in [unplanned work](../unplanned-work.md#workflow).
   **Note: not finished.**
     - **Done:** the proposal is in `target/claude/implement/settings.json`, which
       Git ignores. Its rules were compared with Claude Code's documentation and,
-      by reading, with the procedures' commands. None of it has been tested.
-    - **Left:** the user reviews and installs the proposal. Then do the checks
-      under 1I8 in [To review](../to_review.md#steps) in a new session, commit
+      by reading, with the procedures' commands. The user has agreed to the
+      choices and installed the proposal.
+    - **Left:** do the checks under 1I8 in [To review](../to_review.md#steps) in
+      a new session. Read the problem with `~/.cargo` there first. Then commit
       `.claude/settings.json` and tick the step.
-    - **Changed files:** `doc/dev/claude.md` (*Tools*), `doc/dev/to_review.md` and
-      this file.
-    - **Open decisions:** the choices under 1I8 in To review. Add `crates.io`
-      again only if the download check needs it.
+    - **Changed files:** `.claude/settings.json` (not committed),
+      `doc/dev/claude.md` (*Tools*), `doc/dev/to_review.md` and this file.
+    - **Open decisions:** what to do if all of `~/.cargo` is still writable in the
+      new session. Add `crates.io` again only if the download check needs it.
 - [x] 1I9: **Reliable session start hook** (after 1I4; R10, R12, R13). Fix
   `.claude/helpers/current-step.cjs`:
     - Only report a finished phase if *Wrap-up* is ticked and no checkbox is open

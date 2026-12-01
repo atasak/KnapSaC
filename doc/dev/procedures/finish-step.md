@@ -15,7 +15,7 @@ Run only the checks for what changed:
 | Commands or their help | Compare the changed commands with the [design](../../design/command-line-interface.md). Update `man.txt` only as the plan describes. |
 | Pages in `doc/`, `CLAUDE.md` or skills | `mdbook build doc` and `python3 dev/scripts/check_links.py` |
 | The scripts in `dev/scripts/` | Run the changed script. Check that it finds a problem that should be found. |
-| The session start hook, `doc/SUMMARY.md` or the step format | `node --test .claude/helpers/current-step.test.cjs` and `node .claude/helpers/current-step.cjs` |
+| The session start hook, `doc/SUMMARY.md`, any phase file or the step format | `node --test .claude/helpers/current-step.test.cjs` and `node .claude/helpers/current-step.cjs` |
 
 **Until step 2I1 allows tests, do not run `cargo test` in any form.** Say in the
 handover that the tests were not run. See *Tests* in the
