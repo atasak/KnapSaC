@@ -25,8 +25,9 @@ row.
 ([work instructions](../claude.md#steps-and-phases)). Phase 2 only changes the
 tests. Changes and fixes to KnapSaC's code start in phase 3.
 
-The steps in phases 3 to 7 are a **starting point**. Each phase's design steps
-revise them, and add a *Done when* where it is missing.
+The steps in phases 3 to 6 are a **starting point**. Each phase's design steps
+revise them, and add a *Done when* where it is missing. The other phases have no
+design steps.
 
 The development pages are updated
 [in every step that affects them](../procedures/finish-step.md#the-tick), so

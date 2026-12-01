@@ -27,8 +27,19 @@ shows it as **not run**, not as passed. Only 2I1 may change `TESTS_ALLOWED` in
 the script. See *Tests* in the [work instructions](../claude.md#tests). Phase 1
 can be completed without the tests. Every later phase needs them to pass.
 
-A check whose program is missing has also **not run**, and the script then
-exits with an error. A check that did not run must never count as passed.
+**A missing tool is shown in one of two ways.** In both cases, the script exits
+with an error:
+
+- **not run**, with "could not start", if the script cannot start the command
+  itself, for example because `mdbook`, `node` or `cargo` is missing.
+- **FAILED**, with an exit code, if the command starts but then cannot find
+  something it needs. This can happen if Clippy or `rustfmt` is missing, because
+  Cargo itself does start. The script only sees Cargo's exit code, so look for
+  the cause in the check's log. Report that the tool is missing and that the
+  check itself did not run.
+
+A check that did not run, or whose tool is missing, never counts as passed. It
+is also not a known failure.
 
 ## Known failures
 
@@ -41,10 +52,9 @@ needs it. **Until 3I4 is done:**
   phases 1 and 2. In phase 3, they do not block the steps before 3I4. Phase 3
   itself can only be completed without them.
 - They are still reported as **FAILED**, never as passed.
-- **New failures are not allowed**, also in these three checks. Compare the
-  output with the output from before the step. For Clippy, use
-  `cargo clippy --workspace --all-targets` without `-D warnings`. Otherwise, it
-  stops at the known errors and can hide new ones.
+- **New failures are not known failures**, also in these three checks. The rules
+  for other failures, and how to compare the output, are in
+  [finishing a step](finish-step.md#the-checks).
 
 Step 3I4 removes this section and the references to it.
 
@@ -54,8 +64,8 @@ Give the script's table, with the cause of each failure and the reason for
 anything that was not run.
 
 - **During the full review**, each failure is a finding. Do not fix it yet.
-- **At the *All checks* item**, fix the failures, except for the
-  [known failures](#known-failures). If a fix needs a decision, ask the user.
-  Then run all checks again. Tick the item when all other required checks pass,
+- **At the *All checks* item**, fix all failures except the
+  [known failures](#known-failures), also if they did not block an earlier step.
+  If a fix needs a decision, ask the user. Then run all checks again. Tick the item when all other required checks pass,
   and commit as described in [finishing a step](finish-step.md#the-commit),
   with the message `Phase n: all checks`.

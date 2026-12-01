@@ -52,7 +52,8 @@ implementation steps are done. In Claude Code: `/full-review`.
    - Each major dependency update gets its own step. If it affects stored data,
      the step also checks that data from the old version still loads.
    - Work for later goes in [unplanned work](../unplanned-work.md).
-5. Remove the planned items from *Review findings* and *Manual code review*.
+5. Remove the decided items, including rejected ones, from *Review findings* and
+   *Manual code review*.
 6. Tick *Full review*. Commit as described in
    [finishing a step](finish-step.md#the-commit), with the message
    `Phase n: full review`.

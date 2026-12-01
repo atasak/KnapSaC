@@ -227,3 +227,6 @@ $RECYCLE.BIN/
 
 # Local index for graft, made by `graft build`
 /graft/
+
+# Each user's own Claude Code settings
+/.claude/settings.local.json

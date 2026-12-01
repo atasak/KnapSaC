@@ -21,16 +21,40 @@ Run only the checks for what changed:
 handover that the tests were not run. See *Tests* in the
 [work instructions](../claude.md#tests).
 
-Fix a failing check and run it again. If the fix needs a decision, ask the user.
-If existing code causes a warning, do not add unrelated fixes to the step.
-Report the warning, and plan a fix if needed. Until step 3I4 is done, the
-[known failures](all-checks.md#known-failures) do not block the tick.
+Fix the failures that the step causes, and run the check again. If a fix needs a
+decision, ask the user. Do not add fixes for existing problems to the step, unless
+they belong to it. Report them, also if they are only warnings, and plan a fix if
+needed.
+
+**A failure blocks the tick, except in these cases:**
+
+- **The check already failed before the step**, and the step adds no new
+  failures. The step's *Done when* names the failure and the step that will fix
+  it. Add this if it is missing. The other step must be in the same phase, before
+  *All checks*. Add it if it does not exist yet. If it needs a decision, ask the
+  user.
+- **The step was planned to leave the check failing.** Its *Done when* already
+  names the failure and the step that will fix it, which is also in the same
+  phase. Do not add this afterwards for a failure that the step turns out to
+  cause.
+- **It is a [known failure](all-checks.md#known-failures)**, until step 3I4 is
+  done. This does not have to be recorded in each step.
+
+Compare the output with the output from before the step. If you cannot show that
+a failure already existed, treat it as new. A check can stop at existing errors
+and hide new ones. For Clippy, also compare the output of
+`cargo clippy --workspace --all-targets` without `-D warnings`.
+
+These failures are still reported as **FAILED**, never as passed. The cases do
+not apply to a check that did not run, or whose tool is missing
+([all checks](all-checks.md#the-checks)). Such a check never counts as passed.
 
 ## The tick
 
-- Tick an implementation step when its *Done when* is met and its checks pass.
-  Tick a design step only after the user approves it. Remove any note about
-  unfinished work.
+- Tick an implementation step when its *Done when* is met and its checks pass,
+  except for the failures allowed [above](#the-checks). The tests are not part of
+  its checks until step 2I1 allows them. Tick a design step only after the user
+  approves it. Remove any note about unfinished work.
 - Update [What is implemented](../implemented.md) and
   [Known problems](../problems.md) if the step changes what they say.
 - If the user asked for several steps at once, describe each one under *Steps* in

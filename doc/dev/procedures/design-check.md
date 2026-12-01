@@ -40,12 +40,13 @@ existing code and the phase's implementation steps. It looks for:
      those steps when they are done.
    - Code changes become new or revised implementation steps.
    - Work for later goes in [unplanned work](../unplanned-work.md).
-5. Remove the planned items from *Review findings* and *Manual code review*.
+5. Remove the decided items, including rejected ones, from *Review findings* and
+   *Manual code review*.
 6. If no design changes are left, tick *Design check* and add a line about what
-   was found and how it was planned.
+   was found and decided.
 7. Commit as described in [finishing a step](finish-step.md#the-commit), with
-   the message `Phase n: design check`. Remove the files that this phase's design
-   sessions created in `target/claude/design/`, and ask the user to push.
+   the message `Phase n: design check`. Clean up `target/claude/design/`, with
+   the rules for files in the [wrap-up](wrap-up.md). Ask the user to push.
 
 A design step added after the check is checked in the
 [full review](full-review.md).

@@ -110,7 +110,7 @@ Parts left for later are in [unplanned work](../unplanned-work.md#workflow).
   Update the description in [all checks](../procedures/all-checks.md). *Done
   when:* the script finds a made-up example of each problem, and passes on this
   project.
-- [ ] 1I11: **Clearer procedures** (after 1I6; R15, R18 to R21).
+- [x] 1I11: **Clearer procedures** (after 1I6; R15, R18 to R21).
     - **All checks:** explain that a missing Clippy or `rustfmt` can be shown as
       **FAILED**, because Cargo itself does start. It never counts as passed.
     - **Wrap-up:** read `.claude/settings.local.json` separately, because Git

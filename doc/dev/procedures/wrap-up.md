@@ -4,12 +4,16 @@ This completes a phase after its *All checks* item. In Claude Code: `/wrap-up`.
 
 1. **Check that the phase is complete.** Every item except *Wrap-up* is ticked,
    and [To review](../to_review.md) has no entries left for this phase.
-2. **Clean up.** Remove the files that this phase's sessions created in
-   `target/claude/implement/`, except those that a planned step still needs. Do
-   not remove files that someone else created.
+2. **Clean up** both `target/claude/design/` and `target/claude/implement/`.
+   Remove only files that the AI created in this phase's sessions. Keep files that
+   a planned step or another phase still needs, and files that someone else
+   created. If you are not sure about a file, keep it and ask the user. Do not
+   clean up `$TMPDIR`, because its test directories can belong to other sessions.
 3. **Check `.claude/`.** Use `git status` and `git diff` to look for changes that
-   no step made. Tools can change these settings. Report any changes to the user.
-   Do not undo them.
+   no step made. Read `.claude/settings.local.json` separately, if it exists. Git
+   ignores it, so it cannot show what changed. Look for settings that you cannot
+   explain from the steps or the user's decisions. Tools can change both settings
+   files. Report unexpected changes to the user. Do not undo them.
 4. **Update the development pages.** Check that
    [What is implemented](../implemented.md), [Known problems](../problems.md) and
    the [development overview](../README.md) describe the new situation.

@@ -39,8 +39,11 @@ mean the user; "you" means the AI.
 - **Tick an implementation step as soon as it is done**, without waiting for my
   approval. If something is wrong, I untick it or we add another step.
 - **A check may fail between steps, but not between phases**, except for the
-  known failures. If a step leaves a check failing, its *Done when* names the
-  check and the step that will fix it.
+  known failures. If a step leaves any other check failing, its *Done when* names
+  the failure and the step in the same phase that will fix it. This also applies
+  if the check already failed before the step. Such a failure does not block the
+  tick if the step adds no new failures. The exact rules are in
+  [finishing a step](procedures/finish-step.md#the-checks).
 - **Finished phases do not change** (see [their index](done/index.md)).
 - **Commit after every step**, as described in
   [finishing a step](procedures/finish-step.md#the-commit). I allow this without

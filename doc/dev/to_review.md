@@ -144,6 +144,28 @@ any decisions, and anything left undone.
     - **Limits:** it is not a complete Markdown parser. For example, it reads
       other HTML blocks as normal text, so code fences in them can be
       misunderstood. Any normal link in `SUMMARY.md` counts as listing the page.
+- **1I11: Clearer procedures.** Only documents and `.gitignore` changed. No tests
+  were changed, removed or run. How `all_checks.py` shows a missing tool follows
+  from its code, and was not tried. No files were cleaned up.
+    - **Check:** the rules for failures in
+      [finishing a step](procedures/finish-step.md#the-checks). The
+      [work instructions](claude.md#steps-and-phases) summarize them.
+    - **Choices in these rules:**
+        - A failure is recorded in the step's *Done when*, also if it already
+          existed. The step that will fix it must be in the same phase, before
+          *All checks*. The AI adds both if they are missing.
+        - The work instructions already allowed a step that is planned to leave a
+          check failing, but the procedure did not. It now does, but only if this
+          was already in the step's *Done when*.
+        - If it is not clear that a failure already existed, it counts as new. A
+          missing tool is never an allowed failure.
+    - **Also changed:** the design check cleans up `target/claude/design/` with
+      the same rules as the [wrap-up](procedures/wrap-up.md). Before, it could
+      remove files that a planned step still needs. The wrap-up does not clean
+      `$TMPDIR`, because its test directories can belong to other sessions.
+    - **Limit:** Git has no earlier version of `.claude/settings.local.json`. The
+      wrap-up can only look for settings that the steps or the user's decisions
+      do not explain.
 
 ## Review findings
 
