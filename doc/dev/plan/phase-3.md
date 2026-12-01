@@ -77,14 +77,22 @@ phase and later ones.
   the checked version and the answers, and 3D4, 3D7 and the points of phases 4
   and 6 match them.
 
-  **Not finished.** The code has only been searched, not read. Only this note was
-  added. The paths below are relative to `src/libsac2c/` in the clone.
-    - **Open decision:** how may the AI read whole files in the clone? Sandboxed
-      searches work, but `permissions.blockReadsOutsideWorkingDirectories`
-      refused the Read tool. Do not work around this with shell commands. Do not
-      read the clone any further until the user decides.
+  **Not finished.** The relevant code has been read. Only this note was added.
+  The paths below are relative to `src/libsac2c/` in the clone.
+    - **Open decisions**, with the AI's recommendation. The design pages and
+      other steps must not be changed until the user decides:
+        1. Replace `mark-as-module` by one registration that includes the type.
+           A class counts as a module.
+        2. Store output locations under names that the compiler chooses, such as
+           `tree` and `code`. The core does not interpret these names.
+        3. `knapsac resolve` asks the developer itself, through `/dev/tty`. It
+           does not ask if there is no terminal, or if an option says so.
+        4. Design indirect dependencies, described below, in 3D7 and phase 4.
+        5. Do not use KnapSaC for source code from standard input, or to find
+           the compiler's own modules (`preludename` and `rterrorname`).
     - **Decided:** the user gives read-only access to their clone, with
-      `sandbox.filesystem.allowRead` in `.claude/settings.local.json`. We check
+      `sandbox.filesystem.allowRead` in `.claude/settings.local.json`. The Read
+      tool is refused there, but the user allows read-only shell commands. We check
       the commit that is checked out there. The user does not know whether
       changes I to IV from 2023 were merged. Check this in the code and the Git
       history, including other branches.
@@ -95,47 +103,92 @@ phase and later ones.
       It was built on 2026-11-30 at 11:46:46, when the files in `build_d` were
       also made. Its help names that clone's `build_d` as its build directory, so
       it was very probably built there.
-    - **Changes I to IV:** nothing found so far. The text files at this commit do
+    - **Changes I to IV are not in this version.** The code for parsing, finding
+      and loading modules, and linking does not call another program to find
+      modules. 6I2 must therefore implement all four. The text files at this commit do
       not mention KnapSaC, and neither do the commit messages on any branch in
       the clone. In the history of `src`, `cmake`, `setup` and `CMakeLists.txt`,
       apart from the changes made in merge commits, the only matches are two
       comments about "knapsack" that have nothing to do with KnapSaC. The clone
       has its full history, but no `FETCH_HEAD`, so it was probably not fetched
-      after it was made. Other names for the changes are possible. Still read the
-      module code, and compare it with each change.
+      after it was made. On other branches, the changes could still exist under
+      another name.
     - **`sac2crc` is not a program**, but `sac2c`'s configuration.
-      `build_d/sac2crc_d` is a file. Comments in `global/resource.c` (lines 30 to
-      32 and 479 to 602) describe a global file or one from the build, and the
-      user's `~/.sac2crc`, which is a file or a directory. Propose removing
-      `sac2crc -h` from this step. Still read how the paths are combined.
+      `build_d/sac2crc_d` is a file. `ParseResourceFiles` in `global/resource.c`
+      reads the file in the environment variable `SAC2CRC`, or else the global
+      file, or else the one from the build with its `.local` file. A build with
+      uncommitted changes skips the global file. It then reads the user's
+      `~/.sac2crc`, which is a file or a directory. Remove `sac2crc -h` from this
+      step.
     - **Finding modules:** `modules/modulemanager.c`, lines 298 to 300, looks for
       `tree/<target_env>/<sbi>/lib<module>Tree<variant><extension>` with
       `FMGRfindFile (PK_tree_path, …)`. The thesis only has `tree/host/`, without
       the last directory or the variant. `global/options.c` adds directories to
       the search paths, also for `-o`. `modules/cctools.c`, line 627, uses
-      `PK_lib_path` for the linker. Still read all of this.
+      `PK_lib_path` for the linker.
+    - **The fallback can be checked in every build.** `MODMfindModule` is used
+      before a module is loaded, both in `cache_module` in the parser and in
+      `AddModuleToPool`. It returns the path of the first tree that it finds, or
+      nothing. The path can be relative, because `.` is in the default search
+      path, so it must be made absolute. If a variant is missing, it shows a
+      warning and tries the base version. If that is missing too, it reports an
+      error. For `resolve`, the search must not report this error, because
+      KnapSaC may know the module.
+    - **The linker searches separately.** `AddLibDependency` only passes
+      `-l<module>Mod<variant>`. `AddModLibPath` passes
+      `<directory>/<target_env>/<sbi>` for each directory in `PK_lib_path`.
+      Nothing connects this library to the tree that was loaded, so the tree and
+      the code can come from different modules. The fallback must find both.
+    - **Indirect dependencies:** a module's tree only stores the *names* of its
+      dependencies (`modules/dependencies.c`). `BuildDependencyClosure` loads
+      them by name for a program, and `serialize/deserialize.c` also loads
+      modules by name. Neither knows which source file needs the module. Suppose
+      `P` uses `X`, and `X` was built with one of two modules called `Y`. When
+      `P` is built, `resolve` for `P` does not use `X`'s choice, so it could
+      choose the other `Y`. Loaded modules are also kept by name, so if `P` uses
+      a different `Y` itself, the first one that was loaded is used for both.
     - **A module can have two output directories,** according to the help (lines
       90 to 99). `-o` is for its tree and `-olib` for its code. Without `-olib`,
       the code also goes to the directory of `-o`. `-install` writes to the
       central repository instead. `-T` adds a search path for trees, and `-L` one
       for modules. KnapSaC
       [stores one location](../../design/compiler-integration.md#requirements-for-the-toolchain),
-      so this affects 3D4 and phases 4 and 6. Still check it in the code, as well
-      as `-notree` and the general help's `<name>.a` and `<name>.so`.
+      so this affects 3D4 and phases 4 and 6. `FMGRsetFileNames` in
+      `global/filemgr.c` and `HandleModule` in `modules/cctools.c` confirm it.
+      The code goes to
+      `<olib>/<target_env>/<sbi>/`, and the tree to
+      `<o>/tree/<target_env>/<sbi>/`. The default for both is the current
+      directory, and `-notree` makes no tree. The general help's `<name>.a` and
+      `<name>.so` leave out these directories. One directory can contain builds
+      for several targets.
     - **Other options in the help:** `-M` lists the dependencies of a file and
       exits, `-C <name>` prints one setting and `-prsc` prints them all. The
       environment variable `SAC2CRC` selects a configuration file. The help does
-      not mention KnapSaC. Still check whether `-M` uses the same search, because
-      `resolve` must also work there or be skipped.
+      not mention KnapSaC. `parse_for_dependencies`, which lists the
+      dependencies, only reads tokens. It does not look up modules, so it does
+      not need `resolve`.
     - **Type of file:** `scanparse/parser.c` sets it on lines 6904 and 6905
-      (module), 7002 and 7003 (class), and 7022 and 7023 (program). Still check
-      whether it is known before dependencies are looked up.
+      (module), 7002 and 7003 (class), and 7022 and 7023 (program). The type is
+      already known earlier. `parse` calls `OPTcheckOptionConsistencyForTarget`
+      when it knows the type, and a module's or class's name, but before it
+      parses the definitions, where `use` and `import` look up modules. A file
+      that does not start with `module` or `class` counts as a program, even if
+      parsing fails later. The output directories are only stored after parsing,
+      but depend only on the options, configuration and current directory. Source
+      code can also come from standard input (`scanparse/scnprs.c`), and then has
+      no path.
     - **Asking the developer:** a search for common input functions found no clear
       prompt for the developer, but did not check every match. `global/globals.c`
-      uses `isatty` for standard error (line 695) and standard output (line 723).
-      Still check why, and whether `sac2c` can ask.
-    - **Left:** the parts marked "still" above, aliases, and then the rest of the
-      step. `target/claude/design/` contains the version in `sac2c-version.txt`
+      uses `isatty` for standard error (line 695) and standard output (line 723),
+      but only for line lengths and colours. `sac2c` can read the source code
+      from standard input, so a prompt should not use that.
+    - **Aliases:** `use` and `import` have no syntax for them
+      (`handle_interface` in the parser). Loaded modules, namespaces, library
+      names and functions in the tree all use the module's name. Two modules with
+      the same name therefore cannot be used together just by adding syntax. This
+      would need large changes to `sac2c`.
+    - **Left:** the user's decisions, then the changes to the design pages, 3D4,
+      3D7 and phases 4 and 6, and the user's approval. `target/claude/design/` contains the version in `sac2c-version.txt`
       and the full help in `sac2c-help.txt`. The help has only been searched for
       the topics of this step. The path of `sac2c` is no longer needed. The AI
       cannot run `sac2c` in the sandbox.
