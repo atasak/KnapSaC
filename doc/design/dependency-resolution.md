@@ -4,8 +4,10 @@ In KnapSaC, resolving a dependency means finding out which module a name in the
 source code refers to, and where its build artifacts are. Once a choice has been
 made, KnapSaC stores it for later builds (thesis §6.2.3).
 
-KnapSaC does **not** use version ranges, a constraint solver or a lockfile. The
-thesis mentions solvers only as a possible improvement (§11.1.2).
+KnapSaC does **not** use version ranges or a constraint solver. The thesis
+mentions solvers only as a possible improvement (§11.1.2). Unlike in the thesis,
+KnapSaC uses a [lock file](packages-and-versioning.md#manifest) for the
+dependencies of projects and packages.
 
 ## Which dependencies are allowed
 
@@ -23,36 +25,115 @@ dependency.
 ## Resolving a module name
 
 A compiler has a module name and the source path of the file it is compiling.
-That file must already be registered. This is the general form of the procedure
-the thesis gives for SaC (§10.1.2, p. 52):
+That file must already be registered. This is the general form of the procedure:
 
 ```text
-resolve(current_source, name):
-    if current_source has no dependency called name:
-        if the registry has no module called name:
-            find name with the fallback mechanism
-            record it as a stray dependency
+resolve(current_source, name, fallback_result):
+    previous = the recorded dependency called name, if any
+    candidates = modules called name in the registry,
+                 and fallback_result, if any
+    if two candidates are the same module:
+        count them as one
+    if there is a previous choice, and no new candidate since then:
+        return its output location, or fail if it no longer works
+    if there is a previous choice:
+        if the developer can be asked:
+            ask the developer to choose, and highlight the previous choice
         else:
-            if there is one candidate:
-                choose it
-            else:
-                ask the developer to choose, or to use the fallback
-            record the chosen module as a dependency
-    return the output location of the dependency called name
+            show a warning, and return the previous choice's output location,
+            or fail if it no longer works
+    else if there are no candidates:
+        fail
+    else if there is one candidate:
+        choose it
+    else if the developer can be asked:
+        ask the developer to choose
+    else:
+        fail
+    record the chosen module as a dependency, with all current candidates
+    return its output location
 ```
+
+**KnapSaC never guesses.** Without a previous choice, it only chooses
+automatically if there is one possible module, including what the fallback finds.
+Otherwise, it asks. If it cannot ask, for example in an automated build, it fails
+with a clear message. A developer must be able to change a recorded choice.
+
+**A new candidate makes KnapSaC ask again.** It highlights the previous choice,
+so that it is easy to keep. This differs from §7.4.1, where a newly registered
+module with the same name has no effect once there is a choice.
+
+- **A candidate is new** if it has the right name and was not a candidate at the
+  last choice. This includes standalone modules, modules found by the fallback,
+  and other versions of a package. KnapSaC stores all candidates with each
+  choice, also if there was only one and it was chosen automatically. Keeping the
+  previous choice stores the new candidates too, so KnapSaC does not ask about
+  them again.
+- **Other changes do not make KnapSaC ask.** Examples are a rebuild, a new output
+  location of a registered module, and the removal of a candidate that was not
+  chosen.
+- **If KnapSaC cannot ask, it uses the previous choice and shows a warning.** It
+  asks in the next build in which it can, because it does not store the new
+  candidates until then. Installing something unrelated therefore does not break
+  an automated build. If the previous choice no longer works, the build fails.
+
+The compiler must therefore check its fallback in every build. There can also be
+a question for each file that uses a package when a new version is installed.
+
+**`resolve` never uses the network.** It only considers modules that are
+installed or found by the fallback. A version that is not installed only becomes
+a candidate when it is installed. Checking for new versions is a
+[separate operation](limitations-and-future-work.md#long-term-direction), planned
+for later.
+
+**This is one operation in the library**, which is also available as a command.
+The caller passes the current file, the name and what its fallback found. It
+receives the output location, the candidates to choose from, or an error. A
+choice identifies the module itself, not its number in a list. KnapSaC checks the
+choice again and records it under one lock, but holds no lock while waiting for
+the developer. In the thesis, the compiler makes several separate calls, so the
+registry can change between them, and each compiler needs its own copy of the
+rules. The separate commands can still be used to look things up and to make
+changes by hand.
+
+This differs from the procedure for SaC in the thesis (§10.1.2, p. 52). That one
+uses the fallback only if the registry has no module with that name, or if the
+developer chooses it. If the registry has exactly one, it is chosen without
+checking the fallback. A module registered for one project could then be chosen
+in another project, instead of the module that its compiler would have found.
 
 The compiler then checks whether the library exists at that location. When
 loading a module, it also keeps the location for the linker (§10.1.3). See
 [SaC compiler integration](sac-compiler-integration.md).
 
-The first line makes choices persistent: a recorded dependency is used without
-searching or asking again. A newly registered module with the same name does not
-change the result (§7.4.1).
+A module found only by the fallback is recorded as a stray dependency (§10.1.2).
+That entry needs an output location, so the fallback must find the module first.
 
-The fallback steps are partly implied. §10.1.2 says that a name unknown to
-KnapSaC is assumed to be available through the old system, and is added as a
-stray dependency. That entry needs an output location, so the fallback must find
-the module first.
+### Dependencies of packages
+
+A project's [lock file](packages-and-versioning.md#manifest) records the exact
+versions and source code of **all** its package dependencies, including their own
+dependencies. For example, project `P` uses `X 1.0.0`, and `X`'s lock file says
+`Y 2.1.0`:
+
+- **By default, `X` uses the version in its own lock file.** A new version of `Y`
+  does not lead to a question about `X`.
+- **The developer can choose another version for `P`**, such as `Y 2.2.0`. This
+  is stored in `P`'s lock file. It does not affect other projects, and downloaded
+  source code never changes. `X`'s maintainer may not have tested `X` with that
+  version.
+- **KnapSaC never solves a conflict itself.** If the language cannot use the
+  required versions together, KnapSaC asks the developer, or fails if it cannot
+  ask. Suppose `P` uses `Y 2.2.0` directly, and `X` uses `Y 2.1.0`. SaC
+  [cannot use both](#several-versions-in-one-build) in one program.
+- **Each combination of versions needs its own build**, with its own output
+  location. `resolve` must also know for which project it is called.
+- **A file without a project** keeps its choices in the local registry. They only
+  apply on that machine, and the file uses each package's defaults.
+
+A maintainer can change the dependencies of the next version of their own
+package. The change is stored in the package's lock file, and becomes part of that
+version. Only package modules can be chosen.
 
 ## Finding the output location
 
@@ -68,6 +149,10 @@ find the module. It also says that depending on package modules was not tested
 (§13.3.3).
 
 ## Searching and choosing
+
+This section describes `search` **in the thesis**. It does not match the
+[procedure above](#resolving-a-module-name) yet, because it does not consider
+what the fallback finds. See the [gaps](#gaps-and-contradictions).
 
 `search` finds registered modules by identifier, which need not be unique. It
 returns the source path or the output location (§7.2.1, B.8).
@@ -104,7 +189,15 @@ different guarantees:
 |---|---|---|
 | Stray | The recorded location is used. If the module has moved or been removed, resolution fails and does not silently pick another module (§7.4.1). | Changed artifacts in the same place are used. So is a different module moved to that place (footnote 29). |
 | Standalone | The module can still be found when its output location changes, because dependencies store its source path (§7.4.2). | Works on one machine only, as paths can differ per machine or user (§7.4.2). Contents are not versioned. |
-| Package | Versions and the manifest make it possible to recreate the situation on another machine, as long as **all** dependencies are package modules (§7.4.3). | Depends on the missing details below. |
+| Package | The same commit of a project, with its lock file, uses the same source code for all its package dependencies on every machine. KnapSaC detects if the source code of a version has changed since it was recorded. | Binaries and behaviour can differ, because they also depend on the compiler, its options and the system. Depends on the missing details below. |
+
+Only package modules are meant to be reproducible on other machines. A program
+can be reproduced there only if **all** its dependencies are package modules
+(§7.4.3). The guarantee for packages differs from §7.1.3, which says that a
+package module always behaves the same on every system. The design cannot
+guarantee that, because it does not control the compiler or the system. Version
+tags alone are not enough to guarantee the same source code either, because they
+can be moved.
 
 ## Safety
 
@@ -155,27 +248,32 @@ conflicts.
   output and exit code are not given. The thesis also does not say whether the
   result is stored as a stray dependency. If it is not, the choice cannot be
   reused.
-- **Only one candidate.** It is chosen without asking, so the developer cannot
-  choose the fallback. The B.8 text does not mention this case and says that a
-  search without a choice prints all options. The search output for zero
-  candidates is not described either.
-- **Order of candidates.** The order is not defined, although the number from
-  the first call is used in the second. A change to the registry between the
-  calls could make the number refer to another module.
+- **The fallback as a candidate.** It is not decided how the compiler tells
+  KnapSaC what its fallback found, how KnapSaC recognizes that two candidates
+  are the same module, or how `search` shows one or no candidates. B.8 says that
+  a search without a choice prints all options.
+- **Stored candidates.** There is no format yet for the candidates that are
+  stored with a choice. It is also not decided when two modules that only the
+  fallback finds are the same module.
+- **Dependencies of packages.** It is not decided how conflicts between versions
+  are detected, how the developer chooses another version, or how KnapSaC finds
+  the project that a file belongs to. The registry format has only one output
+  location for each package module, so it cannot store several builds.
+- **Order of candidates.** The order in which they are shown is not defined.
 - **How to prompt.** §10.1.2 says that the developer is prompted, and the output
   ends in `>`. Yet B.8 passes the choice in a second call. The thesis does not
-  say which program reads the answer, how the caller tells a list from a path,
-  or what to do in a non-interactive build.
-- **Changing a choice.** The thesis does not describe how to replace a stored
-  choice. Removing dependencies is part of the concept, but there is
+  say which program reads the answer, or how the caller tells a list from a path.
+  It is also not decided how KnapSaC knows whether it can ask the developer.
+- **Changing a choice.** This must be possible, but it is not decided how.
+  Removing dependencies is part of the concept, but there is
   [no command for it](command-line-interface.md#operations-without-a-command).
-- **Failed lookups.** The thesis does not specify what happens if the fallback
-  finds nothing, the stored target is missing, or there are dependency cycles.
+- **Failed lookups.** The thesis does not specify what happens if the stored
+  target is missing, or if there are dependency cycles.
 - **Output location changes.** §7.4.2 relies on the registry having the new
   output location. The SaC procedure adds a file only if it is not registered,
   and the thesis does not say how an existing entry is updated, or whether `add`
   overwrites it.
-- **Package contents are not verified.** §7.1.3 says that a package module
-  always behaves the same on every system. The design stores no content hash or
-  compiler version, and allows forced pushes. It does not explain how it would
-  meet this strong guarantee.
+- **Detecting changed source code.** KnapSaC must detect if the source code of a
+  package version has changed, but it is not decided how. Nothing in the registry
+  format identifies the exact source code, and `upload` allows forced pushes. One
+  option is to store the Git commit.

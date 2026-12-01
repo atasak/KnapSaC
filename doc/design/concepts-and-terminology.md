@@ -38,7 +38,11 @@ Repository --may contain-->  Library
 | Output location | The directory that holds the build artifacts. It is stored as `output_path`. | §7.1.1, §8.1 |
 | Package root | The root directory of a package's local Git repository. | §7.1.3 |
 | KnapSaC root | The directory that holds downloaded packages. | App. B.12 |
-| Manifest | A file in the package root that stores the package's information in its repository. See [Packages and versioning](packages-and-versioning.md#manifest). | §7.4.3, App. B.10 |
+| Manifest | In the thesis, a generated file in the package root that stores the package's information in its repository. KnapSaC replaces it with a configuration file and a lock file. See [Packages and versioning](packages-and-versioning.md#manifest). | §7.4.3, App. B.10 |
+| Lock file | A file that KnapSaC writes, with the exact versions and source code of all package dependencies of a project or package. | Not in the thesis |
+| Configuration file | A file that people write, with information about a package, and later about how to build a project. | Not in the thesis |
+| Package index | An online source that lists packages and the locations of their Git repositories. This is [planned for later](limitations-and-future-work.md#long-term-direction). | Not in the thesis |
+| Backend | A plugin that handles the compiler interface for one language. See [Compiler integration](compiler-integration.md#backends). | Not in the thesis |
 | Fallback mechanism | The compiler's own way to find a module. For SaC, this is `sac2crc`. | §7.4.1, §10.1.2 |
 
 ## Kinds of module

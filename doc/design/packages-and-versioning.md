@@ -89,9 +89,28 @@ thesis does not state this as a general rule.
 
 ## Manifest
 
-The manifest carries the package's information, including its dependencies, to
-other machines, where KnapSaC can import it. It plays the same role as npm's
-`package.json` (§7.4.3).
+KnapSaC keeps three kinds of information apart:
+
+| | Contents | Written by | In Git |
+|---|---|---|---|
+| Configuration file | The package's information, including its modules. Later also executables, build modes and compiler flags. | People. KnapSaC changes it only when asked, for example to publish a version, and keeps everything else in it. | Yes |
+| Lock file | The exact versions and source code of [all package dependencies](dependency-resolution.md#dependencies-of-packages), including their own dependencies | KnapSaC | Yes |
+| [Registry](registry-format.md) | What is on this machine, such as absolute paths and installed packages | KnapSaC | No |
+
+**The first two files replace the manifest in the thesis.** There, KnapSaC
+generates one file with everything, so it would overwrite what people add to it.
+Package dependencies still use exact versions. Phase 5 decides the files' names,
+formats and exact contents, and what this changes in the operations below. Until
+then, the rest of this page describes the manifest in the thesis.
+
+**A project only needs a configuration file if there is a reason for it.** A
+package needs one to be published, and the later build and run commands may need
+one too. Calling the compiler directly, with stray or standalone modules, works
+without one. A project can have a configuration file without being a package.
+
+In the thesis, the manifest carries the package's information, including its
+dependencies, to other machines, where KnapSaC can import it. It plays the same
+role as npm's `package.json` (§7.4.3).
 
 `publish` writes everything in the package object to the manifest, in the root of
 the package and its repository (B.10). `upload` then adds the remote URL to both
@@ -173,6 +192,15 @@ correctly (footnote 44).
 Building comes from §7.2.1; B.12 does not mention it. Neither section gives the
 exact order, so the numbers above only help to list the steps.
 
+**`download` also gets the package's dependencies**, including their own
+dependencies. The thesis does not say this. It uses the exact versions that were
+recorded, so it needs no constraint solver. Outside a project, these are the
+[defaults](dependency-resolution.md#dependencies-of-packages) in the package's
+lock file. A package's dependencies are built before the package itself. If
+anything cannot be downloaded or built, the download fails and the requested
+package is not registered. A package must therefore also record where its
+dependencies can be found.
+
 ## Gaps and contradictions
 
 ### Identity and versions
@@ -229,11 +257,12 @@ exact order, so the numbers above only help to list the steps.
   versions change on each publish.
 - **Artifacts after `create`.** The thesis does not say whether `create` rebuilds
   the modules or moves their artifacts to the new output location.
-- **Dependencies of a downloaded package.** The thesis does not say whether
-  `download` also installs these, or in what order modules are built. Section
-  2.1.5 says a package records where its dependencies can be found. However, the
-  `Package` entry contains no URL, and an identifier such as `user/package` does
-  not include the host.
+- **Dependencies of a downloaded package.** There is no format yet for where they
+  can be found. The `Package` entry contains no URL, and an identifier such as
+  `user/package` does not include the host. It is also not decided how to handle
+  cycles and packages that are already installed, whether dependencies that were
+  installed successfully stay if the download fails, or in what order the modules
+  within one package are built.
 - **Failures.** Downloading the same version twice, a missing tag or manifest, a
   failed build, and cleanup after errors are not covered.
 - **Build limits.** The build format has no place for extra arguments, compiler

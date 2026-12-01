@@ -11,6 +11,12 @@ This page has four separate parts:
 4. [Problems in `module_deps_refactor_2`](#problems-in-module_deps_refactor_2).
    These do **not** affect the current code.
 
+**The old code is not fixed.** KnapSaC [starts over](roadmap.md#decision), and
+step 3I6 in [phase 3](plan/phase-3.md) removes it. The new code must avoid the
+problems on this page. The steps in the plan name the ones that matter most to
+them. "Problem 1" in a step means a confirmed defect, unless the step says that
+it is a problem of the refactor branch.
+
 **Reproduced** and **found by reading** are explained under
 [Method and checks](README.md#method-and-checks). Commands that reproduced
 problems 1, 5, 7 and 8 were run with a build from before `202023c`. They were not
@@ -169,18 +175,18 @@ everything. These differences have the greatest effect:
 |---|---|---|
 | Main purpose | Lists Git packages, their files and their dependency URLs | [Finds the build artifacts](../design/dependency-resolution.md) that a compiler needs |
 | Registry | `packages` is a list; there is no `items` | [`packages` and `items` are maps](../design/registry-format.md#top-level), with paths as keys |
-| Where modules are stored | In the manifest, which every search reads | In the [registry](../design/registry-format.md#packages). The manifest transfers package information to other machines. |
+| Where modules are stored | In the manifest, which every search reads | In the [registry](../design/registry-format.md#packages). A [configuration file and a lock file](../design/packages-and-versioning.md#manifest) transfer package information to other machines. |
 | Dependencies | URLs that belong to a package | [Three kinds](../design/registry-format.md#dependency-entries), which belong to a module or executable |
 | `add` and `remove` | Work on Git packages | Work on [modules and executables](../design/command-line-interface.md#item-commands) |
 | Packages | No identifier, version or build information | All three, with Git tags as [versions](../design/packages-and-versioning.md#versions) |
 | Empty packages | Allowed | [Not allowed](../design/concepts-and-terminology.md#packages) |
-| Search | Prints packages with any of the identifiers | Returns the path of [one chosen module](../design/dependency-resolution.md#searching-and-choosing) |
-| Compiler interface | None | [Commands with paths and exit codes](../design/command-line-interface.md) |
+| Resolving | Only prints packages with any of the identifiers | One [`resolve` operation](../design/dependency-resolution.md#resolving-a-module-name), which asks the developer, remembers choices, and asks again about new candidates |
+| Compiler interface | None | [Commands](../design/command-line-interface.md), including one for `resolve` |
+| Languages | No support for calling a compiler | [Backends](../design/compiler-integration.md#backends) as plugins for each language |
 
-**The registry formats are incompatible.** Changing the types in the code is not
-enough. Existing registries and manifests must be converted, or their users must
-be told to start again. This is decided in step 3D3 of
-[phase 3](plan/phase-3.md).
+**The registry formats are incompatible.** Existing registries and manifests are
+not converted, because KnapSaC is not in use. An unknown format gives a clear
+error, and KnapSaC never overwrites that file.
 
 ## Uncertain concerns
 
@@ -213,9 +219,9 @@ These were found by reading. Their practical effect was not tested.
 
 ## Problems in `module_deps_refactor_2`
 
-**These do not affect the current code.** They matter if the branch is merged or
-ported. All paths below are on `knapsac-lib/module_deps_refactor_2`. The
-incompatibility with the program and the missing registry path argument were
+**These do not affect the current code.** The branch is not merged or ported, but
+the new code must avoid these problems. All paths below are on
+`knapsac-lib/module_deps_refactor_2`. The incompatibility with the program and the missing registry path argument were
 shown by the compiler. **Everything else was found by reading, and nothing on
 the branch was run.**
 

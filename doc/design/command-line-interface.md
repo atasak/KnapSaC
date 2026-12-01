@@ -11,6 +11,14 @@ The thesis says that its implementation deviates slightly from Appendix B
 (§10.4). **This page describes the design, not the current program.** The
 implementation remarks on this page come from the thesis and date from 2023.
 
+**These commands are only a starting point.** Phase 4 can change them where that
+is clearly better, and describes each difference.
+
+**Not described here yet:** the command for the single
+[`resolve` operation](dependency-resolution.md#resolving-a-module-name), which
+compilers will use instead of several separate commands. Phase 4 decides its
+exact interface.
+
 ## Conventions
 
 - Appendix B assumes that all paths point to valid, existing files, directories

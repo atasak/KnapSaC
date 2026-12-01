@@ -7,7 +7,7 @@ how we work.
 |---|---|
 | [What is implemented](implemented.md) | Features and commands, with evidence and test coverage |
 | [Known problems](problems.md) | Defects, differences from the design, and uncertain concerns |
-| [The refactor branch](roadmap.md) | The options for using `module_deps_refactor_2`, with a recommendation |
+| [The refactor branch](roadmap.md) | Why KnapSaC starts over, and does not use `module_deps_refactor_2` |
 | [Implementation plan](plan/index.md) | All planned work, in phases and steps |
 | [Finished phases](done/index.md) | Phases that are complete |
 | [To review](to_review.md) | Steps and findings for the user to review |
@@ -27,19 +27,21 @@ how we work.
    `remove` and `search`, and these work differently.
 3. **`add` can destroy data.** It always replaces `manifest.json` with an empty
    manifest. This happens even if the file belongs to something else. `download`
-   uses the same code. Fix this before using the program on real packages. See
+   uses the same code. Do not use the program on real packages. The code will be
+   removed, not fixed. See
    [problem 1](problems.md#1-add-and-download-overwrite-manifestjson).
 4. **The tests are safe to run, but important cases are missing.** Each test
    that uses files has its own temporary directory, and no test uses the network.
    Unusual Git settings are an
    [accepted risk](conventions.md#tests). The program itself has no tests. See
    [Test coverage](implemented.md#test-coverage).
-5. **`module_deps_refactor_2` is much closer to the design but unfinished.** Its
-   library compiles, but the current program does not compile with it. It has no
-   tests, no `download` and no code that writes a manifest. Its upload code can
-   push to the wrong remote. The
-   [recommendation](roadmap.md#recommendation) is to port its data model and
-   operations in small, tested steps, and not to merge it directly.
+5. **`module_deps_refactor_2` is closer to the design in the thesis, but
+   unfinished.** Its library compiles, but the current program does not compile
+   with it. It has no tests, no `download` and no code that writes a manifest. Its
+   upload code can push to the wrong remote.
+6. **KnapSaC starts over.** The design has changed so much that little of the
+   current code or the branch can be used. KnapSaC is not in use, so nothing has
+   to stay compatible. See [the decision](roadmap.md#decision).
 
 ## What was audited
 

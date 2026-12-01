@@ -10,8 +10,16 @@ Package managers face similar problems, but most are tied to one language or
 operating system. Developers therefore have to learn new commands and ways of
 working for each one. The thesis investigates whether dependency management can
 be separated from languages and operating systems, possibly as a step towards a
-standard (thesis §1.2, §1.3). KnapSaC is the proof of concept and is applied to
-SaC (chs. 8 and 10).
+standard (thesis §1.2, §1.3). In the thesis, KnapSaC is a proof of concept and is
+applied to SaC (chs. 8 and 10).
+
+**KnapSaC now goes further than a proof of concept.** It should first become a
+reliable tool for SaC developers and package maintainers. The core and its
+interface stay independent of SaC. SaC-specific behaviour belongs in `sac2c` or
+in KnapSaC's [backend](compiler-integration.md#backends) for SaC. Support for
+another language or a standard for package management is not a goal for now.
+Dependency resolution comes first. Later, KnapSaC should work more like Cargo. See
+the [long-term direction](limitations-and-future-work.md#long-term-direction).
 
 ## Problems to solve
 
@@ -49,6 +57,8 @@ unclear (§6.1.3, §7.2).
   with the goal of being language-agnostic.
 - **Not chosen:** a system of interchangeable package manager components, as in
   the MPM project. The thesis prefers one simple, generic interface (§11.2).
+  KnapSaC's [backends](compiler-integration.md#backends) are different: they are
+  plugins for a language's compiler. The core operations are not interchangeable.
 - **Trade-off:** each compiler still needs changes to the parts that handle
   modules and linking, and must meet some
   [requirements](compiler-integration.md#requirements-for-the-toolchain) (§7.3).
@@ -75,7 +85,12 @@ without making packages first (ch. 7, §7.1).
 ### Ask once and remember the choice
 
 If several modules match, KnapSaC asks the developer to choose and stores the
-answer as a dependency for later builds (§6.2.3, §10.1.2).
+answer as a dependency for later builds (§6.2.3, §10.1.2). Unlike in the thesis,
+this always includes what the compiler's fallback finds. Without a previous
+choice, KnapSaC fails if it cannot ask. If a new candidate appears later, it asks
+again and highlights the previous choice. If it cannot ask then, it uses the
+previous choice and shows a warning. See
+[Resolving a module name](dependency-resolution.md#resolving-a-module-name).
 
 - **Not chosen:** relying on the compiler to find the right module. This does not
   work for all compilers or in all cases (§3.1.2, footnote 13).
@@ -106,8 +121,11 @@ a stray or standalone module could affect a package (§7.1.3, §7.5.2).
 A package is closely tied to a Git repository. Tags mark versions, and pushing a
 package makes it public (§7.1.3, §7.2.1). Git is so widely used that the thesis
 expects this to help adoption (§6.2.3). It also helps to keep publishing simple
-for maintainers (§6.3.3). A manifest in the repository brings dependency
-information to other machines, like npm's `package.json` (§7.4.3).
+for maintainers (§6.3.3). In the thesis, a manifest in the repository brings
+dependency information to other machines, like npm's `package.json` (§7.4.3).
+KnapSaC instead uses
+[a configuration file and a lock file](packages-and-versioning.md#manifest).
+Generating the configuration file would overwrite what people add to it.
 
 - **Consequence:** the design needs no package server of its own, but relies on a
   Git remote. Developers cannot yet search for packages that are not installed.

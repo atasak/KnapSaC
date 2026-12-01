@@ -65,54 +65,29 @@ already decided:
   A newer push cancels the older run on the same branch, except on `main`.
 - **Rust:** the latest stable version, updated and printed in each run.
 
-## For the design of phase 3
+## Before the first release
 
-Step 3D9 in [phase 3](plan/phase-3.md) gives each of these points a place in the
-plan, or rejects it. The last three come from the full review of phase 2, and
-depend on which of the current code stays.
+Until the first release, the registry format can change without converting older
+registries. Before that release, decide how later versions handle older formats,
+so that recorded choices are not lost. Plan a step for what this needs. KnapSaC is
+not released until it is ready.
 
-- **Restrict file access by default.** The user has agreed to plan a design step
-  and an implementation step for this in phase 3. The proposal for the design:
-    - Without the Cargo feature `real-directories`, KnapSaC only uses paths in one
-      new temporary directory, which is given explicitly. The feature is off by
-      default, also in release builds. KnapSaC refuses other paths and never
-      redirects them. If no directory is given, it stops.
-    - Compilation fails if the feature is combined with `test`, `doctest` or
-      `debug_assertions`. This does not cover integration tests in release mode,
-      so test commands never enable the feature.
-    - The caller gives the directory to the library, without global state. Before
-      each operation, the library checks the resolved paths, including `..`,
-      symbolic links and the parents of new files. It also checks the repository
-      root that Git finds, and that remotes are local and in the directory.
-    - Decide how this works for compilers that KnapSaC starts. Coordinate the
-      design with 3D5, 3D6 and 3D8. Implement it after 2I1, but before 2I2 and any
-      other step that changes how KnapSaC writes files. Decide the order with 3I4
-      and 3I5.
-- **Should loading a registry check the file extension?** `Registry::save` only
-  accepts `.json`, but `Registry::load` accepts any extension. A registry in a
-  `.txt` file can therefore be loaded, but not saved. Decide this in 3D6.
-- **Saving a registry to a directory (R3).** `test_save_directory` in
-  `src/lib/src/registry_test.rs` uses a directory called `registry`.
-  `Registry::save` refuses it only because it has no extension, so a missing
-  path would give the same error. From reading, a directory called
-  `registry.json` makes `save` panic. If this code stays, test a missing path
-  without an extension, check that nothing is created, and add the panic to
-  [problem 8](problems.md#8-failures-are-hard-to-handle) and to 2I4. In any case,
-  add the directory to the tests in 3I2.
-- **Missing tests for the registry and packages (R4).** All 38 tests would still
-  pass if `Registry::add` and `Registry::remove` did not save. They only check
-  the object in memory. No test loads a registry that contains a package, saves
-  after loading, checks a stored remote URL, uses a subdirectory, makes a clone
-  fail, or uses `get_module_by_location`. *Test coverage* in
-  [What is implemented](implemented.md#test-coverage) does not list these gaps.
-  Add tests for the code that stays, and the same cases to the steps for the new
-  code where they apply. List the gaps that remain. For the old code, one test
-  can load a registry, add a package, reload it, remove the package and reload
-  again. It can use a subdirectory and a known remote URL, which is only stored.
-- **Documentation examples (R12).** If these examples stay, show the import of
-  `TestDir`. The crate is not published, so readers cannot tell where it comes
-  from. In the example for `Package::create`, also check the package's root with
-  `strip_prefix`.
+## Later features
+
+These belong to the
+[long-term direction](../design/limitations-and-future-work.md#long-term-direction).
+After [phase 8](plan/phase-8.md), decide with the user which of them become phases,
+and in what order. This order is suggested:
+
+1. **Build and run commands**, with build modes and compiler flags in the
+   configuration file. These only need local packages and a backend.
+2. **The package index**, with the update command, reminders or automatic checks,
+   notices about new versions, and the index from modules to packages.
+
+Automatic downloads can follow the build and run commands without waiting for the
+package index, because lock files already contain the versions and locations.
+The **history of choices** is separate. So are **aliases**, which also depend on
+what 3D10 finds.
 
 ## Optional features
 
@@ -121,7 +96,8 @@ The [full list](../design/limitations-and-future-work.md#future-work) gives more
 detail:
 
 - Offer packages from online sources in search results, and install the chosen
-  package (§13.2).
+  package (§13.2). This goes further than the [later features](#later-features),
+  because `resolve` never uses the network.
 - Support packages and package modules in `remove` (§13.3.2). First decide what
   should happen to modules that depend on them. The concept allows this, but
   there is
@@ -130,9 +106,7 @@ detail:
 - Study other package managers (§13.5) and work on a common standard (§13.6).
 - Check versioning rules automatically (§11.0.1, ch. 12), or use constraint
   solvers (§11.1.2).
-- Tell developers about new versions (§6.5.3). The thesis suggests this but does
-  not design it or list it as future work.
 
 The thesis also lists three improvements that are **already planned**: linking
 by absolute path (§13.1, step 6I4), correct renaming (§13.3.1, step 4I1), and
-completing and testing package dependencies (§13.3.3, steps 5I4 and 5I8).
+completing and testing package dependencies (§13.3.3, steps 5I4, 5I8 and 6I3).

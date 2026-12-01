@@ -19,6 +19,43 @@ KnapSaC also calls the toolchain, when it builds a package. For that, it needs
 only the compiler command and output option in the
 [`language` fields](packages-and-versioning.md#building-modules).
 
+In the thesis, KnapSaC gets that information from the `language` fields alone.
+Phase 5 decides whether they are still needed with the backends below.
+
+## Backends
+
+KnapSaC has a plugin system for languages, which the thesis does not have. It
+has three parts:
+
+| Part | Contents |
+|---|---|
+| Core crate | The core operations. It does not depend on any language. |
+| Command package | The command-line program |
+| Backend | A plugin that handles the compiler interface for one language. The first one is for SaC. |
+
+Changes to how `sac2c` finds, loads and links modules stay in `sac2c`.
+
+**Backends implement a Rust trait, and the program can load them as dynamic
+libraries.** Rust has no stable binary interface, so using the trait directly
+between a program and a library that were built separately is unsafe. Between
+them, there is therefore a stable interface:
+
+- **A shared layer connects the trait to the stable interface** on both sides.
+  The core only sees the trait, so tests can use a backend that is compiled in.
+- **KnapSaC checks the version of the interface** before it makes any other call
+  to the library, in a way that is always safe.
+- **Only data with a stable format goes across.** Each side frees its own memory.
+  Errors are returned as data, and Rust panics never go across.
+- **KnapSaC only loads backends from a location that the user has set up.** It
+  never loads one from a downloaded package, or just because it is in the current
+  directory. A backend has the same permissions as KnapSaC, and a crash in one
+  can also crash KnapSaC.
+
+Step 3D8 chooses between our own C interface and an existing Rust crate for this.
+First, the SaC backend is compiled in. This tests the trait before the stable
+interface is fixed. Which calls backends handle is
+[still open](#gaps-and-contradictions).
+
 ## Requirements for the toolchain
 
 The design assumes the following (§7.3, p. 37):
@@ -87,6 +124,13 @@ both the library and the command-line tool support Linux and macOS (ch. 10).
 
 ## Gaps and contradictions
 
+- **Loading backends.** It is not decided whether the stable interface uses our
+  own C interface or an existing Rust crate, or how KnapSaC finds and chooses a
+  backend.
+- **Calls that backends handle.** Do they only handle KnapSaC's calls to a
+  compiler, or also a compiler's calls to KnapSaC? This stays open until there is
+  a good reason to choose. Until then, do not make other parts of the design
+  depend on the answer.
 - **Qualified names.** §7.3 says that KnapSaC should resolve names such as `X::F`
   and `github.com/user/package::A`. The commands do not define how to parse such
   names. The examples look up plain module identifiers.

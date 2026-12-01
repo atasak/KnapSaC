@@ -7,7 +7,9 @@ it.
 
 > These pages describe **the design in the thesis**, unless they say that
 > KnapSaC does something differently. When a gap is settled, the page is updated
-> with the new design and how it differs from the thesis.
+> with the new design and how it differs from the thesis. The commands and JSON
+> formats in the thesis are only a starting point. They can change where that is
+> clearly better, because nothing has to stay compatible with them.
 >
 > **The code may differ from the design.** The thesis itself says that its
 > implementation deviates slightly from its descriptions (§10.4). Remarks such
@@ -45,13 +47,23 @@ The main ideas are:
   modules are known only by name and output location. *Standalone* modules are
   tracked by source path. *Package* modules belong to a package with a version.
   An *executable* can have dependencies, but cannot be one.
-- **Choices are remembered.** If a name could refer to several modules, the
-  developer chooses one. KnapSaC
+- **KnapSaC never guesses, and remembers choices.** If a name could refer to
+  several modules, including one found by the compiler's fallback, the developer
+  chooses one. If KnapSaC cannot ask, it fails. It
   [stores the choice](dependency-resolution.md#resolving-a-module-name) for later
-  builds.
+  builds. If a new candidate appears, it asks again and highlights that choice.
+  If it cannot ask then, it uses that choice and shows a warning.
+- **Languages are plugins.** The core does not depend on any language. A
+  [backend](compiler-integration.md#backends) handles the compiler interface for
+  one language.
+- **Configuration is separate from generated information.** People write a
+  [configuration file](packages-and-versioning.md#manifest), and only if the
+  project needs one. KnapSaC writes a lock file with the exact package
+  dependencies, and keeps the local registry.
 - **Guarantees depend on the kind of module.** Package modules may depend only on
   other package modules. They are the only kind meant to be reproducible on
-  other machines. Their design still has
+  other machines: the same source code, but not always the same binaries. Their
+  design still has
   [important gaps](packages-and-versioning.md#gaps-and-contradictions).
 - **Packages use Git.** Versions are Git tags, and packages are shared through
   remote Git repositories.

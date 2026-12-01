@@ -65,3 +65,42 @@ The thesis mentions two other ideas outside the future work chapter:
 The thesis also says that a way to remind developers about updates, or tell them
 about new versions, can keep dependencies from becoming outdated (§6.5.3). It
 neither designs this nor lists it as future work.
+
+## Long-term direction
+
+This goes further than the thesis. KnapSaC should eventually work more like Cargo
+does for Rust. **Dependency resolution comes first**, and none of the following
+is designed yet:
+
+- KnapSaC can read an online **package index**. This is not the same as
+  [the registry](concepts-and-terminology.md#knapsac-terms), which is a local
+  file. The index lists packages and the locations of their Git repositories. It
+  does not store versions, because KnapSaC can get them from the Git tags. The
+  code stays in Git, and downloading directly from a Git URL keeps working. To
+  make an index possible later, a package's identity must be separate from the
+  location it is downloaded from.
+- An **update command** checks the Git repositories that KnapSaC knows about for
+  new tags. From each version's configuration file, it builds an index from each
+  module to the packages that contain it. KnapSaC saves the results, and shows
+  when it last checked. This command is added together with the package index,
+  after the package operations.
+    - KnapSaC reminds the user from time to time to run the command, or a setting
+      makes it run automatically from time to time. Both are possible.
+      [`resolve`](dependency-resolution.md#resolving-a-module-name) never runs it.
+    - KnapSaC can tell the user about newer versions, possibly with a setting or
+      a command. These only become candidates when they are installed.
+- It has build and run commands, which call the SaC compiler.
+- These commands can automatically download everything that is needed. They only
+  use exact versions that were already chosen, and never choose or update a
+  version without the developer's consent.
+- The [configuration file](packages-and-versioning.md#manifest) also describes
+  the executables, build modes and compiler flags. There can be several of each.
+
+There are also two ideas for dependency resolution:
+
+- **History of choices.** KnapSaC records when each choice was made, so that
+  developers can look back at earlier choices. Choices made before this exists
+  will not be in the history.
+- **Aliases**, if the design of SaC supports them. A developer can give a package
+  an alias, so that two packages, or two versions of one, can be used together in
+  the same project.

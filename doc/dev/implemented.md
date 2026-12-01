@@ -1,6 +1,8 @@
 # What is implemented
 
-This page describes the code in the current checkout.
+This page describes the code in the current checkout. KnapSaC
+[starts over](roadmap.md#decision), so step 3I6 removes this code, except for the
+test support crate.
 [Development](README.md#what-was-audited) identifies the version that was
 audited, explains the method, and covers the refactor branches.
 
@@ -99,7 +101,7 @@ Packages are printed in no fixed order.
 | [Package identity](../design/packages-and-versioning.md#identity) | **Partial** | Uses the local path and an optional URL. There is no package identifier. |
 | [Versions and publishing](../design/packages-and-versioning.md#versions) | **Missing** | |
 | [Building modules](../design/packages-and-versioning.md#building-modules) | **Missing** | No compiler settings are stored, and no compiler is called. |
-| [Manifest](../design/packages-and-versioning.md#manifest) | **Partial** | Stores modules and dependency URLs. It has no package identifier, version or `language`, and an existing manifest is never imported. |
+| [Configuration file and lock file](../design/packages-and-versioning.md#manifest) | **Missing** | The old `manifest.json` stores modules and dependency URLs. It has no package identifier, version or `language`, and an existing manifest is never imported. |
 | [Create](../design/packages-and-versioning.md#create) | **Missing** | `add` registers a repository. It does not turn modules into a package, create a Git repository, or check that the package has modules. |
 | [Upload](../design/packages-and-versioning.md#upload) | **Missing** | |
 | [Download](../design/packages-and-versioning.md#download) | **Partial** | Clones the default branch and registers the package. It cannot select a version or build. |

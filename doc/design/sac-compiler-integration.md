@@ -78,7 +78,12 @@ Registration is therefore split in two:
 *Phase 1, §10.1.2.*
 
 When checking whether a module's library exists, the compiler follows the
-[resolution procedure](dependency-resolution.md#resolving-a-module-name):
+[resolution procedure](dependency-resolution.md#resolving-a-module-name). That
+procedure differs from the thesis: if there is no recorded dependency, what
+`sac2crc` finds is always one of the candidates. The steps below are **the
+version in the thesis**. In KnapSaC, one `resolve` operation replaces steps 1 to
+3. The compiler passes what `sac2crc` found to it. Phase 4 decides the exact
+interface. Change III below also refers to the steps in the thesis:
 
 1. Check whether the current file already has this dependency.
 2. If not, add it:

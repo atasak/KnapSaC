@@ -10,6 +10,16 @@ other on the structure. The [differences](#differences-between-the-grammar-and-t
 are listed below. The thesis also warns that the real representation deviates
 slightly from §8.1 (§10.4).
 
+**The format from the thesis is only a starting point.** It can change where that
+is clearly better, for example by using named fields instead of arrays. The
+registry has a **format version**, which the thesis does not have. KnapSaC gives
+a clear error for an unknown format, and never overwrites that file. Each choice
+is also stored [with its candidates](dependency-resolution.md#resolving-a-module-name).
+Step 3D4 in [phase 3](../dev/plan/phase-3.md) designs the format, except for
+packages. **The format for packages is not final.** It is designed in
+[phase 5](../dev/plan/phase-5.md), which may change the format version. The
+examples below do not include these changes yet.
+
 ## Top level
 
 An empty registry (Fig. 43):
@@ -186,9 +196,14 @@ which makes the registry inconsistent (§13.3.1).
   package dependencies can be implemented in full.
 - **Key in Figure 50.** The dependency on module `b` has the key `y`. B.14 uses
   `b`, as the design requires, so `y` is probably a mistake.
+- **Format version and choices.** It is not decided how the format version and
+  the candidates of each choice are stored.
+- **Information for packages.** There is no format yet for exact source code, the
+  locations of dependencies, or several builds of one package version.
 - **File handling.** The thesis does not give the registry's file name or
-  location. It does not cover a schema version, migration, locking, concurrent
-  compilations, atomic writes or corrupt files.
+  location. It does not cover locking, concurrent compilations, atomic writes or
+  corrupt files. KnapSaC does not convert older formats before the first release.
+  It is not decided how this works after that.
 - **Paths.** The commands take absolute paths. The thesis does not cover symbolic
   links, path normalization, or files that were moved. §10.4 only mentions
   implementation quirks related to paths.
