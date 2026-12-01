@@ -8,7 +8,7 @@ the new code.
 
 | Phase | Result |
 |---|---|
-| [1: workflow](phase-1.md) | The project has a workflow for developing with AI |
+| [1: workflow](../done/phase-1.md) | The project has a workflow for developing with AI |
 | [2: safe tests](phase-2.md) | The tests no longer damage files, and run automatically |
 | [3: foundation](phase-3.md) | The registry follows the design and is stored reliably |
 | [4: modules and compilers](phase-4.md) | A compiler can use KnapSaC, without packages |

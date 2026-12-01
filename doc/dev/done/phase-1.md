@@ -112,7 +112,7 @@ Parts left for later are in [unplanned work](../unplanned-work.md#workflow).
       [known failures](../procedures/all-checks.md#known-failures). Make the work
       instructions match.
     - **Wording:** the design check and full review remove *decided* findings,
-      not only *planned* ones. In the [plan](index.md), the design steps of
+      not only *planned* ones. In the [plan](../plan/index.md), the design steps of
       phases 3 to 6 revise their steps, not 3 to 7.
 
   *Done when:* the pages say this, do not contradict each other, and
@@ -141,4 +141,4 @@ Parts left for later are in [unplanned work](../unplanned-work.md#workflow).
   **Not run:** the user decided to skip this item and tick it. The tick does not
   mean that the checks passed.
 
-- [ ] **Wrap-up** (*Procedures* in doc/dev/claude.md).
+- [x] **Wrap-up** (*Procedures* in doc/dev/claude.md).
