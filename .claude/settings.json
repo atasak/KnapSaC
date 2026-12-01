@@ -14,23 +14,51 @@
   },
   "permissions": {
     "deny": [
+      "Read(~/.cargo/credentials.toml)",
+      "Read(~/.cargo/credentials)",
+      "Bash(cargo test *)",
+      "Bash(cargo t *)",
       "Bash(git add .)",
+      "Bash(git add . *)",
+      "Bash(git add ./ *)",
+      "Bash(git add -- . *)",
       "Bash(git add -A)",
       "Bash(git add -A:*)",
       "Bash(git add --all)",
       "Bash(git add --all:*)",
+      "Bash(git add -u *)",
+      "Bash(git add --update *)",
       "Bash(git commit -a:*)",
+      "Bash(git commit -a*)",
+      "Bash(git commit -qa*)",
+      "Bash(git commit -va*)",
+      "Bash(git commit * -a)",
       "Bash(git commit --all:*)",
+      "Bash(git commit * --all)",
       "Bash(git push:*)",
+      "Bash(git -C * push)",
+      "Bash(git -C * push *)",
       "Bash(git reset --hard:*)",
+      "Bash(git reset * --hard)",
+      "Bash(git reset * --hard *)",
       "Bash(git reset --merge:*)",
+      "Bash(git reset * --merge)",
+      "Bash(git reset * --merge *)",
       "Bash(git clean:*)",
-      "Bash(git checkout --:*)",
-      "Bash(git checkout .)",
-      "Bash(git checkout HEAD:*)",
+      "Bash(git checkout *)",
       "Bash(git restore:*)",
       "Bash(git switch -f:*)",
+      "Bash(git switch * -f)",
+      "Bash(git switch --force *)",
+      "Bash(git switch * --force)",
+      "Bash(git switch --discard-changes *)",
+      "Bash(git switch * --discard-changes)",
+      "Bash(git switch * --discard-changes *)",
       "Bash(git stash)",
+      "Bash(git stash -*)",
+      "Bash(git stash push *)",
+      "Bash(git stash save *)",
+      "Bash(git stash pop *)",
       "Bash(git stash drop:*)",
       "Bash(git stash clear:*)"
     ]
@@ -42,10 +70,19 @@
     "allowUnsandboxedCommands": false,
     "filesystem": {
       "allowWrite": [
-        "~/.cargo"
+        "~/.cargo/registry",
+        "~/.cargo/git",
+        "~/.cargo/.package-cache",
+        "~/.cargo/.package-cache-mutate"
+      ],
+      "denyWrite": [
+        "./.claude/helpers",
+        "~/.cargo/bin"
       ],
       "denyRead": [
-        "~/"
+        "~/",
+        "~/.cargo/credentials.toml",
+        "~/.cargo/credentials"
       ],
       "allowRead": [
         ".",
@@ -57,7 +94,6 @@
     },
     "network": {
       "allowedDomains": [
-        "crates.io",
         "index.crates.io",
         "static.crates.io"
       ]

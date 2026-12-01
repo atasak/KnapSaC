@@ -48,7 +48,7 @@ Parts left for later are in [unplanned work](../unplanned-work.md#workflow).
 
   *Done when:* these rules are the same everywhere, and none of them puts such a
   test inside this repository.
-- [ ] 1I8: **Safer settings** (after 1I5; R2, R3, R4). Propose new settings in
+- [x] 1I8: **Safer settings** (after 1I5; R2, R3, R4). Propose new settings in
   `target/claude/implement/settings.json`. **The user reviews and installs them.**
     - **Sandbox:** block writes to `.claude/helpers`, because the hook there runs
       outside the sandbox. In `~/.cargo`, allow writes only to `registry`, `git`
@@ -71,20 +71,6 @@ Parts left for later are in [unplanned work](../unplanned-work.md#workflow).
   empty cache. Only test the deny rules with commands that do no harm if a rule
   does not work. **Never use `cargo test` for this.** Compare its rules with
   Claude Code's documentation instead.
-
-  **Note: not finished.**
-    - **Done:** the proposal is in `target/claude/implement/settings.json`, which
-      Git ignores. Its rules were compared with Claude Code's documentation and,
-      by reading, with the procedures' commands. The user has agreed to the
-      choices and installed the proposal.
-    - **Left:** do the checks under 1I8 in [To review](../to_review.md#steps) in
-      a new session. Read the problem with `~/.cargo` there first. Then commit
-      `.claude/settings.json` and tick the step.
-    - **Changed files:** `.claude/settings.json` (not committed),
-      `doc/dev/claude.md` (*Tools*), `doc/dev/to_review.md` and this file.
-    - **Open decisions:** what the user changes in `~/.claude/settings.json`. It
-      allows writing to all of `~/.cargo`, and access to `crates.io`, so checks 2
-      and 3 failed. Add `crates.io` again only if the download check needs it.
 - [x] 1I9: **Reliable session start hook** (after 1I4; R10, R12, R13). Fix
   `.claude/helpers/current-step.cjs`:
     - Only report a finished phase if *Wrap-up* is ticked and no checkbox is open

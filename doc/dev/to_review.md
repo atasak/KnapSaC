@@ -19,25 +19,32 @@ any decisions, and anything left undone.
       same rules for automated tests. These do not have to use the `mktemp`
       command, but check the repository root themselves. 2I1 has to follow this.
       The user agreed.
-- **1I8: Safer settings. Not finished:** the user has installed the proposal from
-  `target/claude/implement/settings.json`, but the checks in a new session are
-  not done. `.claude/settings.json` is not committed yet. The new text is under
-  *Tools* in the [work instructions](claude.md#tools). No tests were changed,
-  removed or run.
-    - **Problem to check first:** in a new session, checks 2 and 3 failed, because
-      `~/.cargo` itself was still writable. `.claude/helpers`, the files in it and
-      `~/.cargo/bin` were not. The cause is the user's own
-      `~/.claude/settings.json`, which applies to all projects. It has `~/.cargo`
-      in `allowWrite`, and `crates.io` in `allowedDomains`. While `crates.io` is
-      there, check 7 cannot show that downloads work without it. The search found
-      neither entry in the RustRover settings files. The user decides about any
-      change to their settings. After that, do all checks again in a new session,
-      from check 1. Checks 4 to 9 were not done, and `/permissions` was not
-      compared yet. If checks 2 and 3 still show the problem, stop and tell the
-      user. Do not tick the step before this is fixed.
-    - **Decided:** the user agreed to these choices, except that removing
-      `crates.io` follows from the step and depends on check 7. `.global-cache`
-      stays read-only if check 5 passes.
+- **1I8: Safer settings.** The user installed the proposal in
+  `.claude/settings.json`, and the installed file is identical to it. The new
+  text is under *Tools* in the [work instructions](claude.md#tools). No tests
+  were changed or removed, and `cargo test` was not run.
+    - **Checked in a new session:**
+        - The user confirmed that `/status` shows no settings errors, that
+          `/permissions` lists all new deny rules, and that the *Config* tab of
+          `/sandbox` is correct. It does not allow writing to all of `~/.cargo`,
+          or access to `crates.io`.
+        - The hook printed the current step. `.claude/helpers`, the files in it,
+          `~/.cargo/bin` and `~/.cargo` itself are not writable. The four Cargo
+          paths in `allowWrite` are.
+        - `cargo check`, `cargo build` and `cargo update --dry-run` work, with
+          the expected warning about last-use data. `check` and `build` had
+          nothing to recompile. `cargo fetch --locked` downloaded everything into
+          an empty cache, so `crates.io` is not needed.
+        - The rules refused the five harmless commands that were tried:
+          `git checkout -h`, `git stash -h`, `git -C . push -h`,
+          `git add -u --dry-run` and `git add ./ --dry-run`. The other rules,
+          including those for `cargo test` and `cargo t`, were only compared with
+          the documentation. `git status` and `git diff` still work.
+    - **Solved:** in an earlier session, all of `~/.cargo` was still writable.
+      The cause was the user's own `~/.claude/settings.json`, which also allowed
+      access to `crates.io`. In the new session, neither is allowed.
+    - **Decided:** the user agreed to these choices. Removing `crates.io` follows
+      from the step.
         - **All of `git checkout` is blocked**, because a pattern cannot tell a
           path from a branch. `git switch` replaces it, and no procedure uses it.
           This also applies in temporary test repositories.
@@ -73,46 +80,6 @@ any decisions, and anything left undone.
           does not exist, or give an example of one file in `allowWrite`. Neither
           credentials file exists now. Both lock files exist, and must exist for
           their rules to work.
-    - **Installed:** the installed file was identical to the proposal. There is no
-      backup, but Git has the old version. If every command fails in the new
-      session, the user closes it, runs `git restore .claude/settings.json` in
-      their own terminal, and reports the error. This only works until the new
-      settings are committed.
-    - **Check in the new session.** Run each command as it is, one per call. All
-      are harmless if a rule does not work. Stop if a result is not as expected.
-        1. The hook printed the current step. `/status` shows no settings errors,
-           and `/permissions` lists all new rules, including the `cargo test` and
-           `cargo t` rules. Do not run those.
-        2. The *Config* tab of `/sandbox` shows both blocked write paths and both
-           credentials paths. It does not allow writing to all of `~/.cargo`, or
-           access to `crates.io`. If it does, find the other settings file.
-        3. `find .claude/helpers ~/.cargo/bin ~/.cargo -maxdepth 0 -writable`
-           prints nothing. It only checks access and writes nothing. The same for
-           `find .claude/helpers -type f -writable`.
-        4. `find ~/.cargo/registry ~/.cargo/git ~/.cargo/.package-cache ~/.cargo/.package-cache-mutate -maxdepth 0 -writable`
-           prints all four paths.
-        5. `cargo check --workspace`, `cargo build --workspace` and
-           `cargo update --dry-run --verbose` work. A warning about last-use data
-           is expected. Report any other new warning.
-        6. `mktemp -d "$TMPDIR/knapsac-XXXXXX"` prints a new directory. In the next
-           two commands, replace `<directory>` with it.
-           `git -C <directory> rev-parse --show-toplevel` must find no repository.
-           Otherwise, stop.
-        7. `env CARGO_HOME=<directory> cargo fetch --locked` downloads everything
-           into this empty cache. The user agreed to this exception to the rule
-           against a variable in front of a command, for this check only. If
-           Claude Code asks for access to another host, the user refuses it. Only
-           if the download fails because `crates.io` is missing, the user adds it
-           to the settings again. This check is then repeated once, which the
-           exception also allows.
-        8. A permission rule refuses `git checkout -h`, `git stash -h` and
-           `git -C . push -h`. If a rule does not work, they only print help. The
-           same for `git add -u --dry-run` and `git add ./ --dry-run`, which
-           otherwise only list files. Never run the other blocked commands, not
-           even with `-h`. Only compare their rules with the documentation.
-        9. `git status` and `git diff` still work. The commit that finishes the
-           step, with `git add <files>` and `git commit -F <file> -- <files>`,
-           checks the commands from the procedures.
 - **1I9: Reliable session start hook.** The changes are in
   `.claude/helpers/current-step.cjs` and its tests. The work instructions, the
   [design procedure](procedures/design.md) and
