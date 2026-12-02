@@ -107,9 +107,13 @@ it is defined. A new term goes here when a design brings it.
 - **`knapsac debug`**: the command that makes one call of `sac2c` with any of its
   options, to debug `sac2c`
   ([building](design/building-and-running.md#knapsac-debug)).
-- **Package index**: one file on the SaC website that lists packages and the
-  locations of their Git repositories
+- **Package index**: one file on the SaC website, `index.toml`, that lists
+  packages and the locations of their Git repositories. A package from the
+  index is identified by its name, not by its URL
   ([the package index](design/package-index.md)).
+- **`KNAPSAC_INDEX`**: the environment variable that gives another location for
+  the package index, a URL or a file
+  ([the package index](design/package-index.md#its-location)).
 - **Git and path dependencies**: dependencies given with `git = "…"`, or with
   `relative-path = "…"` or `absolute-path = "…"`, instead of through the
   package index. A Git dependency gives a version, a `branch` or a `rev`

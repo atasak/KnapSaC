@@ -208,7 +208,7 @@ it affects, including their *Done when*.
   phase 15. *Done when:* the design describes the table and how it is made,
   each option's class, the profiles and the command line, and phase 15
   matches it.
-- [ ] 10D7: **The package index** (10D3, 10D4, 10D5). The format of the file and its
+- [x] 10D7: **The package index** (10D3, 10D4, 10D5). The format of the file and its
   location on the SaC website. Each entry gives only a package's name and its
   Git repository; the root `KnapSaC.toml` says where the package is (10D5).
   What the lock file does when the index gives another URL for a locked

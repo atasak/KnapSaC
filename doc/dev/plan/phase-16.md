@@ -1,17 +1,33 @@
 # Phase 16: the package index
 
-This phase lets dependencies refer to packages by name, through the package index
-on the SaC website. It has no design steps or design check, because
-[phase 10](phase-10.md) designs it. The steps are a starting point, which phase
-10 revises. It adds a *Done when* to each step. Tests never use the real index or
-the network.
+This phase lets dependencies refer to packages by name, through the
+[package index](../../design/package-index.md) on the SaC website. It has no
+design steps or design check, because [phase 10](phase-10.md) designs it. Tests
+never use the real index or the network: they give the library a local file, or
+a local HTTP server that the test starts.
 
-- [ ] 16I1: **Reading the index** (10D7; after 13I1). Download the index from
-  a location given by the caller, keep a copy in the cache, and read it. Test an
-  invalid index, a missing one, and working without the network with a copy.
+- [ ] 16I1: **Reading the index** (10D7; after 13I1). Read the index from the
+  location that the caller gives: a URL with `https`, or a file. Download it at
+  most once per command with a conditional request, keep the copy and its `ETag`
+  in `<cache>/index/` under its lock, and fall back to the copy with a warning.
+  Ignore unknown fields. Define the URL in one place, use `KNAPSAC_INDEX` in the
+  program, and add the fake index `dev/assets/index.toml`, which builds with
+  `debug_assertions` use as their default. *Done when:* tests show the design's
+  example being read, an unknown field being ignored, an invalid index and one
+  with another `version` giving their errors, a missing index without a copy
+  giving an error, the copy being used with a warning when the server cannot be
+  reached, an unchanged index not being downloaded again, a new index replacing
+  the copy, and an invalid download leaving the copy unchanged.
 - [ ] 16I2: **Dependencies from the index** (10D7; after 16I1, 14I3). Find a
-  package's repository through the index. Test a package that the index does not
-  list.
+  package's repository through the index, only when the command needs it.
+  Write the index's URL to the lock file, and follow a moved repository as the
+  design describes. *Done when:* tests show the error for a package that the
+  index does not list; that a package from the index and a Git dependency on
+  the same URL are one source; that a build whose versions are all in the cache
+  does not read the index; that a new URL in the index is written to the lock
+  file with the design's message when the locked tag points to the locked
+  commit; that it gives the moved-tag error when the tag does not; and that
+  `--locked` fails on a new URL.
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
 

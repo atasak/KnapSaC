@@ -1,24 +1,130 @@
 # The package index
 
-> **Outline.** Step 10D7 designs this page.
-
 The package index is one file on the SaC website. It only lists packages and the
 locations of their Git repositories. Versions come from the Git tags, and the
-code stays in Git. KnapSaC downloads the file and keeps a copy. Dependencies
-directly from Git or from a path keep working without the index.
+code stays in Git. KnapSaC downloads the file and keeps a copy in the
+[central cache](central-cache.md). Dependencies directly from Git or from a path
+keep working without the index.
 
-## Decided
+## The file
 
-- **Each entry gives only a package's name and its Git repository.** One
-  repository can hold several packages, and the root `KnapSaC.toml` of each
-  commit says where they are (see
+The index is a TOML file, `index.toml`:
+
+```toml
+version = 1
+
+[packages]
+fft = { git = "https://gitlab.com/sac/fft.git" }
+blas = { git = "https://gitlab.com/sac/numerics.git" }
+lapack = { git = "https://gitlab.com/sac/numerics.git" }
+```
+
+- **`version`** is the format of the file.
+- **Each key in `[packages]` is a package's name**, with the rules for names in
+  [the configuration file](configuration-file.md#general-rules). Its `git` is the URL
+  of the package's Git repository.
+- **Each entry gives only the name and the repository.** One repository can
+  hold several packages, such as `blas` and `lapack` above. The root
+  `KnapSaC.toml` of each commit says where they are (see
   [the configuration file](configuration-file.md#packages)), so a package can
-  move between versions. A Git dependency gives the same with `git`.
+  move between versions. The `name` in the package's own `KnapSaC.toml` must
+  equal its name in the index, as for every dependency.
+- **Every version of KnapSaC reads the same file**, so a change to it must not
+  break older versions. KnapSaC therefore ignores fields that it does not know,
+  in the file and in each entry, so that fields can be added later. `version`
+  only changes for a change that older versions cannot handle. A file with
+  another `version`, or that cannot be read, is an error that says that the
+  index needs a newer version of KnapSaC, or that it is invalid.
 
-## To design
+## Its location
 
-- The format of the file, with an example, and its location on the SaC website.
-- When KnapSaC downloads it again.
-- How a package's identity is kept separate from the location of its repository,
-  so that a repository can move.
-- How a package is added to the index.
+The index is at `https://www.sac-home.org/knapsac/index.toml`.
+
+- **The URL is defined in one place in the code**, so that it can easily be
+  changed.
+- **The environment variable `KNAPSAC_INDEX`** gives another location: a URL
+  with `https`, or an absolute path to a file. A file is read directly, and its
+  copy in the cache is not used.
+- **In development a fake index is used**, `dev/assets/index.toml` in KnapSaC's
+  repository. Builds with `debug_assertions` use it as their default instead of
+  the URL, so that a development build never contacts the SaC website.
+- **The library takes the location from its caller.** Only the program looks at
+  `KNAPSAC_INDEX` and the defaults, so tests always give a local file, and never
+  use the network (see [restricted file access](file-access.md)).
+
+## Downloading it
+
+KnapSaC reads the index only when a command needs it, which is when it
+
+- [chooses versions](versions-and-lock-file.md#choosing-versions) for a package
+  from the index, or
+- contacts the remote of a package from the index, to list its tags or to
+  download a version that is not in the cache.
+
+A build whose lock file fits and whose versions are all in the cache therefore
+never reads the index.
+
+- **It is downloaded at most once per command**, the first time that the
+  command needs it. Later uses in the same command read the copy.
+- **The request is conditional.** KnapSaC keeps the copy in
+  `<cache>/index/index.toml`, and the `ETag` that the server sent with it in
+  `<cache>/index/etag`. It sends the `ETag` with `If-None-Match`, so an unchanged
+  file is not downloaded again.
+- **Without the network**, or if the server gives an error, KnapSaC uses the copy
+  and prints a warning that says how old it is. Without a copy, it stops with an
+  error that names the URL and the reason.
+- **The copy is replaced as a whole.** KnapSaC holds the lock
+  `<cache>/locks/index.lock` while it downloads, writes the new file to `tmp/`,
+  and renames it over the copy. Another process therefore reads either the old
+  copy or the new one. A downloaded file that cannot be read does not replace the
+  copy.
+- **KnapSaC downloads it over HTTPS with a library**, which uses the proxy in
+  `HTTPS_PROXY` as other programs do. The design of the code chooses the
+  crate.
+
+### A package that is not in the index
+
+```text
+error: package fft is not in the package index (https://www.sac-home.org/knapsac/index.toml)
+  matrix depends on fft ^0.3
+  To use a package from a Git repository, give its URL:
+    fft = { git = "https://…", version = "0.3" }
+```
+
+## Identity and location
+
+**A package from the index is identified by its name.** Its URL only says where
+its repository is now, so a repository can move without changing the package.
+The [lock file](versions-and-lock-file.md#the-lock-file) refers to packages by
+name, and stores the URL that the index gave.
+
+- **The index decides where a package is.** If it gives another URL than the
+  lock file, KnapSaC uses the new URL, and checks that the locked tag there
+  still points to the locked commit. If it does, KnapSaC writes the new URL to
+  the lock file and prints:
+
+  ```text
+  Moving fft https://gitlab.com/sac/fft.git -> https://github.com/sac/fft.git
+  ```
+
+  This needs no consent from the developer, because the code is the same commit.
+  If the tag points to another commit, it is the error for a
+  [moved tag](versions-and-lock-file.md#a-moved-or-missing-tag). With
+  `--locked`, the new URL is an error, like any other change to the lock file.
+- **The keys of the cache stay based on the URL** (see
+  [the central cache](central-cache.md#keys)). A moved repository is therefore
+  downloaded and built again once, and the old entries are removed as they age.
+- **Not chosen:** keys in the cache based on the name in the index. It avoids
+  that one build, but a package from the index and a Git dependency on the same
+  repository would no longer share their entries.
+
+## Adding a package
+
+A package is added to the index by a merge request to the repository of the SaC
+website, which its maintainers review. KnapSaC has no command for this.
+
+- **Names are first come, first served.**
+- **Entries are never removed**, because that would break every build that uses
+  the package. The owner of a package can change its URL.
+
+This process may change later.

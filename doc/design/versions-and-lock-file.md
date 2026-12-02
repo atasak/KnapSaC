@@ -166,7 +166,7 @@ Each `[[package]]` is one package in the build, including the project itself:
 | `name` | all | The package's name. |
 | `dependencies` | all | The names of the packages that it depends on. |
 | `source` | index, Git | `"index"` or `"git"`: how the project's `KnapSaC.toml` or a dependency declared it. |
-| `git` | index, Git | The URL of the repository. For a package from the index, the URL that the index gave when the package was locked. |
+| `git` | index, Git | The URL of the repository. For a package from the index, the URL that the index gave, which changes when the [repository moves](package-index.md#identity-and-location). |
 | `dir` | index, Git | The package's directory in the repository at the locked commit, found through the root `KnapSaC.toml`. `.` is the root. |
 | `version`, `tag` | versions | The chosen version, and the tag that gave it. |
 | `branch` | branches | The branch of a dependency with `branch`. |

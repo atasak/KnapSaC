@@ -41,7 +41,7 @@ work.
 ├── build/<package-key>/<module>/<build-key>/   one build of one module
 ├── build/<package-key>/<module>/<build-key>.compiled   when something that needs it was last built
 ├── build/<package-key>/<module>/<build-key>.ran        when knapsac run last ran a program that uses it
-├── index/                               the copy of the package index
+├── index/index.toml, index/etag         the copy of the package index
 ├── locks/<entry>.lock                   one lock per entry
 └── tmp/<entry>/                         an entry while it is being made
 ```
@@ -99,7 +99,9 @@ work.
   most once a day, and `noatime` not at all. On macOS it is not known yet
   whether APFS updates it. Where the system does not record it, an entry only
   looks older than it is, and is built again when it is needed.
-- **`index/`** belongs to [the package index](package-index.md).
+- **`index/`** holds the copy of [the package index](package-index.md#downloading-it)
+  and its `ETag`. Unlike an entry, the copy is replaced when the index changes,
+  under the lock `locks/index.lock`.
 
 ### Keys
 
