@@ -80,8 +80,15 @@ never reads the index.
 - **The copy is replaced as a whole.** KnapSaC holds the lock
   `<cache>/locks/index.lock` while it downloads, writes the new file to `tmp/`,
   and renames it over the copy. Another process therefore reads either the old
-  copy or the new one. A downloaded file that cannot be read does not replace the
-  copy.
+  copy or the new one.
+- **The copy is written before its `ETag`**, in the same way, through `tmp/`. If
+  KnapSaC is interrupted between the two, the new copy has the old `ETag`, and
+  the next request downloads the file again. The other order could leave the
+  old copy with the new `ETag`, which the server would then never replace. If
+  the server sends no `ETag`, KnapSaC removes `etag` after it writes the copy.
+- **A downloaded file that cannot be read** does not replace the copy. KnapSaC
+  uses the copy with the warning for a server that cannot be reached, which
+  also names the reason. Without a copy, it stops with an error.
 - **KnapSaC downloads it over HTTPS with a library**, which uses the proxy in
   `HTTPS_PROXY` as other programs do. The design of the code chooses the
   crate.

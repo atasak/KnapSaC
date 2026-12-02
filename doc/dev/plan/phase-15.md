@@ -83,7 +83,9 @@ installed.
   calls, wait for the running ones, and print the failed call with its output.
   Record use in `.built` and `.compiled`. *Done when:* tests show the calls of
   the design's example for `Twiddle` and `Fft`, that an existing entry is
-  reused, that a failed build leaves no entry and no `tmp/` directory, that a
+  reused, that a failed build leaves no entry, no `tmp/<entry>` and no
+  `tmp/<entry>.cwd`, that a leftover `tmp/<entry>.cwd` with a file in it is
+  removed before the entry is built, that a
   file that declares another module is an error, that a module that uses a path
   dependency is not built in the cache, that with `--jobs 2` independent modules
   run at once and a module waits for those that it uses, that another target or
@@ -109,8 +111,9 @@ installed.
   `--jobs` and stop together on a failure, that an executable with the profile
   `release` is built in `target/<target>/release/` and the library in
   `target/<target>/default/`, that a module needed by both with the same
-  options is built once in the cache, and that switching between profiles
-  compiles nothing, that `--locked` fails instead of changing the lock file,
+  options is built once in the cache, that a file left in
+  `target/<target>/<profile>/work/<n>/` is removed before `sac2c` runs there,
+  and that switching between profiles compiles nothing, that `--locked` fails instead of changing the lock file,
   and that a build with every locked version in the cache does not contact the
   remote. With the real `sac2c`, a test shows that the program uses the
   dependencies' modules and not other modules with the same name in the

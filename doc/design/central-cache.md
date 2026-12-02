@@ -43,7 +43,7 @@ work.
 ├── build/<package-key>/<module>/<build-key>.ran        when knapsac run last ran a program that uses it
 ├── index/index.toml, index/etag         the copy of the package index
 ├── locks/<entry>.lock                   one lock per entry
-└── tmp/<entry>/                         an entry while it is being made
+└── tmp/<entry>, <entry>.git, <entry>.cwd   an entry while it is being made
 ```
 
 `<entry>` is the path of an entry relative to the cache, such as
@@ -176,9 +176,11 @@ projects that are built at once. They are kept apart by locks on files, with
   an exclusive lock instead, so that they never remove an entry that another
   process uses.
 - **Each entry has its own lock**, `locks/<entry>.lock`, which the process that
-  makes the entry holds. Lock files are never removed, because removing one
-  while another process waits for it would let two processes make the same
-  entry.
+  makes the entry holds. Removing a lock file while another process waits for
+  it would let two processes make the same entry. So only
+  [`knapsac cache clean`](#removing-entries) removes them: it holds the
+  exclusive lock on `cache.lock`, and every process that takes an entry's lock
+  holds the shared one, so no process can hold or wait for a lock file then.
 - **The locks only work on a local file system.** On a network file system such
   as NFS, locks may not work. The cache is then not safe for processes on
   several machines at once.
@@ -191,16 +193,22 @@ An entry is only visible when it is complete:
 2. Take the entry's lock, and wait if needed.
 3. If the entry exists now, another process made it. Release the lock and use
    it.
-4. If `tmp/<entry>/` exists, a process that made it was interrupted. Remove it.
-5. Download or build into `tmp/<entry>/`.
-6. Rename `tmp/<entry>/` to the entry, and release the lock.
+4. Remove `tmp/<entry>`, `tmp/<entry>.git` and `tmp/<entry>.cwd`, each if it
+   exists. Any of them is left by a process that was interrupted while it made
+   the entry.
+5. Download or build into `tmp/<entry>`, with the help of `tmp/<entry>.git`
+   for a download, and `tmp/<entry>.cwd` as the
+   [working directory of `sac2c`](building-and-running.md#the-working-directory).
+6. Remove `tmp/<entry>.git` and `tmp/<entry>.cwd`. Rename `tmp/<entry>` to the
+   entry, and release the lock.
 
 `tmp/` is inside the cache, so the rename is on one file system and is atomic.
+`tmp/<entry>` is a directory, except for a scan entry, which is a file.
 
-- **If a download or build fails**, KnapSaC removes `tmp/<entry>/`, releases the
-  lock and reports the error. No entry is left behind.
-- **If KnapSaC is interrupted or killed**, `tmp/<entry>/` stays. The system
-  releases the lock, and step 4 removes the directory the next time.
+- **If a download or build fails**, KnapSaC removes the three paths of step 4,
+  releases the lock and reports the error. No entry is left behind.
+- **If KnapSaC is interrupted or killed**, the paths stay. The system releases
+  the lock, and step 4 removes them the next time.
 
 ## Talking to Git
 
@@ -287,7 +295,9 @@ git --git-dir=<g> config remote.origin.promisor true
 git --git-dir=<g> config remote.origin.partialclonefilter blob:none
 git --git-dir=<g> fetch --depth 1 --filter=blob:none --no-tags --quiet --end-of-options origin refs/tags/<tag>
 git --git-dir=<g> rev-parse FETCH_HEAD^{commit}
+git --git-dir=<g> ls-tree --end-of-options <commit> -- KnapSaC.toml
 git --git-dir=<g> cat-file -p <commit>:KnapSaC.toml
+git --git-dir=<g> ls-tree --end-of-options <commit> -- <dir>/KnapSaC.toml
 git --git-dir=<g> cat-file -p <commit>:<dir>/KnapSaC.toml
 ```
 
@@ -296,15 +306,26 @@ git --git-dir=<g> cat-file -p <commit>:<dir>/KnapSaC.toml
    `-c`, because each later `git` command needs them.
 2. Fetch the commit and its directories, but not the contents of its files.
 3. Check the commit, as for a source entry.
-4. Read the root `KnapSaC.toml`. Git fetches its contents when it is read.
-5. Read the `KnapSaC.toml` of every package that its
-   [`[packages]`](configuration-file.md#packages) lists, in the same way.
+4. Ask the commit's tree whether the root `KnapSaC.toml` exists, and read it if
+   it does. The tree is already local after the fetch, and Git fetches the
+   file's contents when it is read.
+5. Do the same for the `KnapSaC.toml` of every package that its
+   [`[packages]`](configuration-file.md#packages) lists.
 
 The entry holds these files at their paths in the repository, so
 `manifest/<repo-key>/<commit>/KnapSaC.toml` and
-`manifest/<repo-key>/<commit>/<dir>/KnapSaC.toml`. A missing file is not an
-error here: it means that the package is not in that commit. If the source
-entry for the commit already exists, KnapSaC reads the files there instead.
+`manifest/<repo-key>/<commit>/<dir>/KnapSaC.toml`.
+
+- **Whether a file exists is decided only from the tree.** A file that the tree
+  does not list is not an error here: it means that the package is not in that
+  commit.
+- **A file that the tree lists must be read.** If reading it fails, for
+  example because the network is gone when Git fetches its contents, that is an
+  error, and no entry is made. A failure is therefore never stored as a missing
+  `KnapSaC.toml`, which would make a version look as if it had no package.
+- **If the source entry for the commit already exists**, KnapSaC reads the
+  files there instead, with the same rules: a file that is there and cannot be
+  read is an error.
 
 **Checked with GitHub and GitLab**, with the same repositories and tags as
 above: the fetch without contents gets only the commit and its directories
@@ -372,7 +393,10 @@ them. They:
   [recorded use](#layout), or all entries. A build entry's last use is the
   latest of `.compiled`, `.ran` and the last access of its module libraries;
 - first rename an entry into `tmp/`, and only then delete it. An interrupted
-  removal therefore never leaves an entry that looks complete.
+  removal therefore never leaves an entry that looks complete;
+- remove everything in `tmp/` and the files in `locks/`, which no other process
+  can use while they hold the exclusive lock (see
+  [using the cache at the same time](#using-the-cache-at-the-same-time)).
 
 ## Not chosen
 

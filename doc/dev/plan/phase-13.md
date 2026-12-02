@@ -15,8 +15,9 @@ repositories, also as remotes, and a cache in a temporary directory.
   describes. Compute `<repo-key>` and
   `<package-key>`. Also the default location and `KNAPSAC_HOME`, which only the
   program reads. *Done when:* tests show that two processes making the same
-  entry at once make it once and both use it, that a leftover in `tmp/` is
-  removed, that a failed write leaves no entry, that a cache with another
+  entry at once make it once and both use it, that leftovers `tmp/<entry>`,
+  `tmp/<entry>.git` and `tmp/<entry>.cwd` are removed before the entry is made,
+  that a failed write leaves no entry and none of these three, that a cache with another
   `version` and a path with a space are refused, and that two spellings of one
   URL give the same key, also for an scp-like URL, whose key differs from
   that of the `ssh://` URL.
@@ -36,16 +37,19 @@ repositories, also as remotes, and a cache in a temporary directory.
   commit of a branch. *Done when:* tests show that a version already in the
   cache is used without contacting the remote, that a missing tag and a moved
   tag give errors that name the tag and the commits, that a failed download
-  leaves no entry and no `tmp/` directory, that the entry has no `.git`, and
+  leaves no entry, no `tmp/<entry>` and no `tmp/<entry>.git`, that the entry has no `.git`, and
   that a commit and a branch are downloaded.
 - [ ] 13I6: **Reading the configuration of a version** (10D4, 10D5, 10D10; after
   13I3, 12I1). Make a manifest entry as described in *Reading the configuration
   of a version*: fetch the commit without the contents of files, and read the
-  root `KnapSaC.toml` and those of the packages in its `[packages]`. Use the
+  root `KnapSaC.toml` and those of the packages in its `[packages]`, deciding
+  whether each exists from the commit's tree with `git ls-tree`. Use the
   source entry instead if it exists. *Done when:* tests with a local repository
   show the files of a repository with one package and one with several, a
   package that is missing at a commit, that the source entry is used when it
-  exists, that a failed fetch leaves no entry, and that a `KnapSaC.toml`, or a
+  exists, that a failed fetch leaves no entry, that a `KnapSaC.toml` that the
+  tree lists but that cannot be read, such as when the remote is gone after the
+  fetch without contents, gives an error and leaves no entry, and that a `KnapSaC.toml`, or a
   package's directory, that is a symbolic link in Git gives the error of
   *Symbolic links in downloaded code*. The local remote must allow
   fetches with a filter (`uploadpack.allowFilter`).
@@ -67,13 +71,14 @@ repositories, also as remotes, and a cache in a temporary directory.
   [design](../../design/command-line-interface.md#knapsac-cache-list)
   describes: the last use of each entry from the recorded use and the last
   access of module libraries, `--unused-days`, `--all` and `--dry-run`, the
-  shared and the exclusive lock on `cache.lock`, and renaming an entry into
-  `tmp/` before deleting it. First check on macOS whether APFS updates the time
+  shared and the exclusive lock on `cache.lock`, renaming an entry into
+  `tmp/` before deleting it, and removing the files in `locks/`. First check on macOS whether APFS updates the time
   of last access when a program loads a library, and record the result on the
   cache page. *Done when:* tests in a temporary cache show the list with the
   last use of each kind of entry, that `--unused-days` removes only older
   source and build entries with their use files, that `--all` removes every
-  entry but keeps `cache.lock`, `version` and `locks/`, that `--dry-run`
+  entry but keeps `cache.lock`, `version` and the directory `locks/`, that both
+  remove the files in `locks/` and everything in `tmp/`, that `--dry-run`
   removes nothing, that the warning about build entries comes before anything is
   removed, that `cache clean` without `--unused-days` or `--all` exits with 2,
   that it waits for a process that holds the shared lock, and that a missing

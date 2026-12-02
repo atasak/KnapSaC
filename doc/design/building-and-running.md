@@ -278,9 +278,12 @@ objects of `linkobj` (see
 So every call of `sac2c`, also with `-M`, runs in a new **empty directory**,
 which KnapSaC creates before the call and removes after it:
 
-- `tmp/<entry>.cwd/` in the cache, for the entry that the call makes;
+- `tmp/<entry>.cwd/` in the cache, for the entry that the call makes. A leftover
+  from an interrupted run is removed before the entry is made (see
+  [making an entry](central-cache.md#making-an-entry));
 - `target/<target>/<profile>/work/<n>/` in the project, one for each call that runs at
-  the same time.
+  the same time. KnapSaC empties it before each call, because an interrupted
+  build can leave files in it. `target/build.lock` keeps other processes out.
 
 `sac2c` then finds nothing in `.`, and objects of `linkobj` are found next to
 the source file.

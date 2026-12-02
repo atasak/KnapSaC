@@ -281,7 +281,7 @@ it affects, including their *Done when*.
   what happens when two files in different subdirectories have the same name.
   Revise 12I1 and 15I5. *Done when:* the design describes this, and those steps
   test it.
-- [ ] 10D11: **Interrupted and failed work in the cache** (10D4, 10D6, 10D7).
+- [x] 10D11: **Interrupted and failed work in the cache** (10D4, 10D6, 10D7).
   From the design check (R2, R8, R18, R19). Decided by the user:
     - Whether a file exists in a manifest entry is decided from the commit's
       tree, which is local after the fetch without contents

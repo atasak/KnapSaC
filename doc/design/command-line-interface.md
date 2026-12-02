@@ -215,8 +215,10 @@ a default that the user did not choose.
   With `--dry-run`, it prints the same warning.
 - **Each entry is first renamed into `tmp/`, and then deleted**, together with
   the files that record its use. Leftovers in `tmp/` are always removed.
-- **`cache.lock`, `version` and `locks/` stay**, for the reason given in
-  [the central cache](central-cache.md#using-the-cache-at-the-same-time).
+- **It removes the files in `locks/`**, also with `--unused-days`. No other
+  process can hold or wait for one while it holds the exclusive lock (see
+  [the central cache](central-cache.md#using-the-cache-at-the-same-time)).
+  `cache.lock`, `version` and the directory `locks/` stay.
 - **It prints what it removed**, as `Removed 37 entries, 1.2 GiB`. Without a
   cache, it does nothing and succeeds.
 
