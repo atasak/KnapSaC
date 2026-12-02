@@ -1,6 +1,8 @@
 # Summary
 
 [Introduction](introduction.md)
+[Glossary](glossary.md)
+[API reference](api.md)
 [Thesis](thesis.md)
 
 # Design
@@ -33,6 +35,7 @@
 - [To review](dev/to_review.md)
 - [Unplanned work](dev/unplanned-work.md)
 - [Code conventions](dev/conventions.md)
+- [Building the docs](dev/docs.md)
 - [Work instructions](dev/claude.md)
     - [Designing a step](dev/procedures/design.md)
     - [Design check](dev/procedures/design-check.md)

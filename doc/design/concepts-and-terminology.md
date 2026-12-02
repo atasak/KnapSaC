@@ -18,13 +18,14 @@ a dependency does not have to be a package (thesis ch. 7, p. 33).
 
 Figure 1 (p. 6) shows how the first five relate:
 
-```text
-Package    --contains-->     Module
-Repository --contains-->     Module
-Library    --contains-->     Module
-Module     --contains-->     Symbol
-Package    --may contain-->  Library
-Repository --may contain-->  Library
+```mermaid
+flowchart LR
+    Package -- contains --> Module
+    Repository -- contains --> Module
+    Library -- contains --> Module
+    Module -- contains --> Symbol
+    Package -. may contain .-> Library
+    Repository -. may contain .-> Library
 ```
 
 ## KnapSaC terms

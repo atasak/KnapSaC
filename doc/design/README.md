@@ -28,19 +28,25 @@ KnapSaC keeps track of which modules a program depends on and where their build
 artifacts are. Compilers ask KnapSaC for this information, so a language can use
 it without changing its syntax or parser.
 
-```text
-   developer / maintainer              compiler (such as sac2c)
-       |            ^                      |            ^
-       | commands   | choices to make      | commands   | paths, yes/no
-       v            |                      v            |
-   +------------------------------------------------------------+
-   |  KnapSaC       command-line tool                           |
-   |  KnapSaC-lib   Rust library that implements the commands   |
-   +------------------------------------------------------------+
-       |                     |                       |
-       v                     v                       v
-   registry             package directories     remote Git
-   (one JSON file)      (local Git repos)       repositories
+```mermaid
+flowchart TB
+    dev["developer / maintainer"]
+    compiler["compiler (such as sac2c)"]
+    subgraph knapsac["KnapSaC"]
+        tool["KnapSaC: command-line tool"]
+        lib["KnapSaC-lib: Rust library that implements the commands"]
+    end
+    registry["registry (one JSON file)"]
+    packages["package directories (local Git repos)"]
+    remotes["remote Git repositories"]
+
+    dev -- commands --> knapsac
+    knapsac -- choices to make --> dev
+    compiler -- commands --> knapsac
+    knapsac -- "paths, yes/no" --> compiler
+    knapsac --> registry
+    knapsac --> packages
+    knapsac --> remotes
 ```
 
 This diagram combines §7.2, §8.1, ch. 10 and Appendix B. It is not a figure from

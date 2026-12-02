@@ -90,6 +90,10 @@ part of this workflow yet. See [unplanned work](unplanned-work.md#workflow).
 - **[To review](to_review.md)** holds review findings, and steps that I asked to
   review together. Remove entries once they have been dealt with.
 - **Update `doc/SUMMARY.md`** when a page is added, moved or removed.
+- **Add new terms to the [glossary](../glossary.md)** in the step whose design
+  brings them, and remove terms that are no longer used.
+- **Draw diagrams with Mermaid**, as described in
+  [Building the docs](docs.md#diagrams).
 - **Keep [What is implemented](implemented.md) and
   [Known problems](problems.md) up to date** in the step that changes them.
 

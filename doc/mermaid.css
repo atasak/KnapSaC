@@ -1,0 +1,17 @@
+/* Mermaid diagrams widen past the text column (`--content-max-width`) to the page's width,
+   centred on the text, and scroll sideways only when they are wider still. See doc/dev/docs.md. */
+
+/* The page's width, for the diagrams inside its narrower text column. */
+.content {
+    container-type: inline-size;
+}
+
+.content main pre.mermaid {
+    --diagram-width: calc(100cqw - 2 * var(--page-padding));
+    width: var(--diagram-width);
+    max-width: none;
+    /* Negative when the page is wider than the text column: centred on it. */
+    margin-inline: calc((100% - var(--diagram-width)) / 2);
+    overflow-x: auto;
+    text-align: center;
+}

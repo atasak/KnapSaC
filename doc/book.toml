@@ -8,6 +8,15 @@ build-dir = "../target/book"
 # Fail on SUMMARY.md links to missing files instead of creating empty pages.
 create-missing = false
 
+# Mermaid diagrams (needs `cargo install mdbook-mermaid`; see doc/dev/docs.md).
+# Mermaid itself comes from a CDN.
+[preprocessor.mermaid]
+command = "mdbook-mermaid"
+
+[output.html]
+additional-js = ["mermaid-init.js"]
+additional-css = ["mermaid.css"]
+
 # The sidebar's nested lists start folded (the plan, the finished phases and the
 # procedures). mdBook folds the whole book or nothing. The section of the open
 # page unfolds itself.
