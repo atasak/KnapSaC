@@ -131,6 +131,11 @@ What is not checked:
 - **`sac2c` writes temporary files** in the `TMPDIR` of
   [`sac2crc`](sac-compiler-integration.md#the-configuration-sac2crc), which it
   removes afterwards.
+- **`sac2c` follows symbolic links** in the files that it reads, such as those
+  of `#include`, also with the feature `real-directories`. KnapSaC does not
+  follow links when it finds modules and computes fingerprints (see
+  [the configuration file](configuration-file.md#library)), but it does not
+  check what `sac2c` reads.
 - **A program that `knapsac run` starts** can do anything. Tests only run
   programs that they wrote.
 

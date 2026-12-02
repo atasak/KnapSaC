@@ -247,7 +247,7 @@ it affects, including their *Done when*.
   them a *Done when*. *Done when:* the conventions describe this, and every
   implementation step in phases 11 to 17 has its design steps as dependencies and
   a *Done when*.
-- [ ] 10D10: **Checks on input** (10D3, 10D4, 10D5, 10D6, 3D11). From the
+- [x] 10D10: **Checks on input** (10D3, 10D4, 10D5, 10D6, 3D11). From the
   design check (R1, R16). URLs come from every dependency's `KnapSaC.toml`,
   from the index and from `KnapSaC.lock`, which changes in pull requests, and
   the lock file's `commit` and `dir` become cache paths. Decided by the user:

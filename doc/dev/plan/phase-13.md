@@ -5,7 +5,7 @@ This phase downloads versions of packages into the
 check, because [phase 10](phase-10.md) designs it. Tests only use temporary local
 repositories, also as remotes, and a cache in a temporary directory.
 
-- [ ] 13I1: **Layout and locking** (10D4, 3D11; after 3I7). Create the cache at
+- [ ] 13I1: **Layout and locking** (10D4, 10D10, 3D11; after 3I7). Create the cache at
   a path given by the caller, with its `version` file, and refuse a path with
   the characters that the design forbids. Make entries as described in
   *Making an entry*: the shared lock on `cache.lock`, a lock per entry, writing
@@ -18,12 +18,18 @@ repositories, also as remotes, and a cache in a temporary directory.
   entry at once make it once and both use it, that a leftover in `tmp/` is
   removed, that a failed write leaves no entry, that a cache with another
   `version` and a path with a space are refused, and that two spellings of one
-  URL give the same key.
-- [ ] 13I2: **Listing versions** (10D4; after 13I1). Run `git` as described in
-  *Talking to Git*, with an error if it is not installed. List the tags of a
+  URL give the same key, also for an scp-like URL, whose key differs from
+  that of the `ssh://` URL.
+- [ ] 13I2: **Listing versions** (10D4, 10D10; after 13I1). Run `git` as described in
+  *Talking to Git*, with an error if it is not installed. Check each URL as
+  described in *URLs* before `git` runs, and pass `--end-of-options` before
+  every URL, tag and branch in each call of `git`. List the tags of a
   repository and their commits with `git ls-remote --tags`, without downloading
   it. *Done when:* tests show the commits of lightweight and annotated tags, a
-  repository without tags, a remote that does not exist, and a missing `git`.
+  repository without tags, a remote that does not exist, a missing `git`, that
+  each refused form of URL in *URLs* gives its error without running `git`,
+  and that the arguments of every call of `git` that KnapSaC makes have
+  `--end-of-options` before the URL.
 - [ ] 13I3: **Downloading a version** (10D4, 10D5; after 13I2). Make a source
   entry for a tag and its expected commit, as described in *Downloading a
   version*, and detect a moved tag. Also fetch a commit directly, and find the
@@ -32,16 +38,18 @@ repositories, also as remotes, and a cache in a temporary directory.
   tag give errors that name the tag and the commits, that a failed download
   leaves no entry and no `tmp/` directory, that the entry has no `.git`, and
   that a commit and a branch are downloaded.
-- [ ] 13I6: **Reading the configuration of a version** (10D4, 10D5; after
+- [ ] 13I6: **Reading the configuration of a version** (10D4, 10D5, 10D10; after
   13I3, 12I1). Make a manifest entry as described in *Reading the configuration
   of a version*: fetch the commit without the contents of files, and read the
   root `KnapSaC.toml` and those of the packages in its `[packages]`. Use the
   source entry instead if it exists. *Done when:* tests with a local repository
   show the files of a repository with one package and one with several, a
   package that is missing at a commit, that the source entry is used when it
-  exists, and that a failed fetch leaves no entry. The local remote must allow
+  exists, that a failed fetch leaves no entry, and that a `KnapSaC.toml`, or a
+  package's directory, that is a symbolic link in Git gives the error of
+  *Symbolic links in downloaded code*. The local remote must allow
   fetches with a filter (`uploadpack.allowFilter`).
-- [ ] 13I4: **Dependencies from Git and from a path** (10D3, 10D4, 10D5; after
+- [ ] 13I4: **Dependencies from Git and from a path** (10D3, 10D4, 10D5, 10D10; after
   13I6). Use the dependencies with `git`, `relative-path` and `absolute-path`
   that 12I1 reads, and apply the rule that only the project and its path dependencies may have
   path dependencies or dependencies on a branch or `rev`. A Git dependency's
@@ -50,7 +58,10 @@ repositories, also as remotes, and a cache in a temporary directory.
   *Done when:* tests show each kind of dependency, a package in the root and in
   a directory listed in `[packages]`, a package that moved between two
   versions, a listed directory whose `KnapSaC.toml` has another name, and the
-  errors for a path dependency and a branch dependency of a Git package.
+  errors for a path dependency and a branch dependency of a Git package, and
+  that a source entry in which the package's directory, or a directory on the
+  way to it, is a symbolic link gives an error that names the repository, the
+  commit and the link.
 - [ ] 13I5: **Managing the cache** (10D4, 10D8; after 13I3, 12I4).
   Implement `knapsac cache list` and `knapsac cache clean` as the
   [design](../../design/command-line-interface.md#knapsac-cache-list)

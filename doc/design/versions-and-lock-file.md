@@ -184,6 +184,28 @@ The project itself has only `name` and `dependencies`.
   fits, KnapSaC chooses again, as described below. A lock file that cannot be
   read is an error that suggests removing it.
 
+### Checks when it is read
+
+The lock file is in Git and can change in a pull request, and its `commit` and
+`dir` become paths in the [central cache](central-cache.md#layout). So
+KnapSaC checks every field when it reads the file. A field that fails a check
+makes the file one that cannot be read, with an error that names the package
+and the field:
+
+- **`name` and each name in `dependencies`** follow the
+  [rules for names](configuration-file.md#general-rules).
+- **`git`** is a URL that KnapSaC [allows](central-cache.md#urls).
+- **`commit`** is 40 or 64 lowercase hexadecimal digits.
+- **`dir`** is `.` or a relative path with `/`, without `..`, `.` or empty
+  parts, and without a `/` at the start or the end.
+- **`version`** is a valid version, and `tag` gives that version for the
+  package (see [versions are tags](#versions-are-tags)).
+- **`tag` and `branch`** are valid Git ref names, by the rules of
+  `git check-ref-format`, which KnapSaC checks itself. They are used in
+  `refs/tags/<tag>` and `refs/heads/<branch>`.
+- **`relative-path` and `absolute-path`** follow the rules for paths in
+  [`[dependencies]`](configuration-file.md#dependencies).
+
 ## Choosing versions
 
 KnapSaC chooses a version for every package that the project needs, directly

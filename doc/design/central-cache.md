@@ -103,14 +103,45 @@ work.
   and its `ETag`. Unlike an entry, the copy is replaced when the index changes,
   under the lock `locks/index.lock`.
 
+### URLs
+
+URLs come from the `KnapSaC.toml` of every dependency, from the
+[package index](package-index.md) and from `KnapSaC.lock`, which can change in a
+pull request. KnapSaC checks each URL before it uses it, wherever it comes from,
+in this order:
+
+1. **A URL that starts with `-` is refused**, so that `git` can never read it
+   as an option.
+2. **`<transport>::<address>` is refused**, such as `ext::sh -c …`. For this
+   form, `git` runs a helper program.
+3. **`<scheme>://…` is allowed** only for `https`, `ssh`, `git` and `file`.
+4. **A URL with a `:` before its first `/` is scp-like**: `[<user>@]<host>:<path>`,
+   as in `git@github.com:sac/fft.git`. The host consists of letters, digits,
+   `.` and `-`, or is an IPv6 address in `[…]`. Neither the user nor the host
+   may start with `-`, because `git` passes them to `ssh`.
+5. **Anything else is a path**, which must be absolute. A relative path would
+   depend on the directory that KnapSaC runs in, and means nothing in the
+   `KnapSaC.toml` of a downloaded package.
+
+A refused URL is an error that names the URL, where it came from, and the
+reason. Without the feature `real-directories`, only paths and `file://` URLs
+inside a test directory are allowed (see
+[restricted file access](file-access.md#git)).
+
 ### Keys
 
 - **The normalized URL** of a repository is its URL with the scheme and host in
   lowercase, and without a trailing `/` or `.git`. So
   `https://GitLab.com/sac/numerics.git/` and `https://gitlab.com/sac/numerics`
-  are the same repository. Other differences, such as `https` and `ssh` URLs of
-  one repository, give different keys.
-- **`<repo-key>`** is the last part of the normalized URL's path, followed by `-`
+  are the same repository. An scp-like URL keeps its form, with the host in
+  lowercase and without a trailing `/` or `.git`: `git@GitHub.com:sac/fft.git`
+  becomes `git@github.com:sac/fft`. A path is not resolved, so it keeps its
+  symbolic links and its case. Other differences, such as `https` and `ssh`
+  URLs of one repository, give different keys. An scp-like URL is not
+  converted to `ssh://`, because its path is relative to the home directory on
+  the remote, and the path of an `ssh://` URL is absolute.
+- **`<repo-key>`** is the last part of the normalized URL's path (for an
+  scp-like URL, of the part after the `:`), followed by `-`
   and the first 16 hexadecimal digits of the SHA-256 of the normalized URL. In
   the readable part, letters become lowercase, and characters other than
   letters, digits, `-` and `_` become `_`. Example:
@@ -122,6 +153,13 @@ work.
   change between versions.
 - **`<commit>`** is the full hexadecimal name of the commit: 40 digits, or 64
   for a repository that uses SHA-256.
+
+The name of a package, a module or a target is checked before it is used in a
+path: see [the configuration file](configuration-file.md#general-rules),
+[`[[library]]`](configuration-file.md#library) and
+[targets](building-and-running.md#targets). A commit and a package's `dir` from
+the lock file are checked when it is read (see
+[versions](versions-and-lock-file.md#checks-when-it-is-read)).
 
 ## Using the cache at the same time
 
@@ -172,6 +210,9 @@ contains what `git` wrote.
 
 - **Every command gets an explicit `--git-dir`**, so that `git` never looks for a
   repository in a parent directory.
+- **`--end-of-options` comes before every URL**, and before the other values
+  that come from outside, such as a tag, so that `git` never reads them as
+  options. Each URL is also [checked](#urls) before `git` runs.
 - **Without a terminal**, `GIT_TERMINAL_PROMPT=0` makes `git` fail instead of
   asking for a password.
 - **The user's Git configuration is used**, so that credentials, SSH settings,
@@ -185,7 +226,7 @@ contains what `git` wrote.
 ### Listing the versions of a package
 
 ```text
-git ls-remote --tags <url>
+git ls-remote --tags --end-of-options <url>
 ```
 
 This asks the remote for its tags without downloading anything. Each line is a
@@ -203,7 +244,7 @@ with `<g>` = `tmp/<entry>.git` and `<t>` = `tmp/<entry>`:
 
 ```text
 git init --bare --quiet <g>
-git --git-dir=<g> fetch --depth 1 --no-tags --quiet <url> refs/tags/<tag>
+git --git-dir=<g> fetch --depth 1 --no-tags --quiet --end-of-options <url> refs/tags/<tag>
 git --git-dir=<g> rev-parse FETCH_HEAD^{commit}
 git --git-dir=<g> --work-tree=<t> checkout --force --quiet <commit> -- .
 ```
@@ -220,7 +261,7 @@ in Git LFS are not downloaded (see
 
 For a [dependency on a branch or a commit](versions-and-lock-file.md#dependencies-on-a-branch-or-a-commit),
 KnapSaC fetches the commit itself instead of `refs/tags/<tag>`. For a branch,
-it first asks for the branch's commit with `git ls-remote <url> refs/heads/<branch>`,
+it first asks for the branch's commit with `git ls-remote --end-of-options <url> refs/heads/<branch>`,
 when it [chooses versions](versions-and-lock-file.md#choosing-versions).
 
 **Checked with GitHub and GitLab**, with Git 2.56.1: `git ls-remote --tags`, a
@@ -241,10 +282,10 @@ other entry, through `tmp/`, with `<g>` = `tmp/<entry>.git`:
 git init --bare --quiet <g>
 git --git-dir=<g> config core.repositoryformatversion 1
 git --git-dir=<g> config extensions.partialClone origin
-git --git-dir=<g> config remote.origin.url <url>
+git --git-dir=<g> config --end-of-options remote.origin.url <url>
 git --git-dir=<g> config remote.origin.promisor true
 git --git-dir=<g> config remote.origin.partialclonefilter blob:none
-git --git-dir=<g> fetch --depth 1 --filter=blob:none --no-tags --quiet origin refs/tags/<tag>
+git --git-dir=<g> fetch --depth 1 --filter=blob:none --no-tags --quiet --end-of-options origin refs/tags/<tag>
 git --git-dir=<g> rev-parse FETCH_HEAD^{commit}
 git --git-dir=<g> cat-file -p <commit>:KnapSaC.toml
 git --git-dir=<g> cat-file -p <commit>:<dir>/KnapSaC.toml
@@ -269,6 +310,19 @@ entry for the commit already exists, KnapSaC reads the files there instead.
 above: the fetch without contents gets only the commit and its directories
 (10 KiB for ripgrep and 61 KiB for Eigen), and reading one file then fetches
 only that file.
+
+### Symbolic links in downloaded code
+
+A repository can contain symbolic links, and `checkout` writes them into the
+source entry. A link could make a package's directory or its `KnapSaC.toml`
+point outside the entry. So **a symbolic link on the way to a package's
+directory or its `KnapSaC.toml` is an error**, both in a source entry and in a
+manifest entry. The error names the repository, the commit and the link. In a
+manifest entry, KnapSaC asks `git ls-tree` for the type of each part of the
+path, and only reads a `KnapSaC.toml` that Git stores as a file, not as a
+link. Inside a package, the rules for [libraries](configuration-file.md#library)
+and [fingerprints](building-and-running.md#fingerprints-what-changed-in-target)
+apply.
 
 ### A moved tag
 

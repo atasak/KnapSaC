@@ -122,13 +122,21 @@ dir = "src/linalg"
 ```
 
 - **Every file `<dir>/**/<Module>.sac` is a module called `<Module>`**, also in
-  subdirectories. The subdirectories only organize the files, because module
+  subdirectories. A module's name is an ASCII letter followed by letters,
+  digits and `_`, at most 64 characters, because it becomes part of paths in
+  the [cache](central-cache.md#layout) and in `target/`. A `.sac` file whose
+  name does not fit is an error. The subdirectories only organize the files, because module
   names are global in SaC. `sac2c` warns when module `Foo` is not in a file
   called `Foo.sac` (`FMGRsetFileNames` in `global/filemgr.c`), so KnapSaC can
   know the module names before it builds anything. It needs them to detect
   [clashes](versions-and-lock-file.md#a-module-in-two-packages).
 - **A file in a library's directory that is not a module is an error**, which
   the build reports when `sac2c` makes no tree for it.
+- **Symbolic links are not followed.** A symbolic link, or any other file that
+  is not a regular file or a directory, in a library's directory is an error
+  that names it. So is a library's `dir` or an executable's `main` that is a
+  symbolic link, or that has one on its way from the package's directory. A
+  link could otherwise make KnapSaC build a file outside the package.
 - **Module names are unique in the package**, across all its libraries. The
   directories of two libraries must not overlap.
 
@@ -202,9 +210,9 @@ A dependency comes from one of three places:
 | Field | Meaning |
 |---|---|
 | `version` | A version requirement, with Cargo's meaning: `"1.2"` means `^1.2`, and `=` gives an exact version (see [versions](versions-and-lock-file.md#version-requirements)). |
-| `git` | The URL of the Git repository. |
+| `git` | The URL of the Git repository: an `https`, `ssh`, `git` or `file` URL, an scp-like URL such as `git@github.com:sac/fft.git`, or an absolute path (see [URLs](central-cache.md#urls)). |
 | `branch` | Only with `git`, instead of `version`: a branch (see [versions](versions-and-lock-file.md#dependencies-on-a-branch-or-a-commit)). |
-| `rev` | Only with `git`, instead of `version`: a full commit. |
+| `rev` | Only with `git`, instead of `version`: a full commit, 40 or 64 hexadecimal digits. |
 | `relative-path` | The package's directory, relative to the directory of this `KnapSaC.toml`. |
 | `absolute-path` | The package's directory, as an absolute path. |
 

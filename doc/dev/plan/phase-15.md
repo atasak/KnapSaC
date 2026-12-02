@@ -39,11 +39,11 @@ installed.
   an error, that an unused profile is not checked, that profiles of
   dependencies are ignored, and the warning for another release but not for a
   development build of the same release.
-- [ ] 15I4: **The settings file and the build identity** (10D6, 10D9, 3D11; after
+- [ ] 15I4: **The settings file and the build identity** (10D6, 10D9, 10D10, 3D11; after
   14I4, 15I7). Read the settings file at the default location or from
   `KNAPSAC_SETTINGS`, which only the program reads, with `jobs` and `target`.
   Find the targets from `-t`, which `knapsac build` accepts several times, or
-  else the settings or `default_sbi`. Compute the build
+  else the settings or `default_sbi`, and check each target's name. Compute the build
   identity from the format, the target, the options of the profile and the
   command line in their order, `sac2c -V`, the hash of
   `sac2c -t <target> -prsc`, and the trees that `sac2c` finds through
@@ -53,7 +53,8 @@ installed.
   unknown field, that `-t` takes precedence over the settings, that a changed
   `-prsc` output, option or tree gives another identity, that each call runs in
   an empty directory that is removed afterwards, and that a project directory
-  with a space is refused.
+  with a space is refused, and that a target name such as `../x`, `a/b` or
+  one of 65 characters is refused, from `-t` and from the settings file.
 - [ ] 15I5: **The module graph** (10D6; after 15I4, 13I3). Find the modules
   that each file uses with `sac2c -t <target> <options> -M`, starting at the
   project's modules and executables, and only for what is needed. Keep the
@@ -82,7 +83,7 @@ installed.
   run at once and a module waits for those that it uses, that another target or
   option gives another entry, and that two processes that need the same module
   build it once.
-- [ ] 15I2: **`knapsac build`** (10D6, 10D9; after 15I1, 14I3). Build the
+- [ ] 15I2: **`knapsac build`** (10D6, 10D9, 10D10; after 15I1, 14I3). Build the
   modules of the project, of its path dependencies and of the packages that use
   them in `target/<target>/<profile>/modules/`, and the executables in
   `target/<target>/<profile>/bin/`, with fingerprints and `target/build.lock`, as the
@@ -93,6 +94,9 @@ installed.
   second build compiles nothing, that a change to `Utils.sac` compiles `Utils`,
   `Matrix`, `Solve` and `bench` and nothing in the cache, that a change to
   another file of a package, such as a header, compiles its modules again, that
+  changing where a symbolic link among those files points compiles its modules
+  again, but changing the file that it points to does not, that a FIFO among
+  them is left out, that
   a file changed and changed back compiles nothing, that a failed module has no
   fingerprint and is compiled again, and that builds for two targets exist side
   by side, also from one command with `-t seq -t mt_pth`, whose calls share

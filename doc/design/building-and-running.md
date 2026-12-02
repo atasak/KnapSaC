@@ -54,6 +54,11 @@ module of another variant.
 - **The target is chosen** with `-t <name>`, as in `sac2c`, or else with
   `target` in the [settings file](#the-settings-file), or else it is
   `default_sbi`, `sac2c`'s own default.
+- **A target's name** consists of ASCII letters, digits and `_`, and is at most
+  64 characters long, as the names in `sac2crc`, such as `mt_pth` and
+  `default_sbi`. It is checked when it is read from `-t` or the settings file,
+  because it becomes part of the path `target/<target>/`. Whether `sac2c` knows
+  the target is left to `sac2c`.
 - **KnapSaC always passes `-t <name>`** to `sac2c`, also for the default.
 - **The target is part of every build:** of the [build key](#build-keys) of a
   module in the cache, and of the directory in `target/`. Builds for several
@@ -193,6 +198,13 @@ fingerprint is the SHA-256 of:
   does not list (see
   [the SaC compiler](sac-compiler-integration.md#listing-a-files-dependencies));
 - the fingerprints or build keys of the modules that it uses directly.
+
+**Symbolic links are not followed.** In the other files of the package, a
+symbolic link counts with its path and the path that it points to, so changing
+the link changes the fingerprint, but what it points to does not. Files that are
+neither regular files, directories nor links, such as FIFOs and sockets, are
+left out. Links in libraries are errors (see
+[the configuration file](configuration-file.md#library)).
 
 The fingerprint of an executable is made in the same way, from its `main`
 file. KnapSaC compares contents, not times of change, so restoring a file or

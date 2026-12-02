@@ -66,6 +66,11 @@ it is defined. A new term goes here when a design brings it.
   ([the central cache](design/central-cache.md)).
 - **`KNAPSAC_HOME`**: the environment variable that gives the location of the
   central cache ([the central cache](design/central-cache.md#location)).
+- **Normalized URL, scp-like URL**: the normalized URL is the form of a
+  repository's URL from which the cache's keys are computed. An scp-like URL
+  is the short form of an SSH URL that Git accepts, `[<user>@]<host>:<path>`,
+  such as `git@github.com:sac/fft.git`
+  ([the central cache](design/central-cache.md#urls)).
 - **Source entry, build entry, manifest entry, scan entry**: the kinds of
   entries in the central cache. A source entry holds the files of a repository
   at one commit, a build entry one build of one module, a manifest entry only
