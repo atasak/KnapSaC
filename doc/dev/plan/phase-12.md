@@ -21,7 +21,8 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   [design](../../design/configuration-file.md#knapsac-init) describes: its
   options, the files with and without `--lib`, `git init` and `.gitignore`, the
   question for a directory that is not empty, and the clean-up after a failure.
-  Test it in a temporary directory: a new, an empty and a non-empty directory,
+  Test it in a temporary directory: a new directory with missing parents, an
+  empty and a non-empty directory,
   each answer and `--existing`, no terminal, an existing `KnapSaC.toml`, a
   directory inside a Git working tree, an invalid name, and a failed `git init`.
   *Done when:* these tests pass, and `knapsac build` is not needed for them.

@@ -178,7 +178,7 @@ knapsac init [--path <dir>] [--name <name>] [--lib] [--no-git] [--existing add|w
 
 | Option | Meaning |
 |---|---|
-| `--path <dir>` | The project's directory. The default is the current directory. If it does not exist, KnapSaC creates it; its parent must exist. |
+| `--path <dir>` | The project's directory. The default is the current directory. If it does not exist, KnapSaC creates it, together with any missing parent directories. |
 | `--name <name>` | The package's name. The default is the base name of the project's directory. If that is not a valid name, the error suggests `--name`. |
 | `--lib` | Create a library instead of an executable. |
 | `--no-git` | Do not run `git init`. |
@@ -266,8 +266,8 @@ Without a terminal, KnapSaC does not ask. `init` then fails, unless
 ### Failures
 
 If any part fails, such as `git init`, KnapSaC removes what it created: the
-directory if it created it, and otherwise the files and the `.git` directory
-that it wrote. Lines added to an existing `.gitignore` are removed again. After
+directories that it created, including missing parents, and otherwise the files
+and the `.git` directory that it wrote. Lines added to an existing `.gitignore` are removed again. After
 a wipe, the deleted files cannot be restored.
 
 ## Not chosen
