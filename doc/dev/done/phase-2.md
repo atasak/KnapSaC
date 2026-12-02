@@ -9,7 +9,7 @@ or design check.
 safe without changing other code, stop and ask the user. If a test shows a bug in
 KnapSaC, do not fix it here. Discuss the test with the user, and plan the fix for
 phase 3 or later. Formatting, Clippy and API documentation may still have their
-[known failures](../procedures/all-checks.md#known-failures) until 3I4.
+known failures until 3I4.
 
 - [x] 2I1: **Safe tests** (stands alone). Fix
   problem 2 in the

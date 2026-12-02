@@ -33,8 +33,6 @@ needed.
   names the failure and the step that will fix it, which is also in the same
   phase. Do not add this afterwards for a failure that the step turns out to
   cause.
-- **It is a [known failure](all-checks.md#known-failures)**, until step 3I4 is
-  done. This does not have to be recorded in each step.
 
 Compare the output with the output from before the step. If you cannot show that
 a failure already existed, treat it as new. A check can stop at existing errors

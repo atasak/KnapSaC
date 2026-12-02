@@ -34,12 +34,12 @@ one is missing.
   page outside the finished phases describes the workspace. Formatting, Clippy
   and API documentation may still have failures that existed before this step.
   3I4 fixes these.
-- [ ] 3I4: **Known failures in the checks** (3D8; after 3I6). 3I6 removes the code with
+- [x] 3I4: **Known failures in the checks** (3D8; after 3I6). 3I6 removes the code with
   the Clippy and API documentation failures. Fix the formatting that is left, and
-  anything else that still fails. Remove
-  [Known failures](../procedures/all-checks.md#known-failures) from the
-  procedure, and the references to it. *Done when:* formatting, Clippy and API
-  documentation pass, and all tests pass.
+  anything else that still fails. Remove Known failures from the
+  [all checks](../procedures/all-checks.md) procedure, and the references to
+  it. *Done when:* formatting, Clippy and API documentation pass, and all tests
+  pass.
 - [ ] 3I8: **Library for property tests** (3D8; after 3I6). Add `proptest`
   as a development dependency, with one shared configuration that turns off
   its regression files, as the [conventions](../conventions.md#tests) describe.

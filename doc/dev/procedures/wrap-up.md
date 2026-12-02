@@ -22,7 +22,7 @@ This completes a phase after its *All checks* item. In Claude Code: `/wrap-up`.
    and from it. In `doc/SUMMARY.md`, move its line from the implementation plan
    to the finished phases.
 5. **Check the earlier finished phases.** Only links and paths to moved or removed
-   files may have changed. See [their index](../done/index.md).
+   files or sections may have changed. See [their index](../done/index.md).
 6. **Tick *Wrap-up*** in the moved file. Run the documentation and hook checks
    from [finishing a step](finish-step.md#the-checks). The hook must now show the
    next phase.

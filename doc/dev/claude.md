@@ -32,16 +32,14 @@ mean the user; "you" means the AI.
   to a phase without a design check.
 - **No coding in phases 1, 2 and 10**, unless the phase itself cannot be
   completed without it. Changes and fixes to KnapSaC's code start in phase 11.
-  Until then,
-  some [known failures](procedures/all-checks.md#known-failures) are allowed.
 - **Keep steps small.** A step is one coherent piece of work with its tests and
   documents. Split it if it turns out to need a decision.
 - **Stop after each step** for my review, unless I ask for several at once.
 - **Tick an implementation step as soon as it is done**, without waiting for my
   approval. If something is wrong, I untick it or we add another step.
-- **A check may fail between steps, but not between phases**, except for the
-  known failures. If a step leaves any other check failing, its *Done when* names
-  the failure and the step in the same phase that will fix it. This also applies
+- **A check may fail between steps, but not between phases.** If a step leaves
+  a check failing, its *Done when* names the failure and the step in the same
+  phase that will fix it. This also applies
   if the check already failed before the step. Such a failure does not block the
   tick if the step adds no new failures. The exact rules are in
   [finishing a step](procedures/finish-step.md#the-checks).

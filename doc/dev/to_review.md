@@ -70,6 +70,31 @@ the rule about running the program under *Tests* in the work instructions.
 - I ran the built program for its help without `KNAPSAC_TEST_DIR`; it uses no
   files yet.
 
+### 3I4: Known failures in the checks
+
+**What it did:** nothing was left to fix in the code: after 3I6, all checks pass
+(`all_checks.py`: 8 passed, also formatting, Clippy and API documentation, and
+`cargo doc` gives no warnings). Removed *Known failures* from
+[all checks](procedures/all-checks.md), and the references to it in the
+[work instructions](claude.md#steps-and-phases), the exceptions in
+[finishing a step](procedures/finish-step.md#the-checks) and the *All checks*
+item's results.
+
+**What to check:**
+
+- The rule "A check may fail between steps, but not between phases" in the work
+  instructions now has no exception, and the *All checks* item fixes all
+  failures.
+
+**Small decisions:**
+
+- The links to the removed section in the finished phases 1 and 2 became plain
+  text. The [rule of the finished phases](done/index.md) and step 5 of the
+  [wrap-up](procedures/wrap-up.md) now also allow this for a removed section,
+  not only a removed page. The link in 3I4's own text now points to the page.
+
+**Left undone:** nothing. No tests changed.
+
 ## Review findings
 
 Findings from the current design check or full review.

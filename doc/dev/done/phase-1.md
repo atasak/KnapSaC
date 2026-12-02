@@ -109,7 +109,7 @@ Parts left for later are in [unplanned work](../unplanned-work.md#workflow).
       block the tick if the step adds no new failures, and the failure and the
       step that will fix it are recorded. It must be fixed before the phase ends,
       except for the
-      [known failures](../procedures/all-checks.md#known-failures). Make the work
+      known failures. Make the work
       instructions match.
     - **Wording:** the design check and full review remove *decided* findings,
       not only *planned* ones. In the [plan](../plan/index.md), the design steps of
