@@ -39,7 +39,7 @@ repositories, also as remotes, and a cache in a temporary directory.
   tag give errors that name the tag and the commits, that a failed download
   leaves no entry, no `tmp/<entry>` and no `tmp/<entry>.git`, that the entry has no `.git`, and
   that a commit and a branch are downloaded.
-- [ ] 13I6: **Reading the configuration of a version** (10D4, 10D5, 10D10; after
+- [ ] 13I6: **Reading the configuration of a version** (10D4, 10D5, 10D10, 10D20; after
   13I3, 12I1). Make a manifest entry as described in *Reading the configuration
   of a version*: fetch the commit without the contents of files, and read the
   root `KnapSaC.toml` and those of the packages in its `[packages]`, deciding
@@ -49,11 +49,13 @@ repositories, also as remotes, and a cache in a temporary directory.
   package that is missing at a commit, that the source entry is used when it
   exists, that a failed fetch leaves no entry, that a `KnapSaC.toml` that the
   tree lists but that cannot be read, such as when the remote is gone after the
-  fetch without contents, gives an error and leaves no entry, and that a `KnapSaC.toml`, or a
-  package's directory, that is a symbolic link in Git gives the error of
-  *Symbolic links in downloaded code*. The local remote must allow
+  fetch without contents, gives an error and leaves no entry, and that a `KnapSaC.toml`, a
+  package's directory, or a directory on the way to it, such as `libs` for
+  `libs/blas`, that is a symbolic link in Git makes the `KnapSaC.toml` not
+  valid, as *Symbolic links in downloaded code* describes, with one
+  `git ls-tree` call for each part of the path. The local remote must allow
   fetches with a filter (`uploadpack.allowFilter`).
-- [ ] 13I4: **Dependencies from Git and from a path** (10D3, 10D4, 10D5, 10D10; after
+- [ ] 13I4: **Dependencies from Git and from a path** (10D3, 10D4, 10D5, 10D10, 10D20; after
   13I6). Use the dependencies with `git`, `relative-path` and `absolute-path`
   that 12I1 reads, and apply the rule that only the project and its path dependencies may have
   path dependencies or dependencies on a branch or `rev`. A Git dependency's
@@ -63,10 +65,14 @@ repositories, also as remotes, and a cache in a temporary directory.
   a directory listed in `[packages]`, a package that moved between two
   versions, a listed directory whose `KnapSaC.toml` has another name, and the
   errors for a path dependency and a branch dependency of a Git package, and
-  that a source entry in which the package's directory, or a directory on the
-  way to it, is a symbolic link gives an error that names the repository, the
-  commit and the link.
-- [ ] 13I5: **Managing the cache** (10D4, 10D8; after 13I3, 12I4).
+  that a symbolic link on the way to a package's `KnapSaC.toml`, also in a
+  directory on the way, in Git and in a source entry, skips a release with a
+  warning that names the tag and the link, and is an error that names the
+  repository, the commit and the link for a dependency on a branch. Also that
+  a `KnapSaC.toml` that is not valid skips the release, but one that cannot be
+  read because of a failure of the disk or the network is an error.
+  Record use in `.used` whenever a command reads a source entry.
+- [ ] 13I5: **Managing the cache** (10D4, 10D8, 10D20; after 13I3, 12I4).
   Implement `knapsac cache list` and `knapsac cache clean` as the
   [design](../../design/command-line-interface.md#knapsac-cache-list)
   describes: the last use of each entry from the recorded use and the last
@@ -75,7 +81,8 @@ repositories, also as remotes, and a cache in a temporary directory.
   `tmp/` before deleting it, and removing the files in `locks/`. First check on macOS whether APFS updates the time
   of last access when a program loads a library, and record the result on the
   cache page. *Done when:* tests in a temporary cache show the list with the
-  last use of each kind of entry, that `--unused-days` removes only older
+  last use of each kind of entry, that a source entry used only to check
+  module clashes counts as used, that `--unused-days` removes only older
   source and build entries with their use files, that `--all` removes every
   entry but keeps `cache.lock`, `version` and the directory `locks/`, that both
   remove the files in `locks/` and everything in `tmp/`, that `--dry-run`

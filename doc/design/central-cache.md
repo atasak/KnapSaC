@@ -35,7 +35,7 @@ work.
 ├── version                              the format of the cache: 1
 ├── cache.lock                           held by every command that uses the cache
 ├── src/<repo-key>/<commit>/             the files of a repository at one commit
-├── src/<repo-key>/<commit>.built        when it was last built
+├── src/<repo-key>/<commit>.used         when a command last used it
 ├── manifest/<repo-key>/<commit>/        the KnapSaC.toml files of a repository at one commit
 ├── scan/<package-key>/<commit>/<identity>.toml   the modules that each module of a package uses
 ├── build/<package-key>/<module>/<build-key>/   one build of one module
@@ -86,7 +86,7 @@ work.
 
   | File | Set when |
   |---|---|
-  | `src/…/<commit>.built` | a build entry is built from this source code |
+  | `src/…/<commit>.used` | a command uses this source code: to read a `KnapSaC.toml`, to check for [module clashes](versions-and-lock-file.md#a-module-in-two-packages), or to scan or build its modules, also when every module is already built |
   | `build/…/<build-key>.compiled` | a project that needs this module is built, also when it is up to date and nothing is compiled |
   | `build/…/<build-key>.ran` | `knapsac run` runs a program that uses this module |
 
@@ -299,8 +299,10 @@ git --git-dir=<g> fetch --depth 1 --filter=blob:none --no-tags --quiet --end-of-
 git --git-dir=<g> rev-parse FETCH_HEAD^{commit}
 git --git-dir=<g> ls-tree --end-of-options <commit> -- KnapSaC.toml
 git --git-dir=<g> cat-file -p <commit>:KnapSaC.toml
-git --git-dir=<g> ls-tree --end-of-options <commit> -- <dir>/KnapSaC.toml
-git --git-dir=<g> cat-file -p <commit>:<dir>/KnapSaC.toml
+git --git-dir=<g> ls-tree --end-of-options <commit> -- libs
+git --git-dir=<g> ls-tree --end-of-options <commit> -- libs/blas
+git --git-dir=<g> ls-tree --end-of-options <commit> -- libs/blas/KnapSaC.toml
+git --git-dir=<g> cat-file -p <commit>:libs/blas/KnapSaC.toml
 ```
 
 1. Create an empty bare repository that may fetch missing contents from the
@@ -312,7 +314,11 @@ git --git-dir=<g> cat-file -p <commit>:<dir>/KnapSaC.toml
    it does. The tree is already local after the fetch, and Git fetches the
    file's contents when it is read.
 5. Do the same for the `KnapSaC.toml` of every package that its
-   [`[packages]`](configuration-file.md#packages) lists.
+   [`[packages]`](configuration-file.md#packages) lists, here a package in
+   `libs/blas`. KnapSaC asks for each part of the path with its own call,
+   because `git ls-tree` lists nothing for a path through a symbolic link, so
+   a link in a directory on the way would look like a missing file. It stops
+   at the first part that is missing or is not a directory.
 
 The entry holds these files at their paths in the repository, so
 `manifest/<repo-key>/<commit>/KnapSaC.toml` and
@@ -321,6 +327,11 @@ The entry holds these files at their paths in the repository, so
 - **Whether a file exists is decided only from the tree.** A file that the tree
   does not list is not an error here: it means that the package is not in that
   commit.
+- **Each part on the way must be a directory** (`040000 tree`), and the
+  `KnapSaC.toml` a file (`100644` or `100755 blob`). A symbolic link
+  (`120000`), or another type such as a submodule (`160000`), makes the
+  `KnapSaC.toml` not valid (see [below](#symbolic-links-in-downloaded-code)).
+  It is not read, and the manifest entry records nothing for it.
 - **A file that the tree lists must be read.** If reading it fails, for
   example because the network is gone when Git fetches its contents, that is an
   error, and no entry is made. A failure is therefore never stored as a missing
@@ -339,12 +350,25 @@ only that file.
 A repository can contain symbolic links, and `checkout` writes them into the
 source entry. A link could make a package's directory or its `KnapSaC.toml`
 point outside the entry. So **a symbolic link on the way to a package's
-directory or its `KnapSaC.toml` is an error**, both in a source entry and in a
-manifest entry. The error names the repository, the commit and the link. In a
-manifest entry, KnapSaC asks `git ls-tree` for the type of each part of the
-path, and only reads a `KnapSaC.toml` that Git stores as a file, not as a
-link. Inside a package, the rules for [the library](configuration-file.md#library)
-and [fingerprints](building-and-running.md#fingerprints-what-changed-in-target)
+directory or its `KnapSaC.toml` makes that `KnapSaC.toml` not valid**, also
+a link in a directory on the way, such as `libs` for `libs/blas`.
+
+- **In a release**, this skips the version with a warning that names the tag
+  and the link, like any other [broken release](versions-and-lock-file.md#versions-are-tags):
+
+  ```text
+  warning: skipping blas-v1.4.0 of https://gitlab.com/sac/numerics.git: libs is a symbolic link
+  ```
+
+- **For a dependency on a branch or a commit**, there is no other version to
+  try, so it is an error that names the repository, the commit and the link.
+
+In a manifest entry, KnapSaC finds the link with `git ls-tree`, one call for
+each part of the path (see [above](#reading-the-configuration-of-a-version)).
+When it reads the files from a source entry instead, it looks at each part of
+the path without following links. Inside a package, the rules for
+[the library](configuration-file.md#library) and
+[fingerprints](building-and-running.md#fingerprints-what-changed-in-target)
 apply.
 
 ### A moved tag

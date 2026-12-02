@@ -78,7 +78,7 @@ it is defined. A new term goes here when a design brings it.
   modules that each module of a package uses. An entry is only visible when it
   is complete ([the central cache](design/central-cache.md#layout)).
 - **Use files**: the files next to the entries in the central cache that record
-  their last use: `.built` for a source entry, and `.compiled` and `.ran` for a
+  their last use: `.used` for a source entry, and `.compiled` and `.ran` for a
   build entry. `knapsac cache list` and `knapsac cache clean` read them
   ([the central cache](design/central-cache.md#layout)).
 - **Build key, build identity**: the hash that identifies a build entry, from

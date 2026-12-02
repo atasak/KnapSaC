@@ -373,7 +373,7 @@ it affects, including their *Done when*.
   commits in the examples. Add "unit" and the use files (`.built`, `.compiled`,
   `.ran`) to the glossary, and say that `knapsac clean` keeps `build.lock`.
   *Done when:* these are fixed.
-- [ ] 10D20: **Failures and use in the cache** (10D4, 10D6, 10D11, 10D13). From
+- [x] 10D20: **Failures and use in the cache** (10D4, 10D6, 10D11, 10D13). From
   the repeated design check (R2, R3, R6, R7). Decided by the user:
     - **A failed `sac2c -M`** is stored in the scan entry only when `sac2c`
       exits normally with an error code. When a signal stops it, that is an

@@ -35,8 +35,12 @@ of [Semantic Versioning 2.0](https://semver.org/):
       others.
     - **A `<name>-v<version>` tag** whose commit does not contain the package
       `<name>` is skipped with a warning, because the tag says that it should.
-    - **A `KnapSaC.toml` that cannot be read**, also when it is missing, skips
-      the version with a warning, for both forms.
+    - **A `KnapSaC.toml` that is not valid**, also when it is missing or a
+      [symbolic link is on its way](central-cache.md#symbolic-links-in-downloaded-code),
+      skips the version with a warning, for both forms.
+    - **A `KnapSaC.toml` that cannot be read**, because of a failure of the
+      disk or the network, is an error, not a reason to skip the version. The
+      error says nothing about the release, which may be fine.
 
   The warning names the tag and the reason. A maintainer's broken release
   therefore does not block every developer:

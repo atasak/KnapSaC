@@ -63,14 +63,15 @@ installed.
   an empty directory that is removed afterwards, and that a project directory
   with a space is refused, and that a target name such as `../x`, `a/b` or
   one of 65 characters is refused, from `-t` and from the settings file.
-- [ ] 15I5: **The module graph** (10D6, 10D18, 10D19; after 15I4, 13I3). Find the modules
+- [ ] 15I5: **The module graph** (10D6, 10D18, 10D19, 10D20; after 15I4, 13I3). Find the modules
   that each file uses with `sac2c -t <target> <options> -M`, without the
   output-only options, starting at the
   project's modules and executables, and only for what is needed. Keep the
   results of a package in the cache in a scan entry, and those in `target/` with
   the fingerprints, by the hash of the file's contents. Record a failed `-M` in
   the scan entry with its exit code and output, and report it only when the
-  module is used. Check that each module
+  module is used, but only when `sac2c` exits normally: a signal is an error at
+  once, and makes no scan entry. Check that each module
   used is in the file's own package, in a direct dependency, or found through
   `sac2crc`, and report the design's errors for a module that is not declared, a
   module that no package provides, and a cycle between modules. A module is
@@ -84,11 +85,13 @@ installed.
   entry is reused, that an unchanged file is not scanned again, that `-v` is
   not passed to `-M`, that a failed `-M` of an unused module in a scan entry
   gives no error, and that of a used one the error with the recorded output,
-  also in a later command without calling `sac2c`, that a failed `-M` in
+  also in a later command without calling `sac2c`, that a `-M` stopped by a
+  signal is an error at once and makes no scan entry, so that the next command
+  calls `sac2c -M` again, that a failed `-M` in
   `target/` is an error at once, each error of
   the design, and that packages that depend on each other in a cycle without a
   cycle between their modules are accepted.
-- [ ] 15I1: **Building modules in the cache** (10D4, 10D6; after 15I5). Decide
+- [ ] 15I1: **Building modules in the cache** (10D4, 10D6, 10D20; after 15I5). Decide
   for each module where it is built. Compute build keys, and build each missing
   module in its own build entry with the calls of the design, through `tmp/`,
   with `build.toml`. Pass every module that it uses, directly or indirectly,
@@ -96,9 +99,9 @@ installed.
   calls at once, the default from the settings or 1, and start a module only
   when the modules that it uses are built. When a call fails, start no new
   calls, wait for the running ones, and print the failed call with its output.
-  Record use in `.built` and `.compiled`. *Done when:* tests show the calls of
+  Record use in `.used` and `.compiled`. *Done when:* tests show the calls of
   the design's example for `Twiddle` and `Fft`, that an existing entry is
-  reused, that a failed build leaves no entry, no `tmp/<entry>` and no
+  reused and its `.compiled` and its source entry's `.used` are still set, that a failed build leaves no entry, no `tmp/<entry>` and no
   `tmp/<entry>.cwd`, that a leftover `tmp/<entry>.cwd` with a file in it is
   removed before the entry is built, that a
   file that declares another module is an error, that a module that uses a path

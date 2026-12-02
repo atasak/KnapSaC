@@ -282,6 +282,11 @@ and libraries of `linkobj` and `linkwith` are left to `sac2c`.
   calling `sac2c` again, which is right, because the identity covers
   everything that the result depends on. A module that nothing uses never
   gives an error.
+- **This only applies when `sac2c -M` exits normally** with an exit code
+  other than 0. When a signal stops it, for example because the system runs out
+  of memory or the user presses Ctrl-C, the failure does not come from the
+  module, so storing it would keep it after the cause is gone. That is an error
+  at once, and no scan entry is made. So is a `sac2c` that cannot be started.
 - **For a module in `target/`**, the result is kept in its
   [fingerprint](#fingerprints-what-changed-in-target). Such a module is only
   scanned when it is needed, so a failed `-M` is an error at once.
@@ -455,8 +460,8 @@ Finished target seq in 48.1s
   (see [making an entry](central-cache.md#making-an-entry)), and in `target/`
   it has no fingerprint.
 - **The use of every build entry** that the project needs is recorded in its
-  `.compiled` file (see [the central cache](central-cache.md#layout)), also
-  when nothing is compiled.
+  `.compiled` file, and that of every source entry in its `.used` file (see
+  [the central cache](central-cache.md#layout)), also when nothing is compiled.
 
 ## An example
 
