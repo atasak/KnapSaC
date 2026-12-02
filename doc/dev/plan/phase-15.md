@@ -2,7 +2,7 @@
 
 This phase builds dependencies in the central cache and projects in their own
 directory, by calling `sac2c`. It has no design steps or design check, because
-[phase 10](phase-10.md) designs it. The steps are a starting point, which phase
+[phase 10](../done/phase-10.md) designs it. The steps are a starting point, which phase
 10 revises. Phase 10 gave each step a *Done when*.
 
 Most tests use a stand-in for `sac2c`: a small program that records each call

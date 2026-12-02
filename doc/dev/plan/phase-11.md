@@ -1,7 +1,7 @@
 # Phase 11: a clean start
 
 This phase removes the old code and sets up the new crate and the checks. It has
-no design steps or design check, because [phase 10](phase-10.md) designs it. The
+no design steps or design check, because [phase 10](../done/phase-10.md) designs it. The
 steps are a starting point, which phase 10 revises. It adds a *Done when* where
 one is missing.
 

@@ -103,7 +103,7 @@ phases, and in what order:
   [cache](../design/central-cache.md#downloading-a-version) downloads neither.
 
 Aliases are not possible without large changes to `sac2c`, because it knows
-modules only by their name (see [phase 10](plan/phase-10.md)).
+modules only by their name (see [phase 10](done/phase-10.md)).
 
 ## Optional features
 

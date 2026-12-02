@@ -2,7 +2,7 @@
 
 This phase downloads versions of packages into the
 [central cache](../../design/central-cache.md). It has no design steps or design
-check, because [phase 10](phase-10.md) designs it. Tests only use temporary local
+check, because [phase 10](../done/phase-10.md) designs it. Tests only use temporary local
 repositories, also as remotes, and a cache in a temporary directory.
 
 - [ ] 13I1: **Layout and locking** (10D4, 10D10, 3D11; after 3I7). Create the cache at

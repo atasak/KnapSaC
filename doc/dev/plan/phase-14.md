@@ -1,7 +1,7 @@
 # Phase 14: version resolution
 
 This phase chooses the versions of all dependencies and records them in the lock
-file. [Phase 10](phase-10.md) designs it, except for the choice of the crate
+file. [Phase 10](../done/phase-10.md) designs it, except for the choice of the crate
 for PubGrub, which 14D1 makes.
 
 - [x] **Design steps** (*Steps and phases* in doc/dev/claude.md).

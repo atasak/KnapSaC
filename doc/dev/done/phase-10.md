@@ -10,7 +10,7 @@ it.
 
 The previous plan, phases 3 to 9, is replaced by this phase and the phases after
 it. Steps from that plan that are still useful keep their names, such as 3I6 in
-[phase 11](phase-11.md), and 3D11 and 3D8 here. Its done design steps, 3D1, 3D9,
+[phase 11](../plan/phase-11.md), and 3D11 and 3D8 here. Its done design steps, 3D1, 3D9,
 3D2 and 3D3, are in the Git history. Their answers about the old code and the
 refactor branch still hold: no code is copied from either.
 
@@ -41,7 +41,7 @@ refactor branch still hold: no code is copied from either.
   declared.
 - **The files** are called `KnapSaC.toml`, written by people, and
   `KnapSaC.lock`, written by KnapSaC.
-- **All existing code is removed** ([phase 11](phase-11.md)). The test support
+- **All existing code is removed** ([phase 11](../plan/phase-11.md)). The test support
   crate may stay if it is still useful.
 
 Every design step adds its new terms to the [glossary](../../glossary.md),
@@ -436,4 +436,4 @@ it affects, including their *Done when*.
 
 - [x] **All checks** (*Procedures* in doc/dev/claude.md).
 
-- [ ] **Wrap-up** (*Procedures* in doc/dev/claude.md).
+- [x] **Wrap-up** (*Procedures* in doc/dev/claude.md).

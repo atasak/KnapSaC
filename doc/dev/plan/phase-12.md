@@ -1,7 +1,7 @@
 # Phase 12: configuration and lock files
 
 This phase reads and writes `KnapSaC.toml` and `KnapSaC.lock`. It has no design
-steps or design check, because [phase 10](phase-10.md) designs it. The steps are a
+steps or design check, because [phase 10](../done/phase-10.md) designs it. The steps are a
 starting point, which phase 10 revises. It adds a *Done when* to each step.
 
 - [ ] 12I1: **The configuration file** (10D3, 10D5, 10D9, 10D10, 10D18, 10D19,

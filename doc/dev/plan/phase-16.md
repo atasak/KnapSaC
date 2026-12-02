@@ -1,7 +1,7 @@
 # Phase 16: the package index
 
 This phase lets dependencies refer to packages by name, through the
-[package index](../../design/package-index.md) on the SaC website. [Phase 10](phase-10.md) designs it, except for the choice
+[package index](../../design/package-index.md) on the SaC website. [Phase 10](../done/phase-10.md) designs it, except for the choice
 of the HTTPS client, which 16D1 makes. Tests never use the real index or the
 network: they give the library a local file, or a fake of the download (10D14).
 
