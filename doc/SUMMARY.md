@@ -14,6 +14,7 @@
 - [The central cache](design/central-cache.md)
 - [The package index](design/package-index.md)
 - [Building and running](design/building-and-running.md)
+- [Options for `sac2c`](design/sac2c-options.md)
 - [The SaC compiler](design/sac-compiler-integration.md)
 - [Command-line interface](design/command-line-interface.md)
 - [Restricted file access](design/file-access.md)

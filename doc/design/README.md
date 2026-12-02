@@ -52,6 +52,9 @@ The main ideas are:
 - **KnapSaC calls `sac2c`, and `sac2c` does not call KnapSaC**, as Cargo calls
   `rustc`. KnapSaC passes the locations of the dependencies' builds as options.
   The first version needs no changes to `sac2c`.
+- **`sac2c`'s options are KnapSaC's options,** with one dash, and KnapSaC's own
+  have two. KnapSaC knows them all from a table that it takes from `sac2c`'s
+  source code, and a project can name sets of them as profiles.
 - **Every dependency is a package.** A package is a directory with a
   `KnapSaC.toml`, usually in a Git repository. Modules that `sac2c` finds
   through `sac2crc`, such as the standard library, keep working without being
@@ -101,6 +104,7 @@ The [glossary](../glossary.md) lists all terms.
 | [The central cache](central-cache.md) | Where source code and builds of dependencies are kept, and how they are downloaded |
 | [The package index](package-index.md) | The file on the SaC website that lists packages |
 | [Building and running](building-and-running.md) | How packages and projects are built with `sac2c`, `knapsac build` and `knapsac run` |
+| [Options for `sac2c`](sac2c-options.md) | Which options of `sac2c` KnapSaC accepts, the table of options, profiles and `knapsac debug` |
 | [The SaC compiler](sac-compiler-integration.md) | How `sac2c` finds modules, writes its output and links |
 | [Command-line interface](command-line-interface.md) | All commands, their options, output and exit codes |
 | [Restricted file access](file-access.md) | How KnapSaC and its tests are kept to the files they may use |

@@ -140,15 +140,45 @@ An executable is built from one program.
 |---|---|---|
 | `name` | yes | The executable's name, unique in the package. |
 | `main` | yes | The SaC file with the program. |
+| `profile` | no | The [profile](#profiles) that the executable is built with, unless `--profile` is given. |
 
 ```toml
 [[executable]]
 name = "bench"
 main = "src/bench.sac"
+profile = "release"
 ```
 
 `main` must not be in a library's directory, because every file there is a
 module. A program can use the modules of every library of its own package.
+
+## Profiles
+
+A profile is a named list of options for `sac2c`:
+
+```toml
+[profile.release]
+sac2c = ["-O3", "-maxoptcyc", "20"]
+
+[profile.checks]
+sac2c = ["-check", "c", "-cppI", "include"]
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `sac2c` | yes | The options, one word per string, as on the command line. |
+
+- **The name follows the [rules for package names](#general-rules).** `default` is not allowed,
+  because `--profile default` means no profile.
+- **The `profile` of an executable** must name a profile of the same
+  `KnapSaC.toml`.
+- **The options are checked only when the profile is used,** against the
+  options that KnapSaC knows. A profile may not contain `-t` or `-target`.
+  Relative paths of `-E` and `-cppI` are relative to the package's directory.
+- **Only the project's profiles are used.** Those of dependencies are ignored.
+
+How profiles are chosen and built is on
+[options for `sac2c`](sac2c-options.md#profiles).
 
 ## `[dependencies]`
 
@@ -204,9 +234,7 @@ not declared.
 ## Not in the first version
 
 - **Options for single packages.** Options for `sac2c` apply to every module of
-  a build (see [building](building-and-running.md#options-for-sac2c)). Profiles
-  of options in `KnapSaC.toml` are designed by step 10D9 of
-  [phase 10](../dev/plan/phase-10.md).
+  a build (see [options for `sac2c`](sac2c-options.md)).
 - **Workspaces** of several packages that are built together. Packages that are
   developed together use path dependencies. Workspaces are in
   [unplanned work](../dev/unplanned-work.md#later-features).

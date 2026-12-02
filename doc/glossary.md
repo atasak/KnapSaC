@@ -92,6 +92,21 @@ it is defined. A new term goes here when a design brings it.
 - **`knapsac build`, `knapsac run`**: the commands that build the project, and
   build and run one of its executables
   ([building](design/building-and-running.md#knapsac-build)).
+- **Build**: everything that one command builds for one target with one
+  profile. One command can make several builds
+  ([building](design/building-and-running.md#several-builds-in-one-command)).
+- **Profile**: a named list of options for `sac2c` in the project's
+  `KnapSaC.toml`, chosen with `--profile` or by an executable's `profile`
+  ([options for `sac2c`](design/sac2c-options.md#profiles)).
+- **Table of options**: the list of `sac2c`'s options, with their kinds and
+  classes, that KnapSaC's build takes from `sac2c`'s source code
+  ([options for `sac2c`](design/sac2c-options.md#the-table)).
+- **Debug option**: an option of `sac2c` that exists only in a debug build of
+  `sac2c`, `-d` and `-#`, allowed with `--debug`
+  ([options for `sac2c`](design/sac2c-options.md#classes-of-options)).
+- **`knapsac debug`**: the command that makes one call of `sac2c` with any of its
+  options, to debug `sac2c`
+  ([building](design/building-and-running.md#knapsac-debug)).
 - **Package index**: one file on the SaC website that lists packages and the
   locations of their Git repositories
   ([the package index](design/package-index.md)).

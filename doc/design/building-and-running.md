@@ -59,33 +59,34 @@ module of another variant.
   module in the cache, and of the directory in `target/`. Builds for several
   targets exist side by side.
 - **`knapsac build` can build several targets at once,** such as
-  `knapsac build -t seq -t mt_pth -t cuda`. Each target is a separate build with
-  its own module graph, and all of them get the same options. Their calls of
-  `sac2c` share the [`--jobs`](#in-parallel) limit, and a failure stops all of
-  them. `knapsac run` takes one target, because it runs one program.
+  `knapsac build -t seq -t mt_pth -t cuda`. All of them get the same options.
+  `knapsac run` takes one target, because it runs one program.
+
+### Several builds in one command
+
+**A build** is everything that one command builds for one target with one
+[profile](sac2c-options.md#profiles). `knapsac build` makes one build for each
+target, and for each profile that its libraries and executables get: with
+`-t seq -t mt_pth` and an executable with the profile `release`, it makes four
+builds.
+
+- **Each build has its own module graph** and its own directory in
+  [`target/`](#in-target).
+- **A module that several builds need with the same options** is built once,
+  in the cache.
+- **The builds share the [`--jobs`](#in-parallel) limit,** and a failure stops
+  all of them.
 
 ## Options for `sac2c`
 
 `sac2c`'s other options, such as `-O3`, `-g` or `-check c`, are options of
-`knapsac build` and `knapsac run` too:
-
-- **Options with one dash belong to `sac2c`**, and KnapSaC's own options have
-  two dashes, such as `--jobs`. A project can also record options in named
-  profiles in its `KnapSaC.toml`, chosen with `--profile <name>`; options on the
-  command line come after those of the profile.
-- **Every module of the build gets the same options,** also the modules of
-  dependencies, so that they fit together.
-- **The options are part of every build:** an input of the
-  [build key](#build-keys) and of the
-  [fingerprint](#fingerprints-what-changed-in-target), in their order, because
-  `sac2c` reads them in order.
-- **KnapSaC knows every option of `sac2c`**, from a table that its own build
-  extracts from `sac2c`'s source code. An option that the table does not know
-  is an error, and options that KnapSaC passes itself, such as `-o`, `-T` and
-  `-L`, are refused.
-
-Step 10D9 of [phase 10](../dev/plan/phase-10.md) designs the table, which
-options are allowed, the profiles, and how KnapSaC parses its command line.
+`knapsac build`, `knapsac run` and `knapsac debug` too. Options with one dash
+belong to `sac2c`, and KnapSaC's own options have two dashes. Every module of a
+build gets the same options, and they are part of its build key and
+fingerprint, in their order. A project can record options in profiles in its
+`KnapSaC.toml`. How KnapSaC reads them, which options it allows, the profiles,
+and the table of options that KnapSaC takes from `sac2c`'s source code are on
+[options for `sac2c`](sac2c-options.md).
 
 ## Where a module is built
 
@@ -152,17 +153,24 @@ options, the version and configuration of `sac2c` and the trees, form the
 target/
 ├── build.lock                              held while the project is built
 └── <target>/
-    ├── modules/<package>/<Module>/         -o of each module built here
-    ├── bin/<executable>                    the executables
-    ├── fingerprints/<package>/<Module>.toml
-    ├── fingerprints/bin/<executable>.toml
-    └── work/<n>/                           the working directories of sac2c
+    └── <profile>/                          the profile's name, or default
+        ├── modules/<package>/<Module>/     -o of each module built here
+        ├── bin/<executable>                the executables
+        ├── fingerprints/<package>/<Module>.toml
+        ├── fingerprints/bin/<executable>.toml
+        ├── work/<n>/                       the working directories of sac2c
+        └── debug/<unit>/                   kept by knapsac debug
 ```
 
+- **Each [build](#several-builds-in-one-command) has its own directory,**
+  `target/<target>/<profile>/`, so builds with other profiles exist side by
+  side, and switching between them builds nothing again. Options on the
+  command line do not get a directory of their own: they are in the
+  fingerprints, so changing them builds the modules in `target/` again.
 - **A module in `target/`** is built in place, in
-  `target/<target>/modules/<package>/<Module>/`, without `tmp/`. Its fingerprint
-  shows whether it is complete: KnapSaC removes the fingerprint before it calls
-  `sac2c`, and writes it after the call succeeds.
+  `target/<target>/<profile>/modules/<package>/<Module>/`, without `tmp/`. Its
+  fingerprint shows whether it is complete: KnapSaC removes the fingerprint
+  before it calls `sac2c`, and writes it after the call succeeds.
 - **`target/build.lock`** is held for the whole command, so that two commands
   that build one project wait for each other, as described for
   [the cache](central-cache.md#using-the-cache-at-the-same-time). To build
@@ -259,7 +267,7 @@ So every call of `sac2c`, also with `-M`, runs in a new **empty directory**,
 which KnapSaC creates before the call and removes after it:
 
 - `tmp/<entry>.cwd/` in the cache, for the entry that the call makes;
-- `target/<target>/work/<n>/` in the project, one for each call that runs at
+- `target/<target>/<profile>/work/<n>/` in the project, one for each call that runs at
   the same time.
 
 `sac2c` then finds nothing in `.`, and objects of `linkobj` are found next to
@@ -288,7 +296,7 @@ sac2c -t <target> <options> -o <out> -T <dir1> -L <dir1> -T <dir2> -L <dir2> …
   The example below has none. `sac2c -M` gets them too, because `-D` changes
   what the preprocessor keeps.
 - **`<out>`** is the new entry in `tmp/`, or
-  `target/<target>/modules/<package>/<M>/`. KnapSaC creates it first, because
+  `target/<target>/<profile>/modules/<package>/<M>/`. KnapSaC creates it first, because
   `sac2c` requires that it exists. The tree goes to `<out>/tree/`, and the
   module library to `<out>/<TARGET_ENV>/<SBI>/`.
 - **`<dir1>`, `<dir2>`, …** are the build directories of every module that `M`
@@ -301,7 +309,7 @@ sac2c -t <target> <options> -o <out> -T <dir1> -L <dir1> -T <dir2> -L <dir2> …
   did not, for example because the file declares another module, the build
   fails with an error that names the file.
 
-An executable is built in the same way, with `-o target/<target>/bin/<name>`
+An executable is built in the same way, with `-o target/<target>/<profile>/bin/<name>`
 and its `main` file.
 
 ### In parallel
@@ -318,9 +326,11 @@ and its `main` file.
 ### Output and failures
 
 For each module that is compiled, KnapSaC prints a line, and at the end how long
-the build took. With several targets, each line also names the target, as in
-`Compiling Fft (fft 0.3.2) [mt_pth]`, and there is one `Finished` line per
-target.
+the build took. With [several builds](#several-builds-in-one-command), each line
+also names the target, and the profile if there is one, as in
+`Compiling Fft (fft 0.3.2) [mt_pth]` or `Compiling Fft (fft 0.3.2) [seq, release]`,
+and there is one `Finished` line per build, such as
+`Finished target seq, profile release in 52.3s`.
 
 ```text
 Compiling Twiddle (fft 0.3.2)
@@ -334,8 +344,9 @@ Finished target seq in 48.1s
 
 - **The output of each call** is collected and printed as one block after the
   call, so that the output of calls at the same time does not mix.
-- **Warnings of `sac2c`** are shown for the project and its path dependencies,
-  and not for modules in the cache, as in Cargo.
+- **The output of `sac2c` that is not an error,** such as warnings, or the
+  program printed by `-printstart`, is shown for the project and its path
+  dependencies, and not for modules in the cache, as in Cargo.
 - **When a call fails**, KnapSaC starts no new calls, and waits for the calls
   that are running. It then prints the failed call, with its full command line
   and output, and stops with an error. The failed module's entry is not created
@@ -405,7 +416,7 @@ sac2c -t seq -M <src>/Twiddle.sac
 ```
 
 and the `-M` results of the project and of `utils`, in
-`<p>/target/seq/work/1/`:
+`<p>/target/seq/default/work/1/`:
 
 ```text
 sac2c -t seq -M <p>/src/linalg/Matrix.sac
@@ -429,30 +440,30 @@ sac2c -t seq -o <cache>/tmp/<fft>/Fft/6be2f0d83c1a9457
       <src>/Fft.sac
 ```
 
-`Utils`, `Matrix`, `Solve` and `bench`, in `<p>/target/seq/work/1/`:
+`Utils`, `Matrix`, `Solve` and `bench`, in `<p>/target/seq/default/work/1/`:
 
 ```text
-sac2c -t seq -o <p>/target/seq/modules/utils/Utils /home/me/utils/src/Utils.sac
+sac2c -t seq -o <p>/target/seq/default/modules/utils/Utils /home/me/utils/src/Utils.sac
 
-sac2c -t seq -o <p>/target/seq/modules/matrix/Matrix
+sac2c -t seq -o <p>/target/seq/default/modules/matrix/Matrix
       -T <cache>/<fft>/Fft/6be2f0d83c1a9457 -L <cache>/<fft>/Fft/6be2f0d83c1a9457
       -T <cache>/<fft>/Twiddle/a41c09e7d2f35b80 -L <cache>/<fft>/Twiddle/a41c09e7d2f35b80
-      -T <p>/target/seq/modules/utils/Utils -L <p>/target/seq/modules/utils/Utils
+      -T <p>/target/seq/default/modules/utils/Utils -L <p>/target/seq/default/modules/utils/Utils
       <p>/src/linalg/Matrix.sac
 
-sac2c -t seq -o <p>/target/seq/modules/matrix/Solve
+sac2c -t seq -o <p>/target/seq/default/modules/matrix/Solve
       -T <cache>/<fft>/Fft/6be2f0d83c1a9457 -L <cache>/<fft>/Fft/6be2f0d83c1a9457
-      -T <p>/target/seq/modules/matrix/Matrix -L <p>/target/seq/modules/matrix/Matrix
+      -T <p>/target/seq/default/modules/matrix/Matrix -L <p>/target/seq/default/modules/matrix/Matrix
       -T <cache>/<fft>/Twiddle/a41c09e7d2f35b80 -L <cache>/<fft>/Twiddle/a41c09e7d2f35b80
-      -T <p>/target/seq/modules/utils/Utils -L <p>/target/seq/modules/utils/Utils
+      -T <p>/target/seq/default/modules/utils/Utils -L <p>/target/seq/default/modules/utils/Utils
       <p>/src/linalg/Solve.sac
 
-sac2c -t seq -o <p>/target/seq/bin/bench
+sac2c -t seq -o <p>/target/seq/default/bin/bench
       -T <cache>/<fft>/Fft/6be2f0d83c1a9457 -L <cache>/<fft>/Fft/6be2f0d83c1a9457
-      -T <p>/target/seq/modules/matrix/Matrix -L <p>/target/seq/modules/matrix/Matrix
-      -T <p>/target/seq/modules/matrix/Solve -L <p>/target/seq/modules/matrix/Solve
+      -T <p>/target/seq/default/modules/matrix/Matrix -L <p>/target/seq/default/modules/matrix/Matrix
+      -T <p>/target/seq/default/modules/matrix/Solve -L <p>/target/seq/default/modules/matrix/Solve
       -T <cache>/<fft>/Twiddle/a41c09e7d2f35b80 -L <cache>/<fft>/Twiddle/a41c09e7d2f35b80
-      -T <p>/target/seq/modules/utils/Utils -L <p>/target/seq/modules/utils/Utils
+      -T <p>/target/seq/default/modules/utils/Utils -L <p>/target/seq/default/modules/utils/Utils
       <p>/src/bench.sac
 ```
 
@@ -479,24 +490,27 @@ the cache, and directories in `target/` (see
 ## `knapsac build`
 
 ```text
-knapsac build [-t <name>]… [<sac2c option>…] [--profile <name>] [--jobs <n>] [--locked]
+knapsac build [-t <name>]… [<sac2c option>…] [--profile <name>] [--debug] [--jobs <n>] [--locked]
 ```
 
 Builds every module of the project's libraries and every executable, with what
-they need, as described above.
+they need, as described above. The options may be given in any order (see
+[the command line](sac2c-options.md#the-command-line)).
 
 | Option | Meaning |
 |---|---|
-| `-t <name>` | A [target](#targets). It can be given several times, to build several targets at once. |
-| Other options with one dash | [Options for `sac2c`](#options-for-sac2c). |
-| `--profile <name>` | A profile of options from `KnapSaC.toml` (step 10D9). |
+| `-t <name>` | A [target](#targets). It can be given several times, to build several targets at once. `-target <name>` is the same. |
+| Other options with one dash | [Options for `sac2c`](sac2c-options.md). |
+| `--profile <name>` | The [profile](sac2c-options.md#profiles) for every library and executable. `default` means no profile. |
+| `--debug` | Allow `sac2c`'s [debug options](sac2c-options.md#classes-of-options), `-d` and `-#`. |
 | `--jobs <n>` | Run up to `n` calls of `sac2c` [at once](#in-parallel). The default is 1. |
 | `--locked` | Fail instead of changing the lock file (see [versions](versions-and-lock-file.md#when-the-lock-file-changes)). |
+| `-h`, `--help` | KnapSaC's [help](sac2c-options.md#help). `-h <page>` shows a page of `sac2c`'s help. |
 
 ## `knapsac run`
 
 ```text
-knapsac run [<executable>] [-t <name>] [<sac2c option>…] [--profile <name>] [--jobs <n>] [--locked] [-- <argument>…]
+knapsac run [<executable>] [-t <name>] [<sac2c option>…] [--profile <name>] [--debug] [--jobs <n>] [--locked] [-- <argument>…]
 ```
 
 Builds one executable, with only what it needs, and runs it.
@@ -511,7 +525,45 @@ Builds one executable, with only what it needs, and runs it.
 - **The use of the build entries** is recorded in their `.ran` files (see
   [the central cache](central-cache.md#layout)).
 
-The options are those of `knapsac build`.
+The options are those of `knapsac build`, except that `-t` is given at most
+once. The executable is built with its own profile, unless `--profile` is
+given.
+
+## `knapsac debug`
+
+```text
+knapsac debug [<unit>] [-t <name>] [<sac2c option>…] [--profile <name>] [--jobs <n>] [--locked] [--command-only]
+```
+
+Makes one call of `sac2c` on one module or program, with any option that
+`sac2c` knows, to debug `sac2c` itself. It does not expect a complete build.
+
+- **`<unit>`** is a module of the project, an executable of the project, or a
+  module of any package of the build, written `<package>/<Module>`, such as
+  `fft/Twiddle`. It may be left out if the project has exactly one executable.
+- **First, everything that `<unit>` uses is built,** as by `knapsac build`, with
+  the profile of `--profile`, or else that of the executable, or else none.
+  The options of `sac2c` on the command line are not used for this.
+- **Then KnapSaC calls `sac2c` on `<unit>`'s file** with `-t <target>`, the
+  `-T` and `-L` of the modules that it uses, the profile's options, and then
+  the options on the command line. Every option of the table is allowed,
+  including those that `knapsac build` refuses, and the debug options without
+  `--debug`. KnapSaC passes `-o` only if the command line has none, because
+  `sac2c` stops when `-o` is given twice. `-T` and `-L` on the command line
+  come after KnapSaC's.
+- **The call runs in `target/<target>/<profile>/debug/<unit>/`,** which KnapSaC
+  empties before the call and keeps afterwards. The default `-o` also points
+  there, so the C files of `-c`, the files that `-d nocleanup` keeps, and the
+  output can be looked at. KnapSaC prints the full command line and the
+  directory.
+- **`--command-only`** builds what `<unit>` uses and prints the command line and
+  the directory, without calling `sac2c`, so that it can be run by hand, for
+  example in a debugger. The directory is then emptied but not used.
+- **The result is never used.** It gets no fingerprint and no build entry, and
+  `knapsac build` ignores `debug/`. KnapSaC exits with `sac2c`'s exit code, and
+  adds no error of its own when `sac2c` fails or stops early.
+
+The other options are those of `knapsac run`.
 
 ## The settings file
 
@@ -551,9 +603,6 @@ target = "mt_pth"
   file copied in would not rebuild at all.
 - **Copying the module libraries into `target/`.** The `rpath` still points to
   the cache, and a bundle command serves this better.
-- **Options for `sac2c` only behind a prefix**, such as
-  `--sac2c=-O3`. KnapSaC's own options have two dashes, so `sac2c`'s can be
-  given as they are.
 - **The number of processors as the default for `--jobs`.** `sac2c` can use so much
   memory that a few calls at once exhaust the machine.
 - **Running `sac2c` in the project's directory.** A `tree/` directory or an

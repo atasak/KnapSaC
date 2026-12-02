@@ -10,12 +10,41 @@ and its working directory, and writes the files that `sac2c` would write. Tests
 that need the real `sac2c` are skipped with a clear message if it is not
 installed.
 
+- [ ] 15I6: **The table of `sac2c`'s options** (10D9, 3D8; after 3I6). Add
+  `sac2c` as a Git submodule in `vendor/sac2c/`, pinned at the release that
+  the [design](../../design/sac2c-options.md#the-table) names. Write `build.rs`,
+  KnapSaC's own `getoptions.h` and `sac2c-options.ron` with the class of every
+  option, as the design describes, and write the table with its version to
+  `OUT_DIR`. *Done when:* the table has every option of `AnalyseCommandlineSac2c`
+  in its order, with its kind, choices and flag characters, `-d` and `-#` are
+  debug options, and tests of the functions of `build.rs` show that an option
+  missing from `sac2c-options.ron`, an option there that the table lacks, and an
+  unknown macro each fail with a message that names it.
+- [ ] 15I7: **The command line and profiles** (10D9; after 15I6, 12I1). Split
+  the words of `knapsac build`, `run` and `debug` into KnapSaC's own options,
+  the targets, `sac2c`'s options, the command's argument and the program's
+  arguments, as the [design](../../design/sac2c-options.md#the-command-line)
+  describes, and check `sac2c`'s options against the table and their class.
+  Make the paths of `-E` and `-cppI` absolute. Choose the profile of each
+  library and executable, with `--profile` and `default`, and put its options
+  before those on the command line. Print the help of `-h`, and run
+  `sac2c -h <page>` for `-h <page>`. Warn once when the release of `sac2c -V`
+  differs from the table's. *Done when:* tests show that options of both kinds
+  may be mixed and keep their order, the prefix rules of `sac2c` (`-O3`,
+  `-tseq`, `-DFOO`, an argument that starts with `-`), each error of the design,
+  an error for each refused class and its message, that `--debug` allows `-d`
+  and `-#`, that relative paths are resolved against the current directory and
+  against the project's directory for a profile, that a profile with `-t` is
+  an error, that an unused profile is not checked, that profiles of
+  dependencies are ignored, and the warning for another release but not for a
+  development build of the same release.
 - [ ] 15I4: **The settings file and the build identity** (10D6, 10D9; after
-  14I4). Read the settings file at the default location or from
+  14I4, 15I7). Read the settings file at the default location or from
   `KNAPSAC_SETTINGS`, which only the program reads, with `jobs` and `target`.
   Find the targets from `-t`, which `knapsac build` accepts several times, or
   else the settings or `default_sbi`. Compute the build
-  identity from the format, the target, the options, `sac2c -V`, the hash of
+  identity from the format, the target, the options of the profile and the
+  command line in their order, `sac2c -V`, the hash of
   `sac2c -t <target> -prsc`, and the trees that `sac2c` finds through
   `sac2crc`. Run every call of `sac2c` in a new empty directory, with absolute
   paths, and refuse a project directory with the characters that the design
@@ -54,28 +83,47 @@ installed.
   build it once.
 - [ ] 15I2: **`knapsac build`** (10D6, 10D9; after 15I1, 14I3). Build the
   modules of the project, of its path dependencies and of the packages that use
-  them in `target/<target>/modules/`, and the executables in
-  `target/<target>/bin/`, with fingerprints and `target/build.lock`, as the
-  design describes. Print the lines of the design, with `sac2c`'s warnings only
-  for the project and its path dependencies, and each call's output as one
-  block. *Done when:* tests show the calls of the design's example, that a
+  them in `target/<target>/<profile>/modules/`, and the executables in
+  `target/<target>/<profile>/bin/`, with fingerprints and `target/build.lock`, as the
+  design describes. Make one build for each target and each profile that the
+  libraries and executables get, which share `--jobs`. Print the lines of the
+  design, with `sac2c`'s output other than errors only for the project and its
+  path dependencies, and each call's output as one block. *Done when:* tests show the calls of the design's example, that a
   second build compiles nothing, that a change to `Utils.sac` compiles `Utils`,
   `Matrix`, `Solve` and `bench` and nothing in the cache, that a change to
   another file of a package, such as a header, compiles its modules again, that
   a file changed and changed back compiles nothing, that a failed module has no
   fingerprint and is compiled again, and that builds for two targets exist side
   by side, also from one command with `-t seq -t mt_pth`, whose calls share
-  `--jobs` and stop together on a failure. With the real `sac2c`, a test shows that the program uses the
+  `--jobs` and stop together on a failure, that an executable with the profile
+  `release` is built in `target/<target>/release/` and the libraries in
+  `target/<target>/default/`, that a module needed by both with the same
+  options is built once in the cache, and that switching between profiles
+  compiles nothing. With the real `sac2c`, a test shows that the program uses the
   dependencies' modules and not other modules with the same name in the
   directory where KnapSaC is run.
-- [ ] 15I3: **`knapsac run`** (10D6; after 15I2). Build only what one
-  executable needs, and run it in the current directory with the arguments after
-  `--`. Choose the executable by name, or the only one. Exit with the program's
+- [ ] 15I3: **`knapsac run`** (10D6, 10D9; after 15I2). Build only what one
+  executable needs, with its profile unless `--profile` is given, and run it in
+  the current directory with the arguments after `--`. Choose the executable by
+  name, or the only one. Exit with the program's
   exit code, and record use in `.ran`. *Done when:* tests show that an unneeded
   executable is not built, the error that lists the names when there are
-  several, the arguments and the exit code; and with the real `sac2c`, that the
+  several, the arguments, the exit code, and that the executable's profile is
+  used; and with the real `sac2c`, that the
   program finds the module libraries of its dependencies in the cache and in
   `target/`.
+
+- [ ] 15I8: **`knapsac debug`** (10D9; after 15I3). Build what one unit uses,
+  and make one call of `sac2c` on it in `target/<target>/<profile>/debug/<unit>/`,
+  with every option of the table, as the
+  [design](../../design/building-and-running.md#knapsac-debug) describes, and
+  `--command-only`. *Done when:* tests show the call for a module of the
+  project, an executable and `<package>/<Module>`, that the options on the
+  command line are not passed to the dependencies, that `-b` and `-d` are
+  accepted, that KnapSaC passes no `-o` when one is given, that the directory
+  is emptied before and kept after the call, that `--command-only` prints the
+  call without running it, that nothing is recorded as built, and that
+  KnapSaC exits with `sac2c`'s exit code.
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
 

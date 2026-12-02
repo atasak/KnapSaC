@@ -178,7 +178,7 @@ it affects, including their *Done when*.
   modules are not ([versions](../../design/versions-and-lock-file.md#cycles)).
   Revise phase 15. *Done when:* the design describes building and running, with
   the exact calls of `sac2c` for an example project, and phase 15 matches it.
-- [ ] 10D9: **The options of `sac2c`** (10D2, 10D6). Expose `sac2c`'s options
+- [x] 10D9: **The options of `sac2c`** (10D2, 10D6). Expose `sac2c`'s options
   as options of `knapsac build` and `knapsac run`: options with one dash belong
   to `sac2c`, and KnapSaC's own have two dashes, so KnapSaC needs its own parser
   for that part. `-t` chooses the target. KnapSaC's build extracts the table of

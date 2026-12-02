@@ -223,6 +223,45 @@ linked:
 
 If none exists, `sac2c` reports an error.
 
+## Options
+
+`AnalyseCommandlineSac2c` in `global/options.c` reads `sac2c`'s options. It is a
+list of macros from `include/getoptions.h`, one per option:
+
+| Macro | Kind | Example |
+|---|---|---|
+| `ARGS_FLAG` | A flag without an argument, matched exactly | `-g`, `-M` |
+| `ARGS_OPTION`, `ARGS_OPTION_BEGIN` | An option with an argument, in the same word or the next | `-O3`, `-O 3`, `-DFOO` |
+| `ARGS_OPTION_ALLOW_EMPTY` | An option whose argument may be left out | `-h`, `-h opt` |
+| `ARGS_FIXED` | An option whose argument is always the next word | `-Xc -O2` |
+
+- **An option matches by prefix, and the first match in the source order
+  wins** (`CheckOption`). The rest of the word is the argument, or else the next
+  word, if it does not start with `-`. So `-tseq` chooses target `seq`, and
+  `-olib dir` is read as `-o lib` followed by a second source file, because `-o`
+  comes before `-olib`.
+- **Some options take a choice from a list** (`ARG_CHOICE`), such as
+  `-mt_bind simple` or `-do cse`, and some a string of flag characters
+  (`ARG_FLAGMASK`), such as `-check cb`. The lists of `-do`, `-no`, `-check`,
+  `-trace`, `-profile`, `-print`, `-printfunsets` and `-feedback` come from
+  `stdopt/optimize.mac` and `global/flags.mac`.
+- **Only `-d` and `-#` depend on how `sac2c` was built:** they exist only
+  without `DBUG_OFF`, in a debug build. `ENABLE_HASH`, `ENABLE_UUID` and
+  `HAVE_GETTIME` change what an option does, not which options exist.
+  `ENABLE_DISTMEM` and `ENABLE_HWLOC` are checked after the options are read
+  (`OPTcheckOptionConsistency`).
+- **`-I` has no effect.** It adds to a search path that nothing reads
+  (`PK_imp_path`). `-cppI` gives the preprocessor's include path, and `-E` the
+  linker's path for C libraries.
+- **The runtime specialiser calls `sac2c` with its own options**, such as
+  `-runtime` and `-rtfunname`, which are not meant for people.
+
+`sac2c -h` prints hand-written text from `global/usage.c`, in pages chosen by
+name (`-h opt`, `-h mt`, `-h all`). It is not made from the list of options and
+does not match it: some options are missing, and some are listed that no longer
+exist. Parts of it, such as defaults and which optimisations are on, depend on
+the configuration when it runs.
+
 ## What this means for KnapSaC
 
 - **One version of each package per build,** and no two packages with a module
@@ -244,6 +283,9 @@ If none exists, `sac2c` reports an error.
   directories. A `tree/` directory in the directory where `sac2c` runs could
   supply a module that no package declares. For objects of `linkobj`, the
   current directory even comes first, before the source file's directory.
+- **KnapSaC must split options into words as `sac2c` does,** in the order of
+  its source, to tell an option's argument from the next option (see
+  [options for `sac2c`](sac2c-options.md#the-command-line)).
 - **The dependencies from `sac2c -M` depend on the target and the options,**
   and must be found again when a file changes. They do not list the headers
   that a file includes, so they are not enough to tell which files a build
