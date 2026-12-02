@@ -425,15 +425,15 @@ it affects, including their *Done when*.
   page. Rename the `fft` in `numerics` in the examples, such as to `fft2d`.
   *Done when:* these are fixed.
 
-- [ ] **Design check** (*Procedures* in doc/dev/claude.md).
+- [x] **Design check** (*Procedures* in doc/dev/claude.md).
   The check found R1 to R22, which the user decided. 10D10 to 10D17 come from
   it, and 10D18 and 10D19 from the user's review. R21: the first version keeps
   `knapsac debug`, several profiles and targets in one command, and the last
   use from module libraries. The repeated check found R1 to R18, which the user
   decided: 10D20 to 10D22 come from it, and R11 (10D18's entry speaks of one
-  library directory, the design allows several) needs no change. The check is
-  repeated for 10D20 to 10D22.
+  library directory, the design allows several) needs no change. The user
+  decided not to repeat the check for 10D20 to 10D22.
 
-- [ ] **All checks** (*Procedures* in doc/dev/claude.md).
+- [x] **All checks** (*Procedures* in doc/dev/claude.md).
 
 - [ ] **Wrap-up** (*Procedures* in doc/dev/claude.md).
