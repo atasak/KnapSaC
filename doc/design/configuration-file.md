@@ -203,10 +203,10 @@ not declared.
 
 ## Not in the first version
 
-- **Build modes and options for `sac2c`.** `sac2c`'s defaults are used. Options
-  would become part of what identifies a build in the
-  [central cache](central-cache.md), and are in
-  [unplanned work](../dev/unplanned-work.md#later-features).
+- **Options for single packages.** Options for `sac2c` apply to every module of
+  a build (see [building](building-and-running.md#options-for-sac2c)). Profiles
+  of options in `KnapSaC.toml` are designed by step 10D9 of
+  [phase 10](../dev/plan/phase-10.md).
 - **Workspaces** of several packages that are built together. Packages that are
   developed together use path dependencies. Workspaces are in
   [unplanned work](../dev/unplanned-work.md#later-features).
@@ -284,7 +284,7 @@ int answer()
 Unless `--no-git` is given, KnapSaC runs `git init` in the project's directory,
 unless that directory is already inside a Git working tree. When it ran
 `git init`, it also writes a `.gitignore` with the line `/target/`, the
-project's build directory (see [building](building-and-running.md)).
+project's build directory (see [building](building-and-running.md#in-target)).
 `KnapSaC.lock` is not ignored, because it belongs in Git.
 
 ### A directory that is not empty

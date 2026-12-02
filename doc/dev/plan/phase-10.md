@@ -164,7 +164,7 @@ it affects, including their *Done when*.
   *Done when:* the design describes the lock file with
   examples, the choice of versions, conflicts and `knapsac update`, and 12I2 and
   phase 14 match it.
-- [ ] 10D6: **Building** (10D2, 10D4, 10D5). How a package is built in the cache
+- [x] 10D6: **Building** (10D2, 10D4, 10D5). How a package is built in the cache
   and a project in `target/` in its own directory (10D3), in which order, with
   its libraries and executables, and with which options for
   `sac2c`. What identifies a build, such as the commit, the builds of its
@@ -178,6 +178,36 @@ it affects, including their *Done when*.
   modules are not ([versions](../../design/versions-and-lock-file.md#cycles)).
   Revise phase 15. *Done when:* the design describes building and running, with
   the exact calls of `sac2c` for an example project, and phase 15 matches it.
+- [ ] 10D9: **The options of `sac2c`** (10D2, 10D6). Expose `sac2c`'s options
+  as options of `knapsac build` and `knapsac run`: options with one dash belong
+  to `sac2c`, and KnapSaC's own have two dashes, so KnapSaC needs its own parser
+  for that part. `-t` chooses the target. KnapSaC's build extracts the table of
+  options from `sac2c`'s source code: `build.rs` runs the C preprocessor on
+  `OPTanalyseCommandline` in `global/options.c` with its own `getoptions.h` and
+  stand-ins for the other headers, so that the `.mac` files, such as
+  `stdopt/optimize.mac` and `flags.mac`, fill in the families, and writes the
+  result to Cargo's `target/`, not to the repository. Decide how options that
+  depend on how `sac2c` was built are handled (`DBUG_OFF`, `ENABLE_DISTMEM`,
+  `ENABLE_HWLOC`, `ENABLE_HASH`, `ENABLE_UUID`). The source code comes from a Git
+  submodule of KnapSaC, pinned at a release of `sac2c`; a new `sac2c` with
+  other options means a new version of KnapSaC. An option that the table does
+  not know is an error. If the installed `sac2c` has another version than the
+  table, KnapSaC prints a warning. Go over every option with the user and decide
+  whether it is allowed, refused because KnapSaC passes it itself (such as
+  `-o`, `-olib`, `-T`, `-L`, `-M`, `-install`, `-notree`), or refused because
+  it stops or replaces the build (such as `-b`, `-C`, `-prsc`, `-V`, `-h`,
+  `-noprelude`, `-nosaclibs`), and how relative paths of `-I` and `-E` are
+  resolved, because `sac2c` runs in an empty directory. Decide what happens to
+  an option that only applies to some targets, such as `-mt_bind`, when
+  `knapsac build` builds several targets at once. Design named profiles
+  in `KnapSaC.toml`, `[profile.<name>]` with `sac2c = [...]`, chosen with
+  `--profile`, whose options come before those on the command line, and which
+  are ignored in dependencies. Every option is an input of the build key and
+  the fingerprint, in its order, and applies to every module of a build
+  ([building](../../design/building-and-running.md#options-for-sac2c)). Revise
+  phase 15. *Done when:* the design describes the table and how it is made,
+  each option's class, the profiles and the command line, and phase 15
+  matches it.
 - [ ] 10D7: **The package index** (10D3, 10D4, 10D5). The format of the file and its
   location on the SaC website. Each entry gives only a package's name and its
   Git repository; the root `KnapSaC.toml` says where the package is (10D5).
@@ -187,7 +217,7 @@ it affects, including their *Done when*.
   location of its repository. Revise
   phase 16. *Done when:* the design describes the index with an example, and
   phase 16 matches it.
-- [ ] 10D8: **The commands** (10D3, 10D4, 10D5, 10D6, 10D7). The steps before
+- [ ] 10D8: **The commands** (10D3, 10D4, 10D5, 10D6, 10D7, 10D9). The steps before
   design their own commands. This step designs the commands that manage the
   cache, and the rules for all commands: the list of commands in the first
   version, global options, output, errors and exit codes. Check that no command
@@ -205,7 +235,7 @@ it affects, including their *Done when*.
   `776218a`. *Done when:* the design describes this, 3I7 matches it, and every
   step that changes how files are written depends on 3I7.
 - [ ] 3D8: **Structure and tests of the new code** (10D1, 10D2, 10D3, 10D4, 10D5,
-  10D6, 10D7, 10D8, 3D11). How the
+  10D6, 10D7, 10D8, 10D9, 3D11). How the
   code is divided into crates, which error types are used, whether the test
   support crate stays, and which library is used for property tests. Add a rule
   to the [conventions](../conventions.md): documentation examples that use

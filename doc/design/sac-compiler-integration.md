@@ -49,6 +49,27 @@ These settings matter to KnapSaC:
 
 `TREE_OUTPUTDIR` also holds `sac2c`'s [own modules](#the-compilers-own-modules).
 
+## Targets
+
+`sac2c`'s backends and variants are **targets**, chosen with `-t <name>`. The
+configuration defines them, and `sac2c -list-targets` lists them. Examples from
+`setup/sac2crc.pre.in` and, for CUDA, `setup/sac2crc.backend.cuda.in`:
+
+| Target | Meaning |
+|---|---|
+| `seq` | Sequential code |
+| `seq_checks` | Sequential code with checks at run time, the variant `-checks` |
+| `mt_pth` | Multithreaded code with POSIX threads |
+| `cuda` | Code for CUDA |
+
+- **Without `-t`, the target is `default_sbi`** (`global/globals.mac`).
+- **A target sets `TARGET_ENV`, `SBI` and `VARIANT`,** besides settings such as
+  the C compiler's flags. `TARGET_ENV` and `SBI` are part of every output path,
+  and `VARIANT` is part of the file names (`lib<module>Tree<variant><ext>`).
+- **If a module is missing in the variant,** `sac2c` uses the module without a
+  variant, with only a warning (`MODMfindModuleVariant` in
+  `modules/modulemanager.c`).
+
 ## Where `sac2c` writes its output
 
 For a **program**, `-o <file>` names the executable. The default is `a.out`.
@@ -206,6 +227,8 @@ If none exists, `sac2c` reports an error.
 
 - **One version of each package per build,** and no two packages with a module
   of the same name, because `sac2c` knows modules only by name.
+- **All modules of one build are built for the same target,** so that `sac2c`
+  never falls back to a module of another variant.
 - **Each dependency is passed with `-T` and `-L` for the same directory,** so
   that the tree and the library of a module come from the same package.
 - **A package module must not have the name of a module that `sac2c` finds

@@ -37,9 +37,10 @@ work.
 ├── src/<repo-key>/<commit>/             the files of a repository at one commit
 ├── src/<repo-key>/<commit>.built        when it was last built
 ├── manifest/<repo-key>/<commit>/        the KnapSaC.toml files of a repository at one commit
-├── build/<package-key>/<build-key>/     one build of one package
-├── build/<package-key>/<build-key>.compiled   when something that needs it was last built
-├── build/<package-key>/<build-key>.ran        when knapsac run last ran a program that uses it
+├── scan/<package-key>/<commit>/<identity>.toml   the modules that each module of a package uses
+├── build/<package-key>/<module>/<build-key>/   one build of one module
+├── build/<package-key>/<module>/<build-key>.compiled   when something that needs it was last built
+├── build/<package-key>/<module>/<build-key>.ran        when knapsac run last ran a program that uses it
 ├── index/                               the copy of the package index
 ├── locks/<entry>.lock                   one lock per entry
 └── tmp/<entry>/                         an entry while it is being made
@@ -63,10 +64,20 @@ work.
   `KnapSaC.toml` files of a repository at one commit, which
   [choosing versions](versions-and-lock-file.md#choosing-versions) needs (see
   [below](#reading-the-configuration-of-a-version)).
-- **A build entry**, `build/<package-key>/<build-key>/`, holds one build of one
-  package. [Building and running](building-and-running.md) decides what
-  `<build-key>` contains and what is in the entry. Path dependencies are not in
-  the cache; they are used where they are.
+- **A scan entry**, `scan/<package-key>/<commit>/<identity>.toml`, is a file
+  with the modules that each module of a package uses, according to `sac2c -M`
+  (see [the module graph](building-and-running.md#the-module-graph)).
+  `<identity>` is the first 16 hexadecimal digits of the SHA-256 of the
+  [build identity](building-and-running.md#build-keys), because the result
+  depends on the target, the options and `sac2c`. It is made like the other
+  entries, but as a file: in `tmp/<entry>`, and then renamed.
+- **A build entry**, `build/<package-key>/<module>/<build-key>/`, holds one
+  build of one module: its tree, its module library and a `build.toml` that
+  records what it was built from. `<build-key>` is described in
+  [building and running](building-and-running.md#build-keys). Only modules that
+  are needed are built. Path dependencies, and modules that use their modules,
+  are not in the cache; they are built in the project's `target/` (see
+  [where a module is built](building-and-running.md#where-a-module-is-built)).
 - **Use is recorded** for the commands that
   [remove entries](#removing-entries), with empty files next to each entry.
   KnapSaC sets a file's time of change to record a use, and creates the files
@@ -76,10 +87,10 @@ work.
   | File | Set when |
   |---|---|
   | `src/…/<commit>.built` | a build entry is built from this source code |
-  | `build/…/<build-key>.compiled` | a package or project that needs this build is built, also when it is up to date and nothing is compiled |
-  | `build/…/<build-key>.ran` | `knapsac run` runs a program that uses this build |
+  | `build/…/<build-key>.compiled` | a project that needs this module is built, also when it is up to date and nothing is compiled |
+  | `build/…/<build-key>.ran` | `knapsac run` runs a program that uses this module |
 
-  Manifest entries are small, and record no use.
+  Manifest entries and scan entries are small, and record no use.
 
   A program that is run directly, without `knapsac run`, does not tell KnapSaC.
   For these, the commands that remove entries also read the **time of last
@@ -287,9 +298,9 @@ A program that was built earlier finds its module libraries in build entries
 through the `rpath` (see
 [the SaC compiler](sac-compiler-integration.md#how-sac2c-links)). If such an entry
 was removed, the program does not start when it is run directly, until
-`knapsac build` or `knapsac run` builds it again.
-[Building and running](building-and-running.md) may reduce this, for example by
-copying the libraries into `target/`.
+`knapsac build` or `knapsac run` builds it again. KnapSaC does not copy the
+libraries into `target/` (see
+[running programs](building-and-running.md#running-programs)).
 
 ## Removing entries
 

@@ -1,37 +1,560 @@
 # Building and running
 
-> **Outline.** Step 10D6 designs this page.
-
 KnapSaC calls `sac2c`, and `sac2c` does not call KnapSaC. `knapsac build` gets
-and builds the dependencies, and passes their locations to `sac2c` with options
-such as `-T`, `-L`, `-o` and `-olib`. How `sac2c` uses these is on
+the dependencies, and builds the modules that the project needs, one call of
+`sac2c` per module, in the order of the modules. It passes the locations of the
+built modules to `sac2c` with `-T` and `-L`. How `sac2c` uses these is on
 [the SaC compiler page](sac-compiler-integration.md).
 
-## Decided
+## Overview
 
-- **A project is built in `target/`** in its own directory. `knapsac init`
-  puts `/target/` in `.gitignore` (see
-  [the configuration file](configuration-file.md#git)).
+`knapsac build` and `knapsac run` do this:
 
-## To design
+1. **Read the configuration** of the project and its path dependencies, and
+   check the lock file, choosing versions again if it no longer fits (see
+   [versions](versions-and-lock-file.md#when-the-lock-file-changes)).
+2. **Make the source entries** of the locked packages that are not in the
+   [central cache](central-cache.md) yet.
+3. **Ask `sac2c` about itself:** its version, its configuration for the
+   [target](#targets), and the trees that it finds through `sac2crc`.
+4. **Make the module graph:** which modules each module and program uses, from
+   [`sac2c -M`](#the-module-graph), starting at the project's modules and
+   executables.
+5. **Check the graph:** modules that are missing or not declared, cycles, and
+   [conflicts](versions-and-lock-file.md#conflicts) between module names.
+6. **Build the modules that are missing**, in the cache or in `target/`, in the
+   order of the graph, and then the executables.
 
-- How the libraries and executables of a package are built, and how a library's
-  directory is passed to `sac2c`, whose search path for trees also contains
-  `.`.
-- How a package is built in the [central cache](central-cache.md), and a project
-  in its own directory, in which order, and with which options for `sac2c`.
-- What identifies a build, such as the commit, the builds of its dependencies,
-  the version of `sac2c`, the target and the options.
-- How programs find their libraries at run time. Build entries in the
-  [cache](central-cache.md#everything-that-is-missing-is-made-again) can be
-  removed, so perhaps by copying the libraries into `target/`.
-- What `<build-key>` contains and what is in a
-  [build entry](central-cache.md#layout).
-- `knapsac build` and `knapsac run`, with the exact calls of `sac2c` for an
-  example project.
-- The order of the modules, from the modules that
-  [`sac2c -M`](sac-compiler-integration.md#listing-a-files-dependencies) lists
-  for each file. This needs a rule for which file holds which module, such as
-  module `X` in `X.sac`, the rule that SaC's CMake files use. The same graph
-  shows cycles between modules, and modules that no package, dependency or
-  `sac2crc` provides, which KnapSaC can report before it calls `sac2c`.
+Every conflict and every error in steps 1 to 5 stops the command before `sac2c`
+compiles anything.
+
+## Only what is needed
+
+KnapSaC builds **modules, not whole packages**. The modules that are needed
+are:
+
+- every module of the project's libraries;
+- for `knapsac build`, every executable of the project, and for `knapsac run`,
+  only the executable that is run;
+- every module that one of these uses, directly or indirectly.
+
+A module of a dependency that nothing uses is never built. Packages may depend
+on each other in a cycle (see
+[versions](versions-and-lock-file.md#cycles)): their modules are simply built in
+the order of the module graph, which has no cycles.
+
+## Targets
+
+`sac2c` has several backends and variants, which it calls targets, such as
+`seq`, `seq_checks`, `mt_pth` and `cuda` (see
+[the SaC compiler](sac-compiler-integration.md#targets)). All modules of one
+build are built for the same target, so that `sac2c` never falls back to a
+module of another variant.
+
+- **The target is chosen** with `-t <name>`, as in `sac2c`, or else with
+  `target` in the [settings file](#the-settings-file), or else it is
+  `default_sbi`, `sac2c`'s own default.
+- **KnapSaC always passes `-t <name>`** to `sac2c`, also for the default.
+- **The target is part of every build:** of the [build key](#build-keys) of a
+  module in the cache, and of the directory in `target/`. Builds for several
+  targets exist side by side.
+- **`knapsac build` can build several targets at once,** such as
+  `knapsac build -t seq -t mt_pth -t cuda`. Each target is a separate build with
+  its own module graph, and all of them get the same options. Their calls of
+  `sac2c` share the [`--jobs`](#in-parallel) limit, and a failure stops all of
+  them. `knapsac run` takes one target, because it runs one program.
+
+## Options for `sac2c`
+
+`sac2c`'s other options, such as `-O3`, `-g` or `-check c`, are options of
+`knapsac build` and `knapsac run` too:
+
+- **Options with one dash belong to `sac2c`**, and KnapSaC's own options have
+  two dashes, such as `--jobs`. A project can also record options in named
+  profiles in its `KnapSaC.toml`, chosen with `--profile <name>`; options on the
+  command line come after those of the profile.
+- **Every module of the build gets the same options,** also the modules of
+  dependencies, so that they fit together.
+- **The options are part of every build:** an input of the
+  [build key](#build-keys) and of the
+  [fingerprint](#fingerprints-what-changed-in-target), in their order, because
+  `sac2c` reads them in order.
+- **KnapSaC knows every option of `sac2c`**, from a table that its own build
+  extracts from `sac2c`'s source code. An option that the table does not know
+  is an error, and options that KnapSaC passes itself, such as `-o`, `-T` and
+  `-L`, are refused.
+
+Step 10D9 of [phase 10](../dev/plan/phase-10.md) designs the table, which
+options are allowed, the profiles, and how KnapSaC parses its command line.
+
+## Where a module is built
+
+- **In the central cache**, if its package and the packages of all modules that
+  it uses, directly or indirectly, come from the index or from Git. This
+  includes Git dependencies with `branch` or `rev`, because they are locked to a
+  commit. Every project can reuse such a build.
+- **In the project's `target/`** otherwise. These are the modules of the
+  project, of its path dependencies, and of every package whose modules use
+  one of their modules. The last happens when a path dependency replaces a
+  package deep in the tree (see
+  [where a package comes from](versions-and-lock-file.md#where-a-package-comes-from)).
+  A path dependency is built in the project's `target/`, not in its own.
+
+A package from the index or from Git cannot itself depend on a path (see
+[the configuration file](configuration-file.md#dependencies)).
+
+### In the cache
+
+Each module has its own [build entry](central-cache.md#layout),
+`build/<package-key>/<module>/<build-key>/`, which holds its tree and its module
+library. It is made like every other entry: in `tmp/`, and renamed when it is
+complete (see [making an entry](central-cache.md#making-an-entry)).
+
+- **The `rpath` of a module library built in `tmp/`** points into `tmp/`, which
+  no longer exists after the rename. This does no harm: a program links every
+  module library that it uses, also indirectly, by itself
+  (`BuildDependencyClosure` in `modules/dependencies.c`), and the system's
+  loader finds them all through the program's own `rpath`. A library that is
+  already loaded is not looked up again.
+- **The entry also holds `build.toml`**, which records the inputs of the
+  [build key](#build-keys), so that a person can see what the build was made
+  from. KnapSaC does not read it.
+
+### Build keys
+
+`<build-key>` is the first 16 hexadecimal digits of the SHA-256 of these
+inputs, written in a fixed order:
+
+| Input | Why |
+|---|---|
+| The format of the builds, now `1` | A later KnapSaC that builds differently gets new keys. |
+| The package key, the commit and the package's directory | The source code. |
+| The module's name | Each module has its own entry. |
+| The target | `-t`. |
+| The [options for `sac2c`](#options-for-sac2c), in their order | They change the code that `sac2c` makes. |
+| The output of `sac2c -V` | The version of `sac2c`. |
+| The SHA-256 of the output of `sac2c -t <target> -prsc` | The configuration for the target, such as the C compiler and its flags, and the search paths. |
+| The name, size and time of change of every tree that `sac2c` finds through `sac2crc` | A standard library that is built again gives new builds. KnapSaC lists these trees anyway, to check [module names](versions-and-lock-file.md#a-module-that-sac2c-finds-itself). |
+| The build keys of the modules that it uses directly | The modules that it was compiled against. Their keys cover what they use in turn. |
+
+The `-M` results of the package are part of the key through the commit, the
+target, the options and the version of `sac2c`. A module that uses a module built in
+`target/` is itself built in `target/`, so every module that a key refers to has
+a key.
+
+The inputs that do not depend on the module, the format, the target, the
+options, the version and configuration of `sac2c` and the trees, form the
+**build identity**, which `target/` uses too.
+
+### In `target/`
+
+```text
+target/
+├── build.lock                              held while the project is built
+└── <target>/
+    ├── modules/<package>/<Module>/         -o of each module built here
+    ├── bin/<executable>                    the executables
+    ├── fingerprints/<package>/<Module>.toml
+    ├── fingerprints/bin/<executable>.toml
+    └── work/<n>/                           the working directories of sac2c
+```
+
+- **A module in `target/`** is built in place, in
+  `target/<target>/modules/<package>/<Module>/`, without `tmp/`. Its fingerprint
+  shows whether it is complete: KnapSaC removes the fingerprint before it calls
+  `sac2c`, and writes it after the call succeeds.
+- **`target/build.lock`** is held for the whole command, so that two commands
+  that build one project wait for each other, as described for
+  [the cache](central-cache.md#using-the-cache-at-the-same-time). To build
+  several targets at the same time, one command is given all of them, rather
+  than one command per target.
+
+## Fingerprints: what changed in `target/`
+
+Path dependencies are not in the cache, and the lock file records no times, so
+KnapSaC keeps a **fingerprint** of each module and executable that it builds in
+`target/`. A module is built again when its fingerprint changes. The
+fingerprint is the SHA-256 of:
+
+- the build identity, which includes the target and the options;
+- the contents of the module's file;
+- the contents of the **other files of its package**: every file in the
+  package's directory except `target/`, `.git/`, `KnapSaC.toml`,
+  `KnapSaC.lock`, the files of its modules and executables, and subdirectories
+  that have their own `KnapSaC.toml`. These may be headers, which `sac2c -M`
+  does not list (see
+  [the SaC compiler](sac-compiler-integration.md#listing-a-files-dependencies));
+- the fingerprints or build keys of the modules that it uses directly.
+
+The fingerprint of an executable is made in the same way, from its `main`
+file. KnapSaC compares contents, not times of change, so restoring a file or
+switching a Git branch back does not rebuild anything.
+
+`fingerprints/<package>/<Module>.toml` holds the fingerprint, the SHA-256 of the
+file's contents, and the modules from its `-M` result. If the file's contents
+did not change, KnapSaC reuses that result without calling `sac2c -M`.
+
+## The module graph
+
+KnapSaC knows which file holds which module from the file's name: module `X`
+is in `X.sac` in a library's directory (see
+[the configuration file](configuration-file.md#library)). It finds the modules
+that a file uses with:
+
+```text
+sac2c -t <target> -M <file>
+```
+
+From its output, it takes `lib<X>Tree<variant><ext>` as a use of module `X`.
+`use` and `import` both count, because both need the module's tree. The objects
+and libraries of `linkobj` and `linkwith` are left to `sac2c`.
+
+- **For a package in the cache**, the results go in a **scan entry**,
+  `scan/<package-key>/<commit>/<identity>.toml`, a file with the modules that
+  each module of the package uses. `<identity>` is a hash of the
+  [build identity](#build-keys), because the result depends on the target, the
+  options and `sac2c` (see [the central cache](central-cache.md#layout)). It is made for all modules of the package at
+  once, through `tmp/` like every other entry, and is needed to compute build
+  keys even when every module is already built. `sac2c -M` runs in the package's
+  source entry, which never changes.
+- **For a module in `target/`**, the result is kept in its
+  [fingerprint](#fingerprints-what-changed-in-target).
+
+### Checks
+
+Each module that a file uses must be one of these:
+
+- a module of the file's own package;
+- a module of a package that the file's package declares as a direct
+  dependency;
+- a module that `sac2c` finds through `sac2crc`, such as one of the standard
+  library.
+
+A package that uses a module of an indirect dependency would break when that
+dependency is dropped further down. These are errors:
+
+```text
+error: module Solve in package solvers uses Blas, which solvers does not declare
+  Blas is in package blas (matrix → fft → blas)
+  Add blas to the [dependencies] of solvers.
+```
+
+```text
+error: module Solve in package solvers uses Lapack, which no package provides
+  src/solvers/Solve.sac
+  No dependency of solvers has a module Lapack, and sac2c does not find one.
+```
+
+A cycle between modules is an error that shows the cycle (see
+[versions](versions-and-lock-file.md#cycles)).
+
+## The calls of `sac2c`
+
+### The working directory
+
+`.` is in `sac2c`'s search paths, and is the first place where it looks for
+objects of `linkobj` (see
+[the SaC compiler](sac-compiler-integration.md#what-this-means-for-knapsac)).
+So every call of `sac2c`, also with `-M`, runs in a new **empty directory**,
+which KnapSaC creates before the call and removes after it:
+
+- `tmp/<entry>.cwd/` in the cache, for the entry that the call makes;
+- `target/<target>/work/<n>/` in the project, one for each call that runs at
+  the same time.
+
+`sac2c` then finds nothing in `.`, and objects of `linkobj` are found next to
+the source file.
+
+### Paths
+
+- **Every path is absolute,** so that the `rpath` of every program and module
+  library is absolute too.
+- **The project's directory must not contain whitespace or the characters that
+  the [cache's location](central-cache.md#location) forbids,** because `sac2c`
+  passes the directories in `target/` to the linker without quotes. KnapSaC
+  refuses such a directory with an error that names the character. Path
+  dependencies are built in the project's `target/`, so only the project's
+  directory matters.
+
+### One call per module
+
+For a module `M` of a package, built in output directory `<out>`:
+
+```text
+sac2c -t <target> <options> -o <out> -T <dir1> -L <dir1> -T <dir2> -L <dir2> … <file>
+```
+
+- **`<options>`** are the [options for `sac2c`](#options-for-sac2c), as given.
+  The example below has none. `sac2c -M` gets them too, because `-D` changes
+  what the preprocessor keeps.
+- **`<out>`** is the new entry in `tmp/`, or
+  `target/<target>/modules/<package>/<M>/`. KnapSaC creates it first, because
+  `sac2c` requires that it exists. The tree goes to `<out>/tree/`, and the
+  module library to `<out>/<TARGET_ENV>/<SBI>/`.
+- **`<dir1>`, `<dir2>`, …** are the build directories of every module that `M`
+  uses, directly or indirectly, sorted by module name. Each is passed with both
+  `-T` and `-L`, so that a module's tree and library come from the same build
+  (see [the SaC compiler](sac-compiler-integration.md#how-sac2c-links)).
+  Indirect modules are needed because `sac2c` loads the trees of the modules
+  that a tree depends on, and links a program with all of them.
+- **After the call,** KnapSaC checks that `sac2c` made the tree of `M`. If it
+  did not, for example because the file declares another module, the build
+  fails with an error that names the file.
+
+An executable is built in the same way, with `-o target/<target>/bin/<name>`
+and its `main` file.
+
+### In parallel
+
+- **`--jobs <n>`** runs up to `n` calls of `sac2c` at once. A module
+  starts when every module that it uses is built.
+- **The default is 1**, or `jobs` in the [settings file](#the-settings-file).
+  `sac2c` uses a lot of memory, and several calls at once can exhaust it, so
+  KnapSaC does not take the number of processors.
+- **Two processes that need the same module in the cache** wait for each
+  other through the lock of its entry (see
+  [the central cache](central-cache.md#using-the-cache-at-the-same-time)).
+
+### Output and failures
+
+For each module that is compiled, KnapSaC prints a line, and at the end how long
+the build took. With several targets, each line also names the target, as in
+`Compiling Fft (fft 0.3.2) [mt_pth]`, and there is one `Finished` line per
+target.
+
+```text
+Compiling Twiddle (fft 0.3.2)
+Compiling Fft (fft 0.3.2)
+Compiling Utils (utils, ../utils)
+Compiling Matrix (matrix)
+Compiling Solve (matrix)
+Compiling bench (matrix)
+Finished target seq in 48.1s
+```
+
+- **The output of each call** is collected and printed as one block after the
+  call, so that the output of calls at the same time does not mix.
+- **Warnings of `sac2c`** are shown for the project and its path dependencies,
+  and not for modules in the cache, as in Cargo.
+- **When a call fails**, KnapSaC starts no new calls, and waits for the calls
+  that are running. It then prints the failed call, with its full command line
+  and output, and stops with an error. The failed module's entry is not created
+  (see [making an entry](central-cache.md#making-an-entry)), and in `target/`
+  it has no fingerprint.
+- **The use of every build entry** that the project needs is recorded in its
+  `.compiled` file (see [the central cache](central-cache.md#layout)), also
+  when nothing is compiled.
+
+## An example
+
+The project `matrix` is in `/home/me/matrix`, and the cache in
+`/home/me/.cache/knapsac`:
+
+```toml
+# /home/me/matrix/KnapSaC.toml
+[package]
+name = "matrix"
+
+[[library]]
+name = "linalg"
+dir = "src/linalg"           # Matrix.sac and Solve.sac
+
+[[executable]]
+name = "bench"
+main = "src/bench.sac"
+
+[dependencies]
+fft = "0.3"                   # locked at 0.3.2: Fft.sac, Twiddle.sac and Plot.sac in src/
+utils = { relative-path = "../utils" }   # Utils.sac in src/
+```
+
+```mermaid
+flowchart LR
+    bench --> Solve --> Matrix
+    bench --> StdIO["StdIO (standard library)"]
+    Matrix --> Fft --> Twiddle
+    Matrix --> Utils
+```
+
+`Plot` is used by nothing, so it is not built. `fft` comes from the index, so
+`Twiddle` and `Fft` are built in the cache. `Utils` comes from a path, and
+`Matrix`, `Solve` and `bench` belong to the project, so they are built in
+`target/`. `StdIO` is found by `sac2c` itself.
+
+In the calls below, `<cache>` is `/home/me/.cache/knapsac`, `<p>` is
+`/home/me/matrix`, `<fft>` is `build/fft-3f9a0c1d2b4e5f60`, and `<src>` is
+`<cache>/src/fft-3f9a0c1d2b4e5f60/3147391d946bb4b6c68edd901f2add6ac1f31f8c/src`.
+KnapSaC writes all of them out in full.
+
+`knapsac build -t seq` first asks `sac2c` about itself, in an empty
+directory:
+
+```text
+sac2c -V
+sac2c -t seq -prsc
+sac2c -t seq -C TREE_OUTPUTDIR      (and TREEPATH, TARGET_ENV and SBI)
+```
+
+Then it makes the scan entry of `fft`, with one call per module of the package,
+in `<cache>/tmp/scan/fft-3f9a0c1d2b4e5f60/3147391d…/0d4e8a2c6f1b3957.toml.cwd/`:
+
+```text
+sac2c -t seq -M <src>/Fft.sac
+sac2c -t seq -M <src>/Plot.sac
+sac2c -t seq -M <src>/Twiddle.sac
+```
+
+and the `-M` results of the project and of `utils`, in
+`<p>/target/seq/work/1/`:
+
+```text
+sac2c -t seq -M <p>/src/linalg/Matrix.sac
+sac2c -t seq -M <p>/src/linalg/Solve.sac
+sac2c -t seq -M <p>/src/bench.sac
+sac2c -t seq -M /home/me/utils/src/Utils.sac
+```
+
+Then it builds the modules. `Twiddle`, in
+`<cache>/tmp/<fft>/Twiddle/a41c09e7d2f35b80.cwd/`:
+
+```text
+sac2c -t seq -o <cache>/tmp/<fft>/Twiddle/a41c09e7d2f35b80 <src>/Twiddle.sac
+```
+
+`Fft`, in `<cache>/tmp/<fft>/Fft/6be2f0d83c1a9457.cwd/`:
+
+```text
+sac2c -t seq -o <cache>/tmp/<fft>/Fft/6be2f0d83c1a9457
+      -T <cache>/<fft>/Twiddle/a41c09e7d2f35b80 -L <cache>/<fft>/Twiddle/a41c09e7d2f35b80
+      <src>/Fft.sac
+```
+
+`Utils`, `Matrix`, `Solve` and `bench`, in `<p>/target/seq/work/1/`:
+
+```text
+sac2c -t seq -o <p>/target/seq/modules/utils/Utils /home/me/utils/src/Utils.sac
+
+sac2c -t seq -o <p>/target/seq/modules/matrix/Matrix
+      -T <cache>/<fft>/Fft/6be2f0d83c1a9457 -L <cache>/<fft>/Fft/6be2f0d83c1a9457
+      -T <cache>/<fft>/Twiddle/a41c09e7d2f35b80 -L <cache>/<fft>/Twiddle/a41c09e7d2f35b80
+      -T <p>/target/seq/modules/utils/Utils -L <p>/target/seq/modules/utils/Utils
+      <p>/src/linalg/Matrix.sac
+
+sac2c -t seq -o <p>/target/seq/modules/matrix/Solve
+      -T <cache>/<fft>/Fft/6be2f0d83c1a9457 -L <cache>/<fft>/Fft/6be2f0d83c1a9457
+      -T <p>/target/seq/modules/matrix/Matrix -L <p>/target/seq/modules/matrix/Matrix
+      -T <cache>/<fft>/Twiddle/a41c09e7d2f35b80 -L <cache>/<fft>/Twiddle/a41c09e7d2f35b80
+      -T <p>/target/seq/modules/utils/Utils -L <p>/target/seq/modules/utils/Utils
+      <p>/src/linalg/Solve.sac
+
+sac2c -t seq -o <p>/target/seq/bin/bench
+      -T <cache>/<fft>/Fft/6be2f0d83c1a9457 -L <cache>/<fft>/Fft/6be2f0d83c1a9457
+      -T <p>/target/seq/modules/matrix/Matrix -L <p>/target/seq/modules/matrix/Matrix
+      -T <p>/target/seq/modules/matrix/Solve -L <p>/target/seq/modules/matrix/Solve
+      -T <cache>/<fft>/Twiddle/a41c09e7d2f35b80 -L <cache>/<fft>/Twiddle/a41c09e7d2f35b80
+      -T <p>/target/seq/modules/utils/Utils -L <p>/target/seq/modules/utils/Utils
+      <p>/src/bench.sac
+```
+
+Each command is one line; it is broken here to fit. After a change to
+`/home/me/utils/src/Utils.sac`, the next build compiles `Utils`, `Matrix`,
+`Solve` and `bench` again, and nothing in the cache.
+
+## Running programs
+
+A program finds its module libraries at run time through its `rpath`, which
+holds the absolute directories of every module that it uses: build entries in
+the cache, and directories in `target/` (see
+[the SaC compiler](sac-compiler-integration.md#how-sac2c-links)).
+
+- **KnapSaC copies no libraries,** and `knapsac run` sets no
+  `LD_LIBRARY_PATH`.
+- **If a build entry was removed** from the cache, the program does not start
+  when it is run directly, until `knapsac build` or `knapsac run` builds the
+  entry again (see
+  [the central cache](central-cache.md#everything-that-is-missing-is-made-again)).
+- **A command that bundles an executable** with its libraries is in
+  [unplanned work](../dev/unplanned-work.md#later-features).
+
+## `knapsac build`
+
+```text
+knapsac build [-t <name>]… [<sac2c option>…] [--profile <name>] [--jobs <n>] [--locked]
+```
+
+Builds every module of the project's libraries and every executable, with what
+they need, as described above.
+
+| Option | Meaning |
+|---|---|
+| `-t <name>` | A [target](#targets). It can be given several times, to build several targets at once. |
+| Other options with one dash | [Options for `sac2c`](#options-for-sac2c). |
+| `--profile <name>` | A profile of options from `KnapSaC.toml` (step 10D9). |
+| `--jobs <n>` | Run up to `n` calls of `sac2c` [at once](#in-parallel). The default is 1. |
+| `--locked` | Fail instead of changing the lock file (see [versions](versions-and-lock-file.md#when-the-lock-file-changes)). |
+
+## `knapsac run`
+
+```text
+knapsac run [<executable>] [-t <name>] [<sac2c option>…] [--profile <name>] [--jobs <n>] [--locked] [-- <argument>…]
+```
+
+Builds one executable, with only what it needs, and runs it.
+
+- **`<executable>`** is the name of one of the project's executables. It may be
+  left out if the project has exactly one. Otherwise the error lists the names.
+- **The program runs in the current directory,** with the arguments after
+  `--`, and the same standard input, output and error as KnapSaC.
+- **KnapSaC exits with the program's exit code.** How a program that is killed
+  by a signal is reported is part of the
+  [command-line interface](command-line-interface.md).
+- **The use of the build entries** is recorded in their `.ran` files (see
+  [the central cache](central-cache.md#layout)).
+
+The options are those of `knapsac build`.
+
+## The settings file
+
+Settings of the user, not of a project, are in a TOML file:
+
+| Platform | Default |
+|---|---|
+| Linux | `$XDG_CONFIG_HOME/knapsac/settings.toml`, or `~/.config/knapsac/settings.toml` if `XDG_CONFIG_HOME` is not set or not absolute |
+| macOS | `~/Library/Application Support/knapsac/settings.toml` |
+
+```toml
+jobs = 2
+target = "mt_pth"
+```
+
+| Field | Meaning |
+|---|---|
+| `jobs` | The default for `--jobs`. |
+| `target` | The default for `-t`. |
+
+- **The environment variable `KNAPSAC_SETTINGS`** gives another file. It must
+  be an absolute path.
+- **A missing file** means the defaults. Unknown fields are errors, as in
+  `KnapSaC.toml`.
+- **Options on the command line** take precedence over the file.
+- **The library takes the settings from its caller.** Only the program reads
+  the file, as for [the cache's location](central-cache.md#location).
+
+## Not chosen
+
+- **Building whole packages.** Unused modules would be built too, and packages
+  that depend on each other in a cycle could not be built one after the other.
+- **One build entry per package**, filled with the modules that are needed.
+  An entry would then change after it was made.
+- **Times of change** to detect changes in `target/`, as `make` does. A
+  restored file or a switch of Git branch would rebuild too much, and an old
+  file copied in would not rebuild at all.
+- **Copying the module libraries into `target/`.** The `rpath` still points to
+  the cache, and a bundle command serves this better.
+- **Options for `sac2c` only behind a prefix**, such as
+  `--sac2c=-O3`. KnapSaC's own options have two dashes, so `sac2c`'s can be
+  given as they are.
+- **The number of processors as the default for `--jobs`.** `sac2c` can use so much
+  memory that a few calls at once exhaust the machine.
+- **Running `sac2c` in the project's directory.** A `tree/` directory or an
+  object there would be found before the right one.

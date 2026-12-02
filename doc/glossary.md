@@ -66,11 +66,32 @@ it is defined. A new term goes here when a design brings it.
   ([the central cache](design/central-cache.md)).
 - **`KNAPSAC_HOME`**: the environment variable that gives the location of the
   central cache ([the central cache](design/central-cache.md#location)).
-- **Source entry, build entry, manifest entry**: the kinds of entries in the
-  central cache. A source entry holds the files of a repository at one commit, a
-  build entry one build of one package, and a manifest entry only the
-  `KnapSaC.toml` files of a repository at one commit. An entry is only visible
-  when it is complete ([the central cache](design/central-cache.md#layout)).
+- **Source entry, build entry, manifest entry, scan entry**: the kinds of
+  entries in the central cache. A source entry holds the files of a repository
+  at one commit, a build entry one build of one module, a manifest entry only
+  the `KnapSaC.toml` files of a repository at one commit, and a scan entry the
+  modules that each module of a package uses. An entry is only visible when it
+  is complete ([the central cache](design/central-cache.md#layout)).
+- **Build key, build identity**: the hash that identifies a build entry, from
+  the source code, the module, the build identity and the keys of the modules
+  that it uses. The build identity is the part that does not depend on the
+  module: the target, the options, and the version and configuration of
+  `sac2c` ([building](design/building-and-running.md#build-keys)).
+- **Target**: a backend or variant of `sac2c`, such as `seq`, `seq_checks` or
+  `mt_pth`, chosen with `-t`. All modules of a build use the same target
+  ([the SaC compiler](design/sac-compiler-integration.md#targets)).
+- **Module graph**: which modules each module and program of a build uses,
+  from `sac2c -M`. KnapSaC builds modules in its order
+  ([building](design/building-and-running.md#the-module-graph)).
+- **Fingerprint**: the hash of everything that a module or executable in
+  `target/` was built from. A module is built again when it changes
+  ([building](design/building-and-running.md#fingerprints-what-changed-in-target)).
+- **Settings file**: `settings.toml` in the user's configuration directory,
+  with defaults such as `jobs` and `target`. `KNAPSAC_SETTINGS` gives another
+  file ([building](design/building-and-running.md#the-settings-file)).
+- **`knapsac build`, `knapsac run`**: the commands that build the project, and
+  build and run one of its executables
+  ([building](design/building-and-running.md#knapsac-build)).
 - **Package index**: one file on the SaC website that lists packages and the
   locations of their Git repositories
   ([the package index](design/package-index.md)).
@@ -83,5 +104,6 @@ it is defined. A new term goes here when a design brings it.
   ([the configuration file](design/configuration-file.md#packages)).
 - **`knapsac init`**: the command that makes a directory into a new project
   ([the configuration file](design/configuration-file.md#knapsac-init)).
-- **Build directory**: `target/` in the project's directory, where a project is
-  built ([the configuration file](design/configuration-file.md#git)).
+- **Build directory**: `target/` in the project's directory, where the modules
+  of the project and its path dependencies and the executables are built
+  ([building](design/building-and-running.md#in-target)).

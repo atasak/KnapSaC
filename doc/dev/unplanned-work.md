@@ -85,9 +85,8 @@ phases, and in what order:
   time to time. It never changes the lock file without the developer's consent.
 - **An index from modules to packages**, so that KnapSaC can suggest a package
   for a module that cannot be found.
-- **Build modes and options for `sac2c`** in the configuration file. They are
-  not in the first version, and would become part of what identifies a build in
-  the cache.
+- **Options for `sac2c` for a single package**, instead of for the whole
+  build (see [building](../design/building-and-running.md#options-for-sac2c)).
 - **Workspaces** of several packages that are built together, as in Cargo.
   Until then, packages that are developed together use path dependencies.
 - **A command that bundles an executable** with all the dynamically linked
