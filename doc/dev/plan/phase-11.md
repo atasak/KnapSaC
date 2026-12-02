@@ -5,7 +5,7 @@ no design steps or design check, because [phase 10](phase-10.md) designs it. The
 steps are a starting point, which phase 10 revises. It adds a *Done when* where
 one is missing.
 
-- [ ] 3I6: **Replace the old code** (after 2I1, phase 10). Remove the old library
+- [ ] 3I6: **Replace the old code** (10D1, 3D8; after 2I1). Remove the old library
   and program with their tests, and all dependencies that are no longer used. Set
   up the new crates. At first, the program only has its basic help. Use the
   newest suitable `clap`, at least 4.6.10, and check which version of Rust it
@@ -50,10 +50,10 @@ one is missing.
       opens** a repository. It could miss a parent repository that cannot be
       opened. Use a function that only finds the path, if there is one. Otherwise,
       describe the limit in its comment.
-- [ ] 3I8: **Library for property tests** (phase 10; after 3I6). Add the library
+- [ ] 3I8: **Library for property tests** (3D8; after 3I6). Add the library
   that phase 10 chooses, only as a development dependency. *Done when:* a small
   property test passes, and fails if the rule that it tests is broken on purpose.
-- [ ] 3I7: **Restrict file access** (phase 10; after 3I6). Implement the design
+- [ ] 3I7: **Restrict file access** (3D11, 3D8; after 3I6). Implement the design
   for restricted file access. Test paths with `..`, symbolic links, the parents
   of new files, and a missing directory. Each refused operation must leave all
   files unchanged.

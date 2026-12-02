@@ -6,10 +6,10 @@ on the SaC website. It has no design steps or design check, because
 10 revises. It adds a *Done when* to each step. Tests never use the real index or
 the network.
 
-- [ ] 16I1: **Reading the index** (phase 10; after 13I1). Download the index from
+- [ ] 16I1: **Reading the index** (10D7; after 13I1). Download the index from
   a location given by the caller, keep a copy in the cache, and read it. Test an
   invalid index, a missing one, and working without the network with a copy.
-- [ ] 16I2: **Dependencies from the index** (phase 10; after 16I1, 14I3). Find a
+- [ ] 16I2: **Dependencies from the index** (10D7; after 16I1, 14I3). Find a
   package's repository through the index. Test a package that the index does not
   list.
 

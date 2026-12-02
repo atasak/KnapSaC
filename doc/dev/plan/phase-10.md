@@ -4,79 +4,93 @@ KnapSaC becomes a package manager for SaC only, which works like Cargo does for
 Rust. It is no longer language-agnostic. This phase replaces the
 [design pages](../../design/README.md) with the new design, and only changes
 documents. Until it is wrapped up, the design pages still describe the previous
-design, which was based on the thesis.
+design, which was based on the thesis. 10D1 sets the new structure of the pages.
+Each later step rewrites the page for its own topic, so that the old pages stay
+complete, under the warning in the overview, until they are replaced.
 
 The previous plan, phases 3 to 9, is replaced by this phase and the phases after
 it. Steps from that plan that are still useful keep their names, such as 3I6 in
-[phase 11](phase-11.md). Its done design steps, 3D1, 3D9, 3D2 and 3D3, are in the
-Git history. Their answers about the old code and the refactor branch still
-hold: no code is copied from either.
+[phase 11](phase-11.md), and 3D11 and 3D8 here. Its done design steps, 3D1, 3D9,
+3D2 and 3D3, are in the Git history. Their answers about the old code and the
+refactor branch still hold: no code is copied from either.
 
-- [ ] **Design steps** (*Steps and phases* in doc/dev/claude.md).
+**Decided by the user.** These decisions are the starting point for every step:
 
-Points for the design steps:
+- **KnapSaC calls `sac2c`, and `sac2c` does not call KnapSaC**, as Cargo calls
+  `rustc`. `knapsac build` gets and builds the dependencies, and passes their
+  locations to `sac2c` with options such as `-T`, `-L`, `-o` and `-olib`. The
+  first version needs no changes to `sac2c`. Changes such as linking by absolute
+  path may follow later.
+- **Versions work as in Cargo.** Version requirements have Cargo's meaning:
+  `"1.2"` means `^1.2`, and `=` gives an exact version. Versions are Git tags
+  such as `v1.2.3`. A lock file stores the exact version and commit of every
+  package. A build uses **one version of each package**, because SaC cannot use
+  two modules with the same name. If no version fits all requirements, or two
+  packages contain a module with the same name, the build fails with a clear
+  error.
+- **One central cache holds the source code and the builds of dependencies**, so
+  that they can be reused by every project. It can hold several versions of each
+  package, and several builds of each version. Instead of a whole repository,
+  KnapSaC may download only the snapshot of one version, if Git supports that. It
+  must at least work with GitHub and GitLab, so it should use the Git protocol.
+- **The package index** is one file on the SaC website. It only lists packages
+  and the locations of their Git repositories. Versions come from the Git tags.
+  KnapSaC downloads the file and keeps a copy. The configuration file also allows
+  dependencies with `git = "…"` and `path = "…"`. Modules that `sac2c` finds
+  through `sac2crc`, such as the standard library, keep working without being
+  declared.
+- **The files** are called `KnapSaC.toml`, written by people, and
+  `KnapSaC.lock`, written by KnapSaC.
+- **All existing code is removed** ([phase 11](phase-11.md)). The test support
+  crate may stay if it is still useful.
 
-- **Decided by the user.** These decisions are the starting point for every other
-  point:
-    - **KnapSaC calls `sac2c`, and `sac2c` does not call KnapSaC**, as Cargo calls
-      `rustc`. `knapsac build` gets and builds the dependencies, and passes their
-      locations to `sac2c` with options such as `-T`, `-L`, `-o` and `-olib`. The
-      first version needs no changes to `sac2c`. Changes such as linking by
-      absolute path may follow later.
-    - **Versions work as in Cargo.** Version requirements have Cargo's meaning:
-      `"1.2"` means `^1.2`, and `=` gives an exact version. Versions are Git tags
-      such as `v1.2.3`. A lock file stores the exact version and commit of every
-      package. A build uses **one version of each package**, because SaC cannot
-      use two modules with the same name. If no version fits all requirements, or
-      two packages contain a module with the same name, the build fails with a
-      clear error.
-    - **One central cache holds the source code and the builds of dependencies**,
-      so that they can be reused by every project. It can hold several versions of
-      each package, and several builds of each version. Instead of a whole
-      repository, KnapSaC may download only the snapshot of one version, if Git
-      supports that. It must at least work with GitHub and GitLab, so it should
-      use the Git protocol.
-    - **The package index** is one file on the SaC website. It only lists
-      packages and the locations of their Git repositories. Versions come from the
-      Git tags. KnapSaC downloads the file and keeps a copy. The configuration
-      file also allows dependencies with `git = "…"` and `path = "…"`. Modules
-      that `sac2c` finds through `sac2crc`, such as the standard library, keep
-      working without being declared.
-    - **The files** are called `KnapSaC.toml`, written by people, and
-      `KnapSaC.lock`, written by KnapSaC.
-    - **All existing code is removed** ([phase 11](phase-11.md)). The test support
-      crate may stay if it is still useful.
-- **What can be kept from the previous design.** Decide for each part, and remove
-  the rest. These parts seem useful:
-    - the goals and problems in the [rationale](../../design/rationale.md): name
-      clashes, versions, reproducibility and safety;
-    - the [long-term direction](../../design/limitations-and-future-work.md#long-term-direction),
-      which already describes the package index, the update command, the build
-      and run commands, and the configuration file. Aliases are not possible
-      (see below);
-    - the separation of the [configuration file and the lock file](../../design/packages-and-versioning.md#manifest),
-      and that dependencies never change without the developer's consent;
-    - [dependencies of packages](../../design/dependency-resolution.md#dependencies-of-packages)
-      and [several versions in one build](../../design/dependency-resolution.md#several-versions-in-one-build);
-    - that a moved tag must be detected, for example by storing the commit
-      ([gaps](../../design/dependency-resolution.md#gaps-and-contradictions));
-    - [linking by absolute path](../../design/sac-compiler-integration.md#change-v-link-by-absolute-path),
-      as a later change to `sac2c`, and the background on how SaC finds modules.
+Every design step adds its new terms to the [glossary](../../glossary.md),
+removes terms that are no longer used, and revises the implementation steps that
+it affects, including their *Done when*.
 
-  These parts are dropped: the registry, stray and standalone modules,
-  executables as registered items, `resolve` with its questions to the developer
-  and stored candidates, `mark-as-module`, changes I to IV, the commands from the
-  thesis, and backends for other languages. Decide which design pages are
-  rewritten, merged or removed. The thesis stays as background. The rationale
-  says briefly how the new design differs from it.
-- **What `sac2c` does.** The previous step 3D10 read `sac2c` at commit
+- [x] **Design steps** (*Steps and phases* in doc/dev/claude.md).
+
+- [ ] 10D1: **Design pages and terms** (stands alone). Decide for each part of the
+  previous design whether it is kept, and remove the rest. Decide which design
+  pages are rewritten, merged or removed, and set the new structure of the pages
+  in `doc/SUMMARY.md`. New topic pages start as outlines, which the later steps
+  fill in. Rewrite the overview and the [rationale](../../design/rationale.md):
+  the goals and problems, and briefly how the new design differs from the thesis,
+  which stays as background.
+    - **These parts seem useful:**
+        - the goals and problems in the rationale: name clashes, versions,
+          reproducibility and safety;
+        - the [long-term direction](../../design/limitations-and-future-work.md#long-term-direction),
+          which already describes the package index, the update command, the
+          build and run commands, and the configuration file. Aliases are not
+          possible (see 10D2);
+        - the separation of the [configuration file and the lock file](../../design/packages-and-versioning.md#manifest),
+          and that dependencies never change without the developer's consent;
+        - [dependencies of packages](../../design/dependency-resolution.md#dependencies-of-packages)
+          and [several versions in one build](../../design/dependency-resolution.md#several-versions-in-one-build);
+        - that a moved tag must be detected, for example by storing the commit
+          ([gaps](../../design/dependency-resolution.md#gaps-and-contradictions));
+        - [linking by absolute path](../../design/sac-compiler-integration.md#change-v-link-by-absolute-path),
+          as a later change to `sac2c`, and the background on how SaC finds
+          modules. 10D2 uses these.
+    - **These parts are dropped:** the registry, stray and standalone modules,
+      executables as registered items, `resolve` with its questions to the
+      developer and stored candidates, `mark-as-module`, changes I to IV, the
+      commands from the thesis, and backends for other languages.
+
+  *Done when:* the overview, the rationale and the structure of the pages
+  describe the new design, and no page that 10D1 keeps still describes the
+  dropped parts. Pages that a later step rewrites may keep their old contents
+  until then.
+- [ ] 10D2: **What `sac2c` does** (10D1). Describe on the SaC compiler page how
+  KnapSaC uses `sac2c`, from 3D10's findings below. Move linking by absolute path
+  there as a later change. The AI may only read the user's clone at
+  `/home/niek/sac/sac2c` with shell commands, and cannot run `sac2c` in the
+  sandbox. Before using the clone, check that it is still at commit
   `066561c7e3f3538baa6bb3579d442a8a55efead5` of 2026-11-09 on `develop`
-  (`v2.1.0-PuurGeluk-327-g066561c7e`), in the user's clone at
-  `/home/niek/sac/sac2c`. The AI may only read it with shell commands, and cannot
-  run `sac2c` in the sandbox. Before using the clone, check that it is still at
-  this commit. `target/claude/design/` holds the version in `sac2c-version.txt`
-  and the full help in `sac2c-help.txt`. Paths are relative to `src/libsac2c/`.
-  What 3D10 found:
+  (`v2.1.0-PuurGeluk-327-g066561c7e`). `target/claude/design/` holds the version
+  in `sac2c-version.txt` and the full help in `sac2c-help.txt`. Paths are
+  relative to `src/libsac2c/`. What 3D10 found:
     - **None of the changes I to IV for KnapSaC are in this version**, and no
       branch in the clone mentions KnapSaC.
     - **`sac2crc` is not a program**, but `sac2c`'s configuration.
@@ -88,10 +102,10 @@ Points for the design steps:
       `tree/<target_env>/<sbi>/lib<module>Tree<variant><extension>` in the search
       path for trees. `global/options.c` adds directories to the search paths,
       also for `-o`. `-T` adds a directory for trees, and `-L` one for libraries.
-      `.` is in the default search path. Check in which order the directories are
-      searched, so that KnapSaC's directories come first.
-    - **Output:** the tree goes to `<o>/tree/<target_env>/<sbi>/`, and the code to
-      `<olib>/<target_env>/<sbi>/`. Without `-olib`, the code goes to the
+      `.` is in the default search path. **Still open:** check in which order the
+      directories are searched, so that KnapSaC's directories come first.
+    - **Output:** the tree goes to `<o>/tree/<target_env>/<sbi>/`, and the code
+      to `<olib>/<target_env>/<sbi>/`. Without `-olib`, the code goes to the
       directory of `-o`, and the default for both is the current directory.
       `-notree` makes no tree, and `-install` writes to the central repository.
       One directory can hold builds for several targets (`FMGRsetFileNames` in
@@ -101,12 +115,12 @@ Points for the design steps:
       `<directory>/<target_env>/<sbi>` for each library directory. Nothing ties a
       library to the tree that was loaded, so both must come from the same
       package.
-    - **Modules are known by name.** A module's tree stores only the names of
-      its dependencies (`modules/dependencies.c`). Loaded modules, namespaces,
+    - **Modules are known by name.** A module's tree stores only the names of its
+      dependencies (`modules/dependencies.c`). Loaded modules, namespaces,
       library names and functions all use the module's name, and `use` and
       `import` have no syntax for aliases. Two modules with the same name
-      therefore cannot be used in one build, and aliases would need large changes
-      to `sac2c`.
+      therefore cannot be used in one build, and aliases would need large
+      changes to `sac2c`.
     - **Type of file:** a file that starts with `module` or `class` is a module.
       Anything else counts as a program (`scanparse/parser.c`).
     - **`-M`** lists the dependencies of a file and exits, without looking up
@@ -114,46 +128,76 @@ Points for the design steps:
     - **The compiler's own modules**, `preludename` and `rterrorname` in the
       configuration, are loaded for every program. Packages must not replace
       them.
-- **The central cache.** Its location, and its layout for the source code and the
-  builds of several versions. How KnapSaC lists the versions of a package, for
-  example with `git ls-remote --tags`, and downloads one version, for example
-  with a shallow fetch of one tag (`git fetch --depth 1`). Check that this works
-  with GitHub and GitLab. Decide whether KnapSaC runs `git` or uses a library.
-  What identifies a build, such as the commit, the builds of its dependencies, the
-  version of `sac2c`, the target and the options. How processes that use the
-  cache at the same time are kept apart, and how a failed download or build is
-  cleaned up. How old entries are removed, and how a changed tag is detected.
-- **The configuration file.** The fields of `KnapSaC.toml`: the package's name
-  and version, its modules or how they are found, its executables, its
-  dependencies from the index, from Git and from a path, and later build modes and
-  options for `sac2c`. Whether a project has to be a package, and how a workspace
-  with several packages works, if at all.
-- **The lock file and version resolution.** The fields of `KnapSaC.lock`. The
-  format of tags, and what happens to tags that are not versions. How versions
-  are chosen, when the lock file changes, and what `knapsac update` does. How a
-  conflict is reported, including two packages with a module with the same name.
-  Pre-release versions, and dependencies on a commit or branch.
-- **Building.** How a package is built in the cache and a project in its own
-  directory, in which order, and with which options for `sac2c`. How programs
-  find their libraries at run time. What `knapsac run` does.
-- **The package index.** The format of the file and its location on the SaC
-  website. When KnapSaC downloads it again, and how a package's identity is kept
-  separate from the location of its repository.
-- **The commands.** Which commands the first version has, such as `new`,
-  `build`, `run`, `update` and commands to manage the cache, with their options,
-  output and exit codes.
-- **Restricted file access** (previously 3D11, agreed by the user). By default,
-  KnapSaC can only use files in a temporary directory that is given explicitly.
-  The Cargo feature `real-directories` turns this off, and cannot be combined
-  with `test`, `doctest` or `debug_assertions`. Before each operation, the
-  library checks the resolved paths and the repository root that Git finds, and
-  that remotes are local and in the directory. Adapt this to the central cache,
-  the network and `sac2c`, which uses files without these checks.
-- **Structure and tests of the new code** (previously 3D8). How the code is
-  divided into crates, which error types are used, and which library is used for
-  property tests. Documentation examples that use `TestDir` show its import,
-  because the crate is not published. Update the dependencies of the
-  implementation steps in the next phases, and give them a *Done when*.
+
+  *Done when:* the SaC compiler page describes how `sac2c` finds modules, where
+  it writes its output, how it links, and its own modules, with the search order
+  checked in the source code, and no longer describes changes I to IV.
+- [ ] 10D3: **The configuration file** (10D1). The fields of `KnapSaC.toml`: the
+  package's name and version, its modules or how they are found, its
+  executables, and its dependencies from the index, from Git and from a path.
+  Whether build modes and options for `sac2c` are in the first version, or stay
+  in [unplanned work](../unplanned-work.md#later-features). Whether a project has
+  to be a package, and how a workspace with several packages works, if at all.
+  Design `knapsac new`. Revise 12I1 and 12I3. *Done when:* the design describes
+  each field with examples, and `knapsac new`, and 12I1 and 12I3 match it.
+- [ ] 10D4: **The central cache** (10D2). Its location, and its layout for the
+  source code of several versions, with room for several builds of each version.
+  10D6 decides what identifies a build. How KnapSaC lists the versions of a
+  package, for example with `git ls-remote --tags`, and downloads one version,
+  for example with a shallow fetch of one tag (`git fetch --depth 1`). Check that
+  this works with GitHub and GitLab. Decide whether KnapSaC runs `git` or uses a
+  library. How processes that use the cache at the same time are kept apart, and
+  how a failed download or build is cleaned up. How old entries are removed, and
+  how a changed tag is detected. Revise 13I1 to 13I4. *Done when:* the design
+  describes the cache and how it is filled, and phase 13 matches it.
+- [ ] 10D5: **The lock file and version resolution** (10D3, 10D4). The fields of
+  `KnapSaC.lock`. The format of tags, and what happens to tags that are not
+  versions. How versions are chosen, when the lock file changes, and what
+  `knapsac update` does. How a conflict is reported, including two packages with
+  a module with the same name, or a package with one of the compiler's own
+  modules. Pre-release versions, and dependencies on a commit or branch. Revise
+  12I2 and phase 14. *Done when:* the design describes the lock file with
+  examples, the choice of versions, conflicts and `knapsac update`, and 12I2 and
+  phase 14 match it.
+- [ ] 10D6: **Building** (10D2, 10D4, 10D5). How a package is built in the cache
+  and a project in its own directory, in which order, and with which options for
+  `sac2c`. What identifies a build, such as the commit, the builds of its
+  dependencies, the version of `sac2c`, the target and the options. How programs
+  find their libraries at run time. Design `knapsac build` and `knapsac run`.
+  Revise phase 15. *Done when:* the design describes building and running, with
+  the exact calls of `sac2c` for an example project, and phase 15 matches it.
+- [ ] 10D7: **The package index** (10D3, 10D4). The format of the file and its
+  location on the SaC website. When KnapSaC downloads it again, and how a
+  package's identity is kept separate from the location of its repository. Revise
+  phase 16. *Done when:* the design describes the index with an example, and
+  phase 16 matches it.
+- [ ] 10D8: **The commands** (10D3, 10D4, 10D5, 10D6, 10D7). The steps before
+  design their own commands. This step designs the commands that manage the
+  cache, and the rules for all commands: the list of commands in the first
+  version, global options, output, errors and exit codes. Check that no command
+  is missing. Revise 13I5 and 17I1. *Done when:* the command-line page describes
+  every command of the first version with its options, output and exit codes, and
+  13I5 and 17I1 match it.
+- [ ] 3D11: **Restricted file access** (10D4, 10D6). The user agreed to this. By
+  default, KnapSaC can only use files in a temporary directory that is given
+  explicitly. The Cargo feature `real-directories` turns this off, and cannot be
+  combined with `test`, `doctest` or `debug_assertions`. Before each operation,
+  the library checks the resolved paths and the repository root that Git finds,
+  and that remotes are local and in the directory. Adapt this to the central
+  cache, the network and `sac2c`, which uses files without these checks. The
+  earlier version of this step is in the Git history, in phase 3 before commit
+  `776218a`. *Done when:* the design describes this, 3I7 matches it, and every
+  step that changes how files are written depends on 3I7.
+- [ ] 3D8: **Structure and tests of the new code** (10D1, 10D2, 10D3, 10D4, 10D5,
+  10D6, 10D7, 10D8, 3D11). How the
+  code is divided into crates, which error types are used, whether the test
+  support crate stays, and which library is used for property tests. Add a rule
+  to the [conventions](../conventions.md): documentation examples that use
+  `TestDir` show its import, because the crate is not published. Update the
+  dependencies of the implementation steps in phases 11 to 17, and give each of
+  them a *Done when*. *Done when:* the conventions describe this, and every
+  implementation step in phases 11 to 17 has its design steps as dependencies and
+  a *Done when*.
 
 - [ ] **Design check** (*Procedures* in doc/dev/claude.md).
 
