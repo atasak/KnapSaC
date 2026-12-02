@@ -264,6 +264,23 @@ it affects, including their *Done when*.
 
   Revise 12I1, 12I2, 13I2, 13I4, 15I4 and 15I2. *Done when:* the design
   describes these checks, and those steps test them.
+- [ ] 10D18: **One library per package** (10D3, 10D9). From the user's review.
+  `[[library]]` is taken out of `KnapSaC.toml`: a package has one optional
+  library directory, and zero or more executables. Decide how the directory is
+  given or found, whether the library still has a name of its own, what
+  `knapsac init --lib` writes, and what replaces the rule that a package has at
+  least one library or executable. Update the examples and the profiles of
+  libraries on every design page, and the glossary. Revise 12I1, 12I3 and 15I5.
+  *Done when:* the design describes one optional library directory, no page
+  shows `[[library]]`, and those steps match it.
+- [ ] 10D19: **Flat module names** (10D6, 10D10, 10D18). From the user's review.
+  In SaC, a module name is one identifier, not a chain of identifiers. The files
+  in the library's nested directories are listed recursively into one flat list
+  of modules, each named after its file. Check that every design page agrees,
+  such as the module graph, fingerprints, build entries and clashes, and decide
+  what happens when two files in different subdirectories have the same name.
+  Revise 12I1 and 15I5. *Done when:* the design describes this, and those steps
+  test it.
 - [ ] 10D11: **Interrupted and failed work in the cache** (10D4, 10D6, 10D7).
   From the design check (R2, R8, R18, R19). Decided by the user:
     - Whether a file exists in a manifest entry is decided from the commit's
@@ -359,7 +376,8 @@ it affects, including their *Done when*.
 
 - [ ] **Design check** (*Procedures* in doc/dev/claude.md).
   The check found R1 to R22, which the user decided. 10D10 to 10D17 come from
-  it, and the check is repeated for them. R21: the first version keeps
+  it, and 10D18 and 10D19 from the user's review. The check is repeated for
+  them. R21: the first version keeps
   `knapsac debug`, several profiles and targets in one command, and the last
   use from module libraries.
 
