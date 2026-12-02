@@ -70,7 +70,7 @@ it affects, including their *Done when*.
           and several versions in one build;
         - that a moved tag must be detected, for example by storing the commit
           (gaps);
-        - [linking by absolute path](../../design/sac-compiler-integration.md#change-v-link-by-absolute-path),
+        - [linking by absolute path](../../design/sac-compiler-integration.md#later-change-link-by-absolute-path),
           as a later change to `sac2c`, and the background on how SaC finds
           modules. 10D2 uses these.
     - **These parts are dropped:** the registry, stray and standalone modules,
@@ -82,7 +82,7 @@ it affects, including their *Done when*.
   describe the new design, and no page that 10D1 keeps still describes the
   dropped parts. Pages that a later step rewrites may keep their old contents
   until then.
-- [ ] 10D2: **What `sac2c` does** (10D1). Describe on the SaC compiler page how
+- [x] 10D2: **What `sac2c` does** (10D1). Describe on the SaC compiler page how
   KnapSaC uses `sac2c`, from 3D10's findings below. Move linking by absolute path
   there as a later change. The AI may only read the user's clone at
   `/home/niek/sac/sac2c` with shell commands, and cannot run `sac2c` in the
@@ -148,22 +148,26 @@ it affects, including their *Done when*.
   this works with GitHub and GitLab. Decide whether KnapSaC runs `git` or uses a
   library. How processes that use the cache at the same time are kept apart, and
   how a failed download or build is cleaned up. How old entries are removed, and
-  how a changed tag is detected. Revise 13I1 to 13I4. *Done when:* the design
-  describes the cache and how it is filled, and phase 13 matches it.
+  how a changed tag is detected. Programs find their module libraries through
+  the `rpath`, so a build must stay while a program uses it (10D2). Revise 13I1
+  to 13I4. *Done when:* the design describes the cache and how it is filled, and
+  phase 13 matches it.
 - [ ] 10D5: **The lock file and version resolution** (10D3, 10D4). The fields of
   `KnapSaC.lock`. The format of tags, and what happens to tags that are not
   versions. How versions are chosen, when the lock file changes, and what
   `knapsac update` does. How a conflict is reported, including two packages with
-  a module with the same name, or a package with one of the compiler's own
-  modules. Pre-release versions, and dependencies on a commit or branch. Revise
-  12I2 and phase 14. *Done when:* the design describes the lock file with
+  a module with the same name, or a package with a module that `sac2c` finds
+  through `sac2crc`, including the compiler's own modules (10D2). Pre-release
+  versions, and dependencies on a commit or branch. Revise 12I2 and phase 14.
+  *Done when:* the design describes the lock file with
   examples, the choice of versions, conflicts and `knapsac update`, and 12I2 and
   phase 14 match it.
 - [ ] 10D6: **Building** (10D2, 10D4, 10D5). How a package is built in the cache
   and a project in its own directory, in which order, and with which options for
   `sac2c`. What identifies a build, such as the commit, the builds of its
   dependencies, the version of `sac2c`, the target and the options. How programs
-  find their libraries at run time. Design `knapsac build` and `knapsac run`.
+  find their libraries at run time. In which directory `sac2c` runs, because `.`
+  is in its search paths (10D2). Design `knapsac build` and `knapsac run`.
   Revise phase 15. *Done when:* the design describes building and running, with
   the exact calls of `sac2c` for an example project, and phase 15 matches it.
 - [ ] 10D7: **The package index** (10D3, 10D4). The format of the file and its

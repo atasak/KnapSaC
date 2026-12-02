@@ -21,7 +21,20 @@ it is defined. A new term goes here when a design brings it.
   ([the SaC compiler](design/sac-compiler-integration.md)).
 - **`sac2crc`**: `sac2c`'s configuration, in which it finds modules such as the
   standard library. These modules keep working without being declared
-  ([the SaC compiler](design/sac-compiler-integration.md)).
+  ([the SaC compiler](design/sac-compiler-integration.md#the-configuration-sac2crc)).
+- **Tree, module library**: the two files of a built module. `sac2c` loads the
+  tree when it compiles code that uses the module, and the linker links the
+  module library into programs
+  ([the SaC compiler](design/sac-compiler-integration.md#modules-and-programs)).
+- **Search path**: the directories in which `sac2c` looks for trees or module
+  libraries, in order. KnapSaC adds directories with `-T` and `-L`
+  ([the SaC compiler](design/sac-compiler-integration.md#the-search-order)).
+- **Central repository**: where `sac2c -install` writes modules, given by
+  `TREE_OUTPUTDIR` and `LIB_OUTPUTDIR`. KnapSaC does not write there
+  ([the SaC compiler](design/sac-compiler-integration.md#the-configuration-sac2crc)).
+- **Compiler's own modules**: the prelude and the module for run-time errors,
+  which `sac2c` loads for every program
+  ([the SaC compiler](design/sac-compiler-integration.md#the-compilers-own-modules)).
 - **`KnapSaC.toml`**: the configuration file, written by people. It declares a
   package and its dependencies
   ([the configuration file](design/configuration-file.md)).

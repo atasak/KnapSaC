@@ -53,7 +53,7 @@ The first version needs no changes to `sac2c`.
   to the developer during a build, and a record of every choice.
 - **Trade-off:** `sac2c` still searches by name. If two packages in one build
   contain a module with the same name, KnapSaC must detect it and fail, because
-  `sac2c` cannot tell them apart. [Linking by absolute path](sac-compiler-integration.md#change-v-link-by-absolute-path)
+  `sac2c` cannot tell them apart. [Linking by absolute path](sac-compiler-integration.md#later-change-link-by-absolute-path)
   remains a possible later change to `sac2c`.
 
 ### Every dependency is a package

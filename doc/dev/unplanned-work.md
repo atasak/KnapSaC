@@ -78,7 +78,7 @@ These come after the first version. Decide with the user which of them become
 phases, and in what order:
 
 - **Changes to `sac2c`**, such as
-  [linking by absolute path](../design/sac-compiler-integration.md#change-v-link-by-absolute-path),
+  [linking by absolute path](../design/sac-compiler-integration.md#later-change-link-by-absolute-path),
   so that the linker cannot choose a library with the same name from another
   directory.
 - **An update check**, which reminds the user of newer versions, or runs from
