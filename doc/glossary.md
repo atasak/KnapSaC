@@ -7,7 +7,9 @@ it is defined. A new term goes here when a design brings it.
 > terms link to pages that are still outlines.
 
 - **Module**: a SaC file that starts with `module` or `class`. `sac2c` knows a
-  module only by its name ([overview](design/README.md#concepts)).
+  module only by its name, one identifier without nesting, which is also the
+  name of its file ([overview](design/README.md#concepts),
+  [the library](design/configuration-file.md#library)).
 - **Program**: a SaC file that is not a module, built into an executable
   ([overview](design/README.md#concepts)).
 - **Package**: a directory with a `KnapSaC.toml`, in a Git repository or on

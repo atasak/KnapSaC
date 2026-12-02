@@ -273,7 +273,7 @@ it affects, including their *Done when*.
   libraries on every design page, and the glossary. Revise 12I1, 12I3 and 15I5.
   *Done when:* the design describes one optional library directory, no page
   shows `[[library]]`, and those steps match it.
-- [ ] 10D19: **Flat module names** (10D6, 10D10, 10D18). From the user's review.
+- [x] 10D19: **Flat module names** (10D6, 10D10, 10D18). From the user's review.
   In SaC, a module name is one identifier, not a chain of identifiers. The files
   in the library's nested directories are listed recursively into one flat list
   of modules, each named after its file. Check that every design page agrees,

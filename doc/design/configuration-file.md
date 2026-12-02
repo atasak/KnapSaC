@@ -123,17 +123,19 @@ dirs = "src"
 dirs = ["src/linalg", "src/solvers", "contrib/Blas.sac"]
 ```
 
-- **The modules are one flat set.** KnapSaC lists every file in each directory,
-  also in subdirectories, and puts these files and the listed `.sac` files
-  together. The directories only organize the files: SaC knows only module
-  names, without any nesting, and KnapSaC translates a module's name into its
-  location, the package and the file.
+- **The modules are one flat set.** KnapSaC lists every `.sac` file in each
+  directory, also in subdirectories, and puts these files and the listed `.sac`
+  files together. Other files in the directories, such as headers and
+  `README.md`, are left out. The directories only organize the files: a SaC
+  module name is one identifier, without any nesting, so
+  `src/linalg/solve/Solve.sac` is the module `Solve`. KnapSaC translates a
+  module's name into its location, the package and the file.
 - **Every file `<Module>.sac` in the set is a module called `<Module>`.** A
   module's name is an ASCII letter followed by letters, digits and `_`, at most
   64 characters, because it becomes part of paths in the
   [cache](central-cache.md#layout) and in `target/`. A `.sac` file whose name
-  does not fit is an error, and so is a file in `dirs` that does not end in
-  `.sac`. `sac2c` warns when module `Foo` is not in a file
+  does not fit is an error, and so is an entry of `dirs` that is a file that
+  does not end in `.sac`. `sac2c` warns when module `Foo` is not in a file
   called `Foo.sac` (`FMGRsetFileNames` in `global/filemgr.c`), so KnapSaC can
   know the module names before it builds anything. It needs them to detect
   [clashes](versions-and-lock-file.md#a-module-in-two-packages).
@@ -147,7 +149,23 @@ dirs = ["src/linalg", "src/solvers", "contrib/Blas.sac"]
 - **The entries of `dirs` must not overlap**: no entry is in, or equal to,
   another entry. A list is not empty; a package without a library leaves out
   `[library]`.
-- **Module names are unique in the package.**
+- **The library stays in its own files.** An entry of `dirs` must not contain
+  `..`, as for every [path](#general-rules), so it cannot leave the package's
+  directory. A directory in `dirs` must not be, or contain, the package's
+  `target/` or `.git/`, or a subdirectory with its own `KnapSaC.toml`. These
+  are errors that name the directory, because the listing would otherwise take
+  in built files or the modules of another package. So `dirs = "."` is an error
+  in every package that has been built or is a Git repository.
+- **Module names are unique in the package**, also when the files are in
+  different subdirectories. Two names that differ only in case, such as `Foo`
+  and `foo`, are not allowed either, because on a file system that ignores
+  case, as macOS does by default, their entries in the cache would be one
+  directory. Both are errors when `KnapSaC.toml` is read, before anything is
+  built:
+
+  ```text
+  error: the library of matrix has two modules Foo: src/a/Foo.sac and src/b/Foo.sac
+  ```
 
 ### `[[executable]]`
 

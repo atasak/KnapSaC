@@ -161,7 +161,7 @@ target/
     └── <profile>/                          the profile's name, or default
         ├── modules/<package>/<Module>/     -o of each module built here
         ├── bin/<executable>                the executables
-        ├── fingerprints/<package>/<Module>.toml
+        ├── fingerprints/modules/<package>/<Module>.toml
         ├── fingerprints/bin/<executable>.toml
         ├── work/<n>/                       the working directories of sac2c
         └── debug/<unit>/                   kept by knapsac debug
@@ -210,7 +210,7 @@ The fingerprint of an executable is made in the same way, from its `main`
 file. KnapSaC compares contents, not times of change, so restoring a file or
 switching a Git branch back does not rebuild anything.
 
-`fingerprints/<package>/<Module>.toml` holds the fingerprint, the SHA-256 of the
+`fingerprints/modules/<package>/<Module>.toml` holds the fingerprint, the SHA-256 of the
 file's contents, and the modules from its `-M` result. If the file's contents
 did not change, KnapSaC reuses that result without calling `sac2c -M`.
 
@@ -379,7 +379,7 @@ The project `matrix` is in `/home/me/matrix`, and the cache in
 name = "matrix"
 
 [library]
-dirs = "src/linalg"           # Matrix.sac and Solve.sac
+dirs = "src/linalg"           # Matrix.sac, and Solve.sac in solve/
 
 [[executable]]
 name = "bench"
@@ -401,7 +401,9 @@ flowchart LR
 `Plot` is used by nothing, so it is not built. `fft` comes from the index, so
 `Twiddle` and `Fft` are built in the cache. `Utils` comes from a path, and
 `Matrix`, `Solve` and `bench` belong to the project, so they are built in
-`target/`. `StdIO` is found by `sac2c` itself.
+`target/`. `StdIO` is found by `sac2c` itself. `Solve` is in a subdirectory,
+but its name is still just `Solve`, and so is its directory in
+`modules/matrix/` (see [the configuration file](configuration-file.md#library)).
 
 In the calls below, `<cache>` is `/home/me/.cache/knapsac`, `<p>` is
 `/home/me/matrix`, `<fft>` is `build/fft-3f9a0c1d2b4e5f60`, and `<src>` is
@@ -431,7 +433,7 @@ and the `-M` results of the project and of `utils`, in
 
 ```text
 sac2c -t seq -M <p>/src/linalg/Matrix.sac
-sac2c -t seq -M <p>/src/linalg/Solve.sac
+sac2c -t seq -M <p>/src/linalg/solve/Solve.sac
 sac2c -t seq -M <p>/src/bench.sac
 sac2c -t seq -M /home/me/utils/src/Utils.sac
 ```
@@ -467,7 +469,7 @@ sac2c -t seq -o <p>/target/seq/default/modules/matrix/Solve
       -T <p>/target/seq/default/modules/matrix/Matrix -L <p>/target/seq/default/modules/matrix/Matrix
       -T <cache>/<fft>/Twiddle/a41c09e7d2f35b80 -L <cache>/<fft>/Twiddle/a41c09e7d2f35b80
       -T <p>/target/seq/default/modules/utils/Utils -L <p>/target/seq/default/modules/utils/Utils
-      <p>/src/linalg/Solve.sac
+      <p>/src/linalg/solve/Solve.sac
 
 sac2c -t seq -o <p>/target/seq/default/bin/bench
       -T <cache>/<fft>/Fft/6be2f0d83c1a9457 -L <cache>/<fft>/Fft/6be2f0d83c1a9457

@@ -55,7 +55,7 @@ installed.
   an empty directory that is removed afterwards, and that a project directory
   with a space is refused, and that a target name such as `../x`, `a/b` or
   one of 65 characters is refused, from `-t` and from the settings file.
-- [ ] 15I5: **The module graph** (10D6, 10D18; after 15I4, 13I3). Find the modules
+- [ ] 15I5: **The module graph** (10D6, 10D18, 10D19; after 15I4, 13I3). Find the modules
   that each file uses with `sac2c -t <target> <options> -M`, starting at the
   project's modules and executables, and only for what is needed. Keep the
   results of a package in the cache in a scan entry, and those in `target/` with
@@ -65,7 +65,11 @@ installed.
   module that no package provides, and a cycle between modules. A module is
   found by its name in the library of a package, which gives its file.
   *Done when:*
-  tests show that an unused module of a dependency is not built, that a scan
+  tests show that a module in a subdirectory of the library, such as the
+  design's `src/linalg/solve/Solve.sac`, is found by its name alone, that its
+  fingerprint is `fingerprints/modules/<package>/<Module>.toml`, so that a
+  dependency called `bin` with a module named like an executable does not
+  clash, that an unused module of a dependency is not built, that a scan
   entry is reused, that an unchanged file is not scanned again, each error of
   the design, and that packages that depend on each other in a cycle without a
   cycle between their modules are accepted.
