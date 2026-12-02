@@ -132,7 +132,7 @@ it affects, including their *Done when*.
   *Done when:* the SaC compiler page describes how `sac2c` finds modules, where
   it writes its output, how it links, and its own modules, with the search order
   checked in the source code, and no longer describes changes I to IV.
-- [ ] 10D3: **The configuration file** (10D1). The fields of `KnapSaC.toml`: the
+- [x] 10D3: **The configuration file** (10D1). The fields of `KnapSaC.toml`: the
   package's name and version, its modules or how they are found, its
   executables, and its dependencies from the index, from Git and from a path.
   Whether build modes and options for `sac2c` are in the first version, or stay
@@ -154,8 +154,10 @@ it affects, including their *Done when*.
   phase 13 matches it.
 - [ ] 10D5: **The lock file and version resolution** (10D3, 10D4). The fields of
   `KnapSaC.lock`. The format of tags, and what happens to tags that are not
-  versions. How versions are chosen, when the lock file changes, and what
-  `knapsac update` does. How a conflict is reported, including two packages with
+  versions. A repository can hold several packages (10D3), so a tag may need
+  the package's name, such as `fft-v1.2.3`. How versions are chosen, when the
+  lock file changes, and what `knapsac update` does. How a conflict is
+  reported, including two packages with
   a module with the same name, or a package with a module that `sac2c` finds
   through `sac2crc`, including the compiler's own modules (10D2). Pre-release
   versions, and dependencies on a commit or branch. Revise 12I2 and phase 14.
@@ -163,7 +165,8 @@ it affects, including their *Done when*.
   examples, the choice of versions, conflicts and `knapsac update`, and 12I2 and
   phase 14 match it.
 - [ ] 10D6: **Building** (10D2, 10D4, 10D5). How a package is built in the cache
-  and a project in its own directory, in which order, and with which options for
+  and a project in `target/` in its own directory (10D3), in which order, with
+  its libraries and executables, and with which options for
   `sac2c`. What identifies a build, such as the commit, the builds of its
   dependencies, the version of `sac2c`, the target and the options. How programs
   find their libraries at run time. In which directory `sac2c` runs, because `.`
@@ -171,8 +174,10 @@ it affects, including their *Done when*.
   Revise phase 15. *Done when:* the design describes building and running, with
   the exact calls of `sac2c` for an example project, and phase 15 matches it.
 - [ ] 10D7: **The package index** (10D3, 10D4). The format of the file and its
-  location on the SaC website. When KnapSaC downloads it again, and how a
-  package's identity is kept separate from the location of its repository. Revise
+  location on the SaC website. Each entry gives a Git repository and the
+  package's path inside it, which is never left out (10D3). When KnapSaC
+  downloads it again, and how a package's identity is kept separate from the
+  location of its repository. Revise
   phase 16. *Done when:* the design describes the index with an example, and
   phase 16 matches it.
 - [ ] 10D8: **The commands** (10D3, 10D4, 10D5, 10D6, 10D7). The steps before

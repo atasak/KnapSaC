@@ -17,7 +17,9 @@ step. Tests only use temporary local repositories, also as remotes.
   already in the cache, a missing tag, a tag that was moved, and a failed
   download, which must leave no entry behind.
 - [ ] 13I4: **Dependencies from Git and from a path** (10D3, 10D4; after
-  13I3, 12I1). Support `git = "…"` and `path = "…"` in the configuration file.
+  13I3, 12I1). Support `git`, `git-path`, `relative-path` and `absolute-path` in the
+  configuration file, and the rule that only the project and its path
+  dependencies may have path dependencies.
 - [ ] 13I5: **Managing the cache** (10D4, 10D8; after 13I3). The commands that show
   and remove entries in the cache.
 

@@ -11,7 +11,7 @@ The commands work like Cargo's. The commands of the thesis, such as `add`,
 
 | Command | Designed in |
 |---|---|
-| `knapsac new` | [The configuration file](configuration-file.md) |
+| `knapsac init` | [The configuration file](configuration-file.md) |
 | `knapsac update` | [Versions and the lock file](versions-and-lock-file.md) |
 | `knapsac build`, `knapsac run` | [Building and running](building-and-running.md) |
 | Commands that manage the cache | This page |

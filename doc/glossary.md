@@ -10,11 +10,16 @@ it is defined. A new term goes here when a design brings it.
   module only by its name ([overview](design/README.md#concepts)).
 - **Program**: a SaC file that is not a module, built into an executable
   ([overview](design/README.md#concepts)).
-- **Package**: a Git repository, or a directory, with a `KnapSaC.toml`. It
-  contains modules or programs, and depends on other packages
-  ([overview](design/README.md#concepts)).
-- **Project**: the package that a developer works on, in its own directory
-  ([overview](design/README.md#concepts)).
+- **Package**: a directory with a `KnapSaC.toml`, in a Git repository or on
+  this machine. It contains libraries and executables, and depends on other
+  packages ([overview](design/README.md#concepts)).
+- **Library**: a group of modules in one directory of a package, declared with
+  `[[library]]`. A dependency gives all libraries of a package
+  ([the configuration file](design/configuration-file.md#library)).
+- **Executable**: a program of a package, declared with `[[executable]]`
+  ([the configuration file](design/configuration-file.md#executable)).
+- **Project**: the package that a developer works on, in its own directory.
+  Every project is a package ([overview](design/README.md#concepts)).
 - **Developer, maintainer**: the developer uses packages; the maintainer
   supplies one. One person can be both ([overview](design/README.md#concepts)).
 - **`sac2c`**: the SaC compiler
@@ -52,6 +57,11 @@ it is defined. A new term goes here when a design brings it.
 - **Package index**: one file on the SaC website that lists packages and the
   locations of their Git repositories
   ([the package index](design/package-index.md)).
-- **Git and path dependencies**: dependencies given with `git = "…"` or
-  `path = "…"` instead of through the package index
-  ([the configuration file](design/configuration-file.md)).
+- **Git and path dependencies**: dependencies given with `git = "…"`, or with
+  `relative-path = "…"` or `absolute-path = "…"`, instead of through the
+  package index. `git-path` gives a package's directory inside a Git repository
+  ([the configuration file](design/configuration-file.md#dependencies)).
+- **`knapsac init`**: the command that makes a directory into a new project
+  ([the configuration file](design/configuration-file.md#knapsac-init)).
+- **Build directory**: `target/` in the project's directory, where a project is
+  built ([the configuration file](design/configuration-file.md#git)).

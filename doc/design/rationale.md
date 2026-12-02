@@ -145,7 +145,7 @@ requirements, but not its mechanism:
 | The developer chooses between modules with the same name, and the choice is stored | One version of each package, and an error for clashing module names |
 | One exact version per dependency; no scheme required | Cargo's version requirements on SemVer tags, and a lock file |
 | A local registry and a generated manifest | `KnapSaC.toml`, `KnapSaC.lock` and a central cache |
-| Commands to create, publish, upload and download packages | Cargo-like commands such as `new`, `build`, `run` and `update`; a new version is a tag in Git |
+| Commands to create, publish, upload and download packages | Cargo-like commands such as `init`, `build`, `run` and `update`; a new version is a tag in Git |
 
 The thesis concludes that some degree of dependency management is possible
 without changing a language's syntax, and calls KnapSaC a proof of concept

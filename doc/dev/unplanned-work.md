@@ -85,8 +85,14 @@ phases, and in what order:
   time to time. It never changes the lock file without the developer's consent.
 - **An index from modules to packages**, so that KnapSaC can suggest a package
   for a module that cannot be found.
-- **Build modes and options for `sac2c`** in the configuration file, if phase 10
-  leaves them out of the first version.
+- **Build modes and options for `sac2c`** in the configuration file. They are
+  not in the first version, and would become part of what identifies a build in
+  the cache.
+- **Workspaces** of several packages that are built together, as in Cargo.
+  Until then, packages that are developed together use path dependencies.
+- **A command that bundles an executable** with all the dynamically linked
+  libraries that it uses, so that it can be distributed easily. Programs now
+  find their module libraries in the cache through the `rpath`.
 
 Aliases are not possible without large changes to `sac2c`, because it knows
 modules only by their name (see [phase 10](plan/phase-10.md)).

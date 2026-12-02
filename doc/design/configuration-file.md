@@ -1,23 +1,281 @@
 # The configuration file
 
-> **Outline.** Step 10D3 designs this page.
+`KnapSaC.toml` describes a package: its name, its libraries, its executables and
+its dependencies. People write it, and it is in Git. KnapSaC changes it only
+when asked to, and keeps everything else in it. The versions that are actually
+used are in the [lock file](versions-and-lock-file.md).
 
-`KnapSaC.toml` describes a package. People write it, and it is in Git.
-KnapSaC changes it only when asked to, and keeps everything else in it. The
-versions that are actually used are in the
-[lock file](versions-and-lock-file.md).
+Every project is a package, so every project has a `KnapSaC.toml` in its root
+directory. `knapsac init` [creates one](#knapsac-init).
 
-## To design
+## An example
 
-- The package's name and version.
-- Its modules, or how KnapSaC finds them. `sac2c` treats a file that starts with
-  `module` or `class` as a module.
-- Its executables.
-- Its dependencies: from the [package index](package-index.md), from Git with
-  `git = "…"`, and from a path with `path = "…"`. Each has a version requirement
-  (see [versions](versions-and-lock-file.md)).
-- Whether build modes and options for `sac2c` are in the first version, or stay
-  in [unplanned work](../dev/unplanned-work.md#later-features).
-- Whether a project has to be a package, and how a workspace with several
-  packages works, if at all.
-- `knapsac new`.
+```toml
+[package]
+name = "matrix"
+
+[[library]]
+name = "linalg"
+dir = "src/linalg"
+
+[[library]]
+name = "solvers"
+dir = "src/solvers"
+
+[[executable]]
+name = "bench"
+main = "src/bench.sac"
+
+[dependencies]
+fft = "0.3"
+blas = { git = "https://gitlab.com/sac/numerics.git", git-path = "blas", version = "1.2" }
+utils = { relative-path = "../utils" }
+```
+
+This package has two libraries and one executable. It depends on `fft` from the
+[package index](package-index.md), on `blas` from a subdirectory of a Git
+repository, and on `utils`, which is next to the project on this machine.
+
+## General rules
+
+- **The format is TOML.** The file is always called `KnapSaC.toml`.
+- **Unknown tables and fields are errors**, with the line and the field. A
+  misspelled `[dependecies]` must not silently remove every dependency.
+- **Paths** in the file use `/`, and are relative to the directory of the
+  `KnapSaC.toml` that contains them, except `absolute-path`. A relative path
+  must stay inside the package (no `..`), except `relative-path`.
+- **Names** of packages, libraries and executables consist of lowercase ASCII
+  letters, digits, `-` and `_`. They start with a letter and are at most 64
+  characters long. Names are compared exactly.
+
+## `[package]`
+
+| Field | Required | Meaning |
+|---|---|---|
+| `name` | yes | The package's name. A dependency on the package uses this name. |
+
+```toml
+[package]
+name = "matrix"
+```
+
+**There is no `version` field.** A package's versions are its Git tags (see
+[versions](versions-and-lock-file.md)). A field could disagree with the tag, such
+as a tag `v1.3.0` on a commit whose file says `1.2.0`. The project itself and a
+path dependency need no version.
+
+## Libraries and executables
+
+A package declares each library and executable that it contains. KnapSaC does
+not guess them from the directory layout, as Cargo does. A package has at least
+one library or executable.
+
+### `[[library]]`
+
+A library is a group of modules in one directory.
+
+| Field | Required | Meaning |
+|---|---|---|
+| `name` | yes | The library's name, unique in the package. |
+| `dir` | yes | The directory that holds the library's modules. |
+
+```toml
+[[library]]
+name = "linalg"
+dir = "src/linalg"
+```
+
+- **Every file `<dir>/**/<Module>.sac` is a module called `<Module>`**, also in
+  subdirectories. The subdirectories only organize the files, because module
+  names are global in SaC. `sac2c` warns when module `Foo` is not in a file
+  called `Foo.sac` (`FMGRsetFileNames` in `global/filemgr.c`), so KnapSaC can
+  know the module names before it builds anything. It needs them to detect
+  [clashes](versions-and-lock-file.md#decided).
+- **A file in a library's directory that is not a module is an error**, which
+  the build reports when `sac2c` makes no tree for it.
+- **Module names are unique in the package**, across all its libraries. The
+  directories of two libraries must not overlap.
+
+### `[[executable]]`
+
+An executable is built from one program.
+
+| Field | Required | Meaning |
+|---|---|---|
+| `name` | yes | The executable's name, unique in the package. |
+| `main` | yes | The SaC file with the program. |
+
+```toml
+[[executable]]
+name = "bench"
+main = "src/bench.sac"
+```
+
+`main` must not be in a library's directory, because every file there is a
+module. A program can use the modules of every library of its own package.
+
+## `[dependencies]`
+
+Each key is the name of a package, and must equal the `name` in that package's
+`[package]` table. A dependency cannot be renamed, because `sac2c` knows modules
+only by their name, so a different name would only hide which package is meant.
+
+A dependency gives **all libraries of the package**, and never its executables.
+Which modules a program uses is decided by `use` and `import` in the SaC code.
+[Clashes](versions-and-lock-file.md#decided) are checked across all modules of a
+package.
+
+A dependency comes from one of three places:
+
+| Source | Example | Version |
+|---|---|---|
+| The package index | `fft = "0.3"`, or `fft = { version = "0.3" }` | required |
+| A Git repository | `fft = { git = "https://gitlab.com/x/fft.git", version = "0.3" }` | required |
+| A path on this machine | `utils = { relative-path = "../utils" }` or `utils = { absolute-path = "/home/me/utils" }` | none |
+
+| Field | Meaning |
+|---|---|
+| `version` | A version requirement, with Cargo's meaning: `"1.2"` means `^1.2`, and `=` gives an exact version (see [versions](versions-and-lock-file.md)). |
+| `git` | The URL of the Git repository. |
+| `git-path` | Only with `git`: the package's directory inside the repository. The default is `.`, the repository's root. |
+| `relative-path` | The package's directory, relative to the directory of this `KnapSaC.toml`. |
+| `absolute-path` | The package's directory, as an absolute path. |
+
+- **A dependency from the index** gets the location of its repository and the
+  package's directory in it from the [package index](package-index.md).
+- **A dependency from Git** uses the tags of that repository as versions.
+  Whether a dependency can also name a branch or a commit is decided on
+  [versions and the lock file](versions-and-lock-file.md).
+- **A path dependency** is used as it is on disk, with no version. It must have
+  its own `KnapSaC.toml`.
+- **Only the project and its path dependencies may have path dependencies.** A
+  package from the index or from Git with a path dependency is an error, because
+  the path would not exist on another machine. Packages in one repository that
+  depend on each other do so through the index or through Git, with a version.
+- **Exactly one of** `git`, `relative-path` and `absolute-path` may be given,
+  or none for a package from the index.
+
+Modules that `sac2c` finds through `sac2crc`, such as the standard library, are
+not declared.
+
+## Not in the first version
+
+- **Build modes and options for `sac2c`.** `sac2c`'s defaults are used. Options
+  would become part of what identifies a build in the
+  [central cache](central-cache.md), and are in
+  [unplanned work](../dev/unplanned-work.md#later-features).
+- **Workspaces** of several packages that are built together. Packages that are
+  developed together use path dependencies. Workspaces are in
+  [unplanned work](../dev/unplanned-work.md#later-features).
+
+## `knapsac init`
+
+```text
+knapsac init [--path <dir>] [--name <name>] [--lib] [--no-git] [--existing add|wipe]
+```
+
+`knapsac init` makes a directory into a new project.
+
+| Option | Meaning |
+|---|---|
+| `--path <dir>` | The project's directory. The default is the current directory. If it does not exist, KnapSaC creates it; its parent must exist. |
+| `--name <name>` | The package's name. The default is the base name of the project's directory. If that is not a valid name, the error suggests `--name`. |
+| `--lib` | Create a library instead of an executable. |
+| `--no-git` | Do not run `git init`. |
+| `--existing add` or `--existing wipe` | What to do with a directory that is not empty, without asking. |
+
+### What it creates
+
+Without `--lib`, for the name `matrix`:
+
+```toml
+# KnapSaC.toml
+[package]
+name = "matrix"
+
+[[executable]]
+name = "matrix"
+main = "src/main.sac"
+
+[dependencies]
+```
+
+```c
+// src/main.sac
+int main()
+{
+    return 42;
+}
+```
+
+With `--lib`, a library with one module instead. The module's name is the
+package's name in CamelCase: each part between `-` and `_` starts with a
+capital, so `my-matrix` becomes `MyMatrix`.
+
+```toml
+# KnapSaC.toml
+[package]
+name = "my-matrix"
+
+[[library]]
+name = "my-matrix"
+dir = "src"
+
+[dependencies]
+```
+
+```c
+// src/MyMatrix.sac
+module MyMatrix;
+
+export all;
+
+int answer()
+{
+    return 42;
+}
+```
+
+### Git
+
+Unless `--no-git` is given, KnapSaC runs `git init` in the project's directory,
+unless that directory is already inside a Git working tree. When it ran
+`git init`, it also writes a `.gitignore` with the line `/target/`, the
+project's build directory (see [building](building-and-running.md)).
+`KnapSaC.lock` is not ignored, because it belongs in Git.
+
+### A directory that is not empty
+
+An empty directory is used without asking. If the directory is not empty,
+KnapSaC asks what to do:
+
+1. **Add the project to it.** KnapSaC never overwrites a file. If
+   `KnapSaC.toml` exists, `init` fails, because the directory is already a
+   package. If another file that it would create exists, such as
+   `src/main.sac`, `init` fails before it writes anything. An existing
+   `.gitignore` gets the line `/target/` if it does not have it yet.
+2. **Wipe it and put the project there.** This deletes everything in the
+   directory, including `.git`, and cannot be undone. KnapSaC first shows what
+   it will delete: the number of files and directories, and whether a Git
+   repository with uncommitted changes is among them. It then asks once more.
+3. **Cancel.** Nothing changes.
+
+Without a terminal, KnapSaC does not ask. `init` then fails, unless
+`--existing add` or `--existing wipe` gives the answer.
+
+### Failures
+
+If any part fails, such as `git init`, KnapSaC removes what it created: the
+directory if it created it, and otherwise the files and the `.git` directory
+that it wrote. Lines added to an existing `.gitignore` are removed again. After
+a wipe, the deleted files cannot be restored.
+
+## Not chosen
+
+- **Modules and programs found from the directory layout**, as Cargo finds
+  `src/lib.rs` and `src/bin/`. A package can hold several libraries and
+  executables, a bit like in Cabal, and declaring them keeps one way to do it.
+- **A `version` field**, which could disagree with the tag.
+- **Renaming a dependency**, as Cargo's `package = "…"` does.
+- **`knapsac new`**, Cargo's command for a new directory. `knapsac init --path`
+  does the same.

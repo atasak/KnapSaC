@@ -28,7 +28,9 @@
 ## To design
 
 - The fields of `KnapSaC.lock`, with examples.
-- The format of tags, and what happens to tags that are not versions.
+- The format of tags, and what happens to tags that are not versions. A
+  repository can hold several packages, so a tag such as `v1.2.3` could apply to
+  all of them. Tags per package, such as `fft-v1.2.3`, avoid that.
 - How versions are chosen, and when the lock file changes.
 - What `knapsac update` does.
 - How a conflict is reported, including two packages with a module with the same

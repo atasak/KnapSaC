@@ -17,10 +17,10 @@ sections of the thesis.
 
 ## The design in brief
 
-A developer describes a package in `KnapSaC.toml`: its name, its version and its
-dependencies. `knapsac build` chooses a version of each dependency, records the
-choice in `KnapSaC.lock`, downloads and builds what is missing, and then calls
-`sac2c` with the locations of the builds.
+A developer describes a package in `KnapSaC.toml`: its name, its libraries and
+executables, and its dependencies. `knapsac build` chooses a version of each
+dependency, records the choice in `KnapSaC.lock`, downloads and builds what is
+missing, and then calls `sac2c` with the locations of the builds.
 
 ```mermaid
 flowchart TB
@@ -52,9 +52,10 @@ The main ideas are:
 - **KnapSaC calls `sac2c`, and `sac2c` does not call KnapSaC**, as Cargo calls
   `rustc`. KnapSaC passes the locations of the dependencies' builds as options.
   The first version needs no changes to `sac2c`.
-- **Every dependency is a package.** A package is a Git repository with a
-  `KnapSaC.toml`. Modules that `sac2c` finds through `sac2crc`, such as the
-  standard library, keep working without being declared.
+- **Every dependency is a package.** A package is a directory with a
+  `KnapSaC.toml`, usually in a Git repository. Modules that `sac2c` finds
+  through `sac2crc`, such as the standard library, keep working without being
+  declared.
 - **Versions work as in Cargo.** Versions are Git tags such as `v1.2.3`, and
   version requirements have Cargo's meaning.
 - **A build uses one version of each package**, because SaC cannot use two
@@ -73,11 +74,15 @@ The main ideas are:
 - **Module**: a SaC file that starts with `module` or `class`. `sac2c` knows a
   module only by its name.
 - **Program**: a SaC file that is not a module. It is built into an executable.
-- **Package**: a Git repository, or a directory, with a `KnapSaC.toml`. It
-  contains modules, programs or both, and depends on other packages. See
+- **Package**: a directory with a `KnapSaC.toml`, in a Git repository or on
+  this machine. One repository can hold several packages. A package contains
+  libraries, executables or both, and depends on other packages. See
   [the configuration file](configuration-file.md).
+- **Library**: a group of modules in one directory of a package. A dependency
+  on a package gives all its libraries.
+- **Executable**: a program of a package, which KnapSaC builds and runs.
 - **Project**: the package that a developer works on, in its own directory.
-  Whether every project must be a package is decided in 10D3.
+  Every project is a package.
 - **Version**: a Git tag of a package, and a **version requirement**: which
   versions of a dependency are allowed. See
   [versions and the lock file](versions-and-lock-file.md).
@@ -91,7 +96,7 @@ The [glossary](../glossary.md) lists all terms.
 | Page | Contents |
 |---|---|
 | [Design rationale](rationale.md) | Goals, problems, requirements, decisions, and the differences from the thesis |
-| [The configuration file](configuration-file.md) | `KnapSaC.toml` and `knapsac new` |
+| [The configuration file](configuration-file.md) | `KnapSaC.toml` and `knapsac init` |
 | [Versions and the lock file](versions-and-lock-file.md) | `KnapSaC.lock`, choosing versions, conflicts and `knapsac update` |
 | [The central cache](central-cache.md) | Where source code and builds of dependencies are kept, and how they are downloaded |
 | [The package index](package-index.md) | The file on the SaC website that lists packages |
