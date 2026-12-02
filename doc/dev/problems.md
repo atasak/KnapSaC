@@ -12,7 +12,7 @@ This page has four separate parts:
    These do **not** affect the current code.
 
 **The old code is not fixed.** KnapSaC [starts over](roadmap.md#decision), and
-step 3I6 in [phase 3](plan/phase-3.md) removes it. The new code must avoid the
+step 3I6 in [phase 11](plan/phase-11.md) removes it. The new code must avoid the
 problems on this page. The steps in the plan name the ones that matter most to
 them. "Problem 1" in a step means a confirmed defect, unless the step says that
 it is a problem of the refactor branch.

@@ -40,12 +40,12 @@ is also not a known failure.
 
 Formatting, Clippy and API documentation fail because of Rust code from before
 phase 1. Step 3I4 fixes this, because there is
-[no coding in phases 1 and 2](../claude.md#steps-and-phases) unless the phase
-needs it. **Until 3I4 is done:**
+[no coding in phases 1, 2 and 10](../claude.md#steps-and-phases) unless the
+phase needs it. **Until 3I4 is done:**
 
 - These failures do not block a step, the *All checks* item or the wrap-up in
-  phases 1 and 2. In phase 3, they do not block the steps before 3I4. Phase 3
-  itself can only be completed without them.
+  phases 1, 2 and 10. In phase 11, they do not block the steps before 3I4. Phase
+  11 itself can only be completed without them.
 - They are still reported as **FAILED**, never as passed.
 - **New failures are not known failures**, also in these three checks. The rules
   for other failures, and how to compare the output, are in

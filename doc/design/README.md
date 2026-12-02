@@ -1,5 +1,11 @@
 # Design
 
+> **This design is being replaced.** KnapSaC becomes a package manager for SaC
+> only, which works like Cargo does for Rust.
+> [Phase 10](../dev/plan/phase-10.md) records the decisions so far and rewrites
+> these pages. Until then, they describe the previous design, and the decisions
+> in phase 10 take precedence where the two differ.
+
 This section is the **source of truth** for the design of KnapSaC. It started
 from Job Cuppen's master's thesis, *Language-Agnostic Dependency Management*
 (version of 6 June 2023), which is now background. You do not need to have read

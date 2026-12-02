@@ -35,7 +35,7 @@ released until it is ready. Anything may be removed before the first release.
 support crate in `src/test_support`. It was written recently, and does not use
 the library. The old code stays in Git's history.
 
-Step 3I6 in [phase 3](plan/phase-3.md) removes the old library and program with
+Step 3I6 in [phase 11](plan/phase-11.md) removes the old library and program with
 their tests. Keep the branches for reference until the rewrite is finished, but
 do not merge them or copy code from them directly. **The new code must avoid the
 [known problems](problems.md) of the old code and the branch.**

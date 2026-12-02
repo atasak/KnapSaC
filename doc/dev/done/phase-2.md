@@ -36,7 +36,7 @@ phase 3 or later. Formatting, Clippy and API documentation may still have their
   passes on its own, `cargo test --workspace` passes twice in a row, the results
   are in [What is implemented](../implemented.md), and the ban is removed.
 
-Steps 2I2 and 2I4 change KnapSaC's code, so they are in [phase 3](../plan/phase-3.md).
+Steps 2I2 and 2I4 change KnapSaC's code, so they are in [phase 3](../plan/index.md).
 Step 2I3 is now in [unplanned work](../unplanned-work.md#automatic-checks).
 
 - [x] **Full review** (*Procedures* in doc/dev/claude.md).

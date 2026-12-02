@@ -67,47 +67,33 @@ already decided:
 
 ## Before the first release
 
-Until the first release, the registry format can change without converting older
-registries. Before that release, decide how later versions handle older formats,
-so that recorded choices are not lost. Plan a step for what this needs. KnapSaC is
-not released until it is ready.
+Until the first release, the formats of the cache, `KnapSaC.toml` and
+`KnapSaC.lock` can change without converting older files. Before that release,
+decide how later versions handle older formats, so that lock files keep working.
+Plan a step for what this needs. KnapSaC is not released until it is ready.
 
 ## Later features
 
-These belong to the
-[long-term direction](../design/limitations-and-future-work.md#long-term-direction).
-After [phase 8](plan/phase-8.md), decide with the user which of them become phases,
-and in what order. This order is suggested:
+These come after the first version. Decide with the user which of them become
+phases, and in what order:
 
-1. **Build and run commands**, with build modes and compiler flags in the
-   configuration file. These only need local packages and a backend. The build
-   command asks its questions in the terminal in which it was started.
-2. **The package index**, with the update command, reminders or automatic checks,
-   notices about new versions, and the index from modules to packages.
+- **Changes to `sac2c`**, such as
+  [linking by absolute path](../design/sac-compiler-integration.md#change-v-link-by-absolute-path),
+  so that the linker cannot choose a library with the same name from another
+  directory.
+- **An update check**, which reminds the user of newer versions, or runs from
+  time to time. It never changes the lock file without the developer's consent.
+- **An index from modules to packages**, so that KnapSaC can suggest a package
+  for a module that cannot be found.
+- **Build modes and options for `sac2c`** in the configuration file, if phase 10
+  leaves them out of the first version.
 
-Automatic downloads can follow the build and run commands without waiting for the
-package index, because lock files already contain the versions and locations.
-The **history of choices** is separate. So are **aliases**, which also depend on
-what 3D10 finds.
+Aliases are not possible without large changes to `sac2c`, because it knows
+modules only by their name (see [phase 10](plan/phase-10.md)).
 
 ## Optional features
 
-These are ideas from the thesis. They are **not** needed to complete the plan.
-The [full list](../design/limitations-and-future-work.md#future-work) gives more
-detail:
+These are ideas from the thesis. They are **not** needed to complete the plan:
 
-- Offer packages from online sources in search results, and install the chosen
-  package (§13.2). This goes further than the [later features](#later-features),
-  because `resolve` never uses the network.
-- Support packages and package modules in `remove` (§13.3.2). First decide what
-  should happen to modules that depend on them. The concept allows this, but
-  there is
-  [no command for it](../design/command-line-interface.md#operations-without-a-command).
-- Try KnapSaC with other compilers, or as a system package manager (§13.4).
-- Study other package managers (§13.5) and work on a common standard (§13.6).
-- Check versioning rules automatically (§11.0.1, ch. 12), or use constraint
-  solvers (§11.1.2).
-
-The thesis also lists three improvements that are **already planned**: linking
-by absolute path (§13.1, step 6I4), correct renaming (§13.3.1, step 4I1), and
-completing and testing package dependencies (§13.3.3, steps 5I4, 5I8 and 6I3).
+- Check versioning rules automatically (§11.0.1, ch. 12).
+- Study other package managers (§13.5).

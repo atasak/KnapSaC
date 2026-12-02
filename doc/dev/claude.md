@@ -30,8 +30,9 @@ mean the user; "you" means the AI.
 - **No implementation before the design check.** This includes fixes for bugs
   found during design work, which become implementation steps. It does not apply
   to a phase without a design check.
-- **No coding in phases 1 and 2**, unless the phase itself cannot be completed
-  without it. Changes and fixes to KnapSaC's code start in phase 3. Until then,
+- **No coding in phases 1, 2 and 10**, unless the phase itself cannot be
+  completed without it. Changes and fixes to KnapSaC's code start in phase 11.
+  Until then,
   some [known failures](procedures/all-checks.md#known-failures) are allowed.
 - **Keep steps small.** A step is one coherent piece of work with its tests and
   documents. Split it if it turns out to need a decision.

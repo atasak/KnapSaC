@@ -15,10 +15,8 @@ is clearly better, for example by using named fields instead of arrays. The
 registry has a **format version**, which the thesis does not have. KnapSaC gives
 a clear error for an unknown format, and never overwrites that file. Each choice
 is also stored [with its candidates](dependency-resolution.md#resolving-a-module-name).
-Step 3D4 in [phase 3](../dev/plan/phase-3.md) designs the format, except for
-packages. **The format for packages is not final.** It is designed in
-[phase 5](../dev/plan/phase-5.md), which may change the format version. The
-examples below do not include these changes yet.
+**The format is not final**, and the examples below do not include these changes
+yet. [Phase 10](../dev/plan/phase-10.md) replaces the registry.
 
 ## Top level
 
