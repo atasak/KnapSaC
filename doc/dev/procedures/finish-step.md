@@ -68,6 +68,8 @@ not apply to a check that did not run, or whose tool is missing
 3. **Look at `git status` and the diff of each file.** Leave out changes that are
    not part of the step. If a file also contains someone else's changes, ask the
    user.
+   A step taken up again from a stash also commits the stash's files (see
+   [running a phase](implement.md#waiting-for-a-decision)).
 4. **Add new files by path**, with `git add <files>`.
 5. **Commit by path**, with `git commit -m "<message>" -- <files>`. For a longer
    message, write it to a file in `target/claude/implement/` or

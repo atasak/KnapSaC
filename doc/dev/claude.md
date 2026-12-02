@@ -65,9 +65,10 @@ In Claude Code, each procedure is also a skill with the same name.
 | [Full review](procedures/full-review.md) (`/full-review`) | When a phase's implementation steps are done |
 | [All checks](procedures/all-checks.md) (`/all-checks`) | During the full review, and at the *All checks* item |
 | [Wrap-up](procedures/wrap-up.md) (`/wrap-up`) | After *All checks* |
+| [Running a phase](procedures/implement.md) (`/implement`) | When I ask for it, once a phase's design check is done |
 
-Running a whole phase unattended and working in parallel sessions are **not**
-part of this workflow yet. See [unplanned work](unplanned-work.md#workflow).
+Working in parallel sessions is **not** part of this workflow yet. See
+[unplanned work](unplanned-work.md#workflow).
 
 ## Discussing things
 
@@ -177,7 +178,8 @@ part of this workflow yet. See [unplanned work](unplanned-work.md#workflow).
 ## Work sessions
 
 - **Use a fresh context for each implementation step.** I clear the context after
-  a step is handed over. Design work and discussions of findings stay in the same
+  a step is handed over. When [running a phase](procedures/implement.md), each
+  step gets its own subagent. Design work and discussions of findings stay in the same
   session until everything is decided.
 - **Do not leave anything important only in the conversation.** Before you hand
   over a step, record decisions in the design or phase file, findings in

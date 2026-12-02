@@ -14,6 +14,9 @@ This completes a phase after its *All checks* item. In Claude Code: `/wrap-up`.
    ignores it, so it cannot show what changed. Look for settings that you cannot
    explain from the steps or the user's decisions. Tools can change both settings
    files. Report unexpected changes to the user. Do not undo them.
+   - **List the stashes** of [running a phase](implement.md) with
+     `git stash list`. Give the user the ones of ticked steps, who drops them.
+     Keep a stash of an open step, or one that is not clearly from this phase.
 4. **Update the pages about the code.** Check that
    [What is implemented](../implemented.md), [Known problems](../problems.md) and
    [The current code](../README.md) describe the new situation.
