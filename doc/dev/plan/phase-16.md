@@ -6,7 +6,7 @@ design steps or design check, because [phase 10](phase-10.md) designs it. Tests
 never use the real index or the network: they give the library a local file, or
 a local HTTP server that the test starts.
 
-- [ ] 16I1: **Reading the index** (10D7; after 13I1). Read the index from the
+- [ ] 16I1: **Reading the index** (10D7, 3D11; after 13I1). Read the index from the
   location that the caller gives: a URL with `https`, or a file. Download it at
   most once per command with a conditional request, keep the copy and its `ETag`
   in `<cache>/index/` under its lock, and fall back to the copy with a warning.

@@ -16,7 +16,7 @@ Git and from a path. Phase 16 adds the package index.
 | [1: workflow](../done/phase-1.md) | The project has a workflow for developing with AI |
 | [2: safe tests](../done/phase-2.md) | The tests no longer damage files |
 | [10: the new design](phase-10.md) | The design describes KnapSaC as a package manager for SaC |
-| [11: a clean start](phase-11.md) | The old code is removed, and the new crates and checks are set up |
+| [11: a clean start](phase-11.md) | The old code is removed, and the new crate and checks are set up |
 | [12: configuration and lock files](phase-12.md) | KnapSaC reads `KnapSaC.toml` and reads and writes `KnapSaC.lock` |
 | [13: the central cache](phase-13.md) | Versions of packages are downloaded into the central cache |
 | [14: version resolution](phase-14.md) | The versions of all dependencies are chosen and locked |

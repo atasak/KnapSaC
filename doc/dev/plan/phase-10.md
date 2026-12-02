@@ -234,7 +234,7 @@ it affects, including their *Done when*.
   earlier version of this step is in the Git history, in phase 3 before commit
   `776218a`. *Done when:* the design describes this, 3I7 matches it, and every
   step that changes how files are written depends on 3I7.
-- [ ] 3D8: **Structure and tests of the new code** (10D1, 10D2, 10D3, 10D4, 10D5,
+- [x] 3D8: **Structure and tests of the new code** (10D1, 10D2, 10D3, 10D4, 10D5,
   10D6, 10D7, 10D8, 10D9, 3D11). How the
   code is divided into crates (the user decided to merge the three crates into
   one; [restricted file access](../../design/file-access.md) relies on a global

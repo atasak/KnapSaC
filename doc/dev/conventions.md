@@ -4,6 +4,26 @@ These rules apply to **new and changed code**. Existing code does not follow all
 of them yet. It is changed when a planned step touches it, not separately.
 Reviews check new and changed code against this page.
 
+## The crate
+
+- **KnapSaC is one package, `knapsac`, at the root of the repository**, without
+  a workspace. It has a library, `src/lib.rs`, and the program, `src/main.rs`,
+  which both have the name `knapsac`, and uses edition 2024. The program only
+  reads the command line and the environment, calls the library, and prints the
+  results and errors. Everything else is in the library.
+- **`build.rs` and `vendor/sac2c/`**, the Git submodule with `sac2c`'s source
+  code, make the [table of `sac2c`'s options](../design/sac2c-options.md#the-table).
+- **The module `knapsac::testing` holds `TestDir`** and the other help for
+  tests. It only exists without the feature `real-directories`, so builds for
+  real use do not contain it. It is part of the library rather than a separate
+  crate, because a separate crate would need `knapsac` as a dependency. Cargo
+  would then build `knapsac` twice for its unit tests, each copy with its own
+  [set of test directories](../design/file-access.md#the-test-directories), and
+  `TestDir` would fill the wrong one.
+- **`knapsac::testing` adds no dependencies.** `TestDir` makes its directory
+  with `std`, and runs `git` with the same code as the rest of KnapSaC. A
+  library that only tests use, such as `proptest`, is a development dependency.
+
 ## Formatting and warnings
 
 - Code is formatted with `rustfmt`.
@@ -19,14 +39,26 @@ Reviews check new and changed code against this page.
 - **Errors keep their cause**, and name the file, module or command involved. For
   example, missing permissions are not reported as a missing file.
 - **Check the result of every external command**, not only whether it started.
+- **The library's errors are typed.** Each area, such as the configuration
+  file, the lock file, the cache, Git, the index, building and
+  [file access](../design/file-access.md), has its own error enum, written with
+  `thiserror`. The enum `knapsac::Error` contains them all. A variant keeps the
+  error that caused it as its `source`, so that tests can check for a specific
+  error.
+- **The program turns an error into the
+  [form of the design](../design/command-line-interface.md#errors-and-warnings)**:
+  the `error:` line, the details and the causes, and the
+  [exit code](../design/command-line-interface.md#exit-codes). It does not use
+  `anyhow` or a similar library, which would hide which error it was.
 
 ## Files and data
 
 - **Check everything before changing anything.** An operation that fails does
-  not report success or leave the registry half-changed.
+  not report success or leave the cache or a project half-changed.
 - **Never overwrite a file that KnapSaC does not recognize as its own.**
-- **Code receives the registry path from its caller.** Library code never
-  chooses a path in the home directory itself.
+- **Code receives the location of the cache from its caller.** Library code
+  never chooses a path in the home directory itself. Only the program reads
+  `KNAPSAC_HOME` and the other environment variables.
 
 ## Types
 
@@ -39,30 +71,29 @@ Reviews check new and changed code against this page.
 - **Tests of `foo.rs` are in `foo_test.rs`** next to it. The parent module
   declares them with `#[cfg(test)] mod foo_test;`. They use the module's
   non-private interface. Do not split a test file by topic.
-- **Each test uses its own new temporary directory**, also in documentation
-  tests. If it uses the program or Git, this directory is outside every
-  repository. Tests never use fixed names in a shared directory. They do not
-  depend on other tests or on their order.
-- **Tests do not use the network, the user's registry or the user's Git
-  settings.** They set the registry path explicitly. Git tests use temporary
-  local repositories, also as remotes. Before each operation that uses a
-  repository, they check that Git finds the intended repository root, or none if
-  there should be no repository.
-    - **Exception:** `libgit2` may read the user's and system's Git settings,
-      because `git2` can only prevent this with `unsafe` code. They must not
-      affect what a test checks, or make a clone use another location. The test
-      support crate in `src/test_support` checks the remote's settings before a
-      clone. Tests use it to create their directories and repositories.
-    - **Accepted risk:** this check can miss conditional settings (`includeIf`)
-      that only apply to the clone, because libgit2 compares them with each
-      repository's own Git directory and `HEAD`. They could still make the clone
-      use another location, including the network, or write outside the test's
-      directory. This needs unusual settings. Checking another repository would
-      only reduce the risk, and preventing it needs `unsafe` code.
+- **Tests of the program are in `tests/`**, one file for each command. They run
+  the program that Cargo built (`CARGO_BIN_EXE_knapsac`), with
+  `KNAPSAC_TEST_DIR` set to the test's `TestDir`.
+- **Each test uses its own `TestDir`**, also in documentation tests. It is a
+  new temporary directory outside every repository, which is added to the
+  [set of test directories](../design/file-access.md#the-test-directories).
+  Tests never use fixed names in a shared directory. They do not depend on
+  other tests or on their order.
+- **Documentation examples that use `TestDir` show its import**,
+  `use knapsac::testing::TestDir;`, instead of hiding it with `#`. A reader
+  then sees that it is not part of the library for real use.
+- **Tests do not use the network, the user's cache, settings or index, or the
+  user's Git configuration.** They give every location explicitly, inside their
+  `TestDir`. Git tests use repositories in the `TestDir`, also as remotes, which
+  `TestDir` makes with the `git` program, without the user's configuration.
+  Before each operation that uses a repository, they check that Git finds the
+  intended repository root, or none if there should be no repository.
 - **A test for an error checks for that specific error.** A failure during setup
   must not make the test pass.
 - **Use property tests where a rule holds for many inputs.** Examples are writing
   and reading a lock file without changes, and never panicking on an invalid
   file. Keep unit tests for important examples. Add a
-  unit test for each failure that a property test finds. The library for
-  property tests is a new dependency, so it must be planned in a step first.
+  unit test for each failure that a property test finds.
+- **Property tests use `proptest`**, with its regression files turned off
+  (`failure_persistence: None`), so that it writes nothing into the source
+  tree. The unit test for each failure replaces them.

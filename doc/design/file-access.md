@@ -41,7 +41,11 @@ of them.
   variable, it stops with an error that says that this build only works in a
   test directory, and that a build for real use needs `real-directories`.
 - **Tests** add the directory of each `TestDir` when it is created, and remove
-  it when it is dropped. `cargo test` runs many tests at once in one process,
+  it when it is dropped. `TestDir` is in the library's module
+  `knapsac::testing`, which only exists without the feature, so it reaches the
+  set directly. Unit tests, documentation tests and the tests of the program in
+  `tests/` can all use it (see the
+  [conventions](../dev/conventions.md#the-crate)). `cargo test` runs many tests at once in one process,
   each with its own directory, so the set can hold several. One test could
   therefore use another test's directory, but every directory in the set is
   temporary, so no real file is touched.
@@ -139,6 +143,10 @@ What is not checked:
   process, each with its own directory.
 - **A directory per thread.** The threads that KnapSaC starts would not inherit
   it.
+- **`TestDir` in a separate test support crate.** That crate would need
+  `knapsac` as a dependency, and `knapsac` would use it in its own tests. Cargo
+  then builds two copies of `knapsac` for the unit tests, each with its own
+  set, and `TestDir` would add its directory to the wrong one.
 - **A command-line option for the directory.** It would appear in the help of
   every user's KnapSaC.
 - **Setting `HOME` for `sac2c`.** It would then not find `~/.sac2crc` and the

@@ -5,7 +5,7 @@ file. It has no design steps or design check, because [phase 10](phase-10.md)
 designs it. The steps are a starting point, which phase 10 revises. It adds a
 *Done when* to each step.
 
-- [ ] 14I1: **Choosing versions** (10D5; after 12I2, 13I4). Find the versions
+- [ ] 14I1: **Choosing versions** (10D5, 3D8; after 12I2, 13I4). Find the versions
   of a package from its tags, with both forms of tags, and the warnings and
   errors of the design for tags that are not versions of it. Choose one version
   of each package that fits all requirements, the highest first, with Cargo's

@@ -16,16 +16,17 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   reading what was written changes nothing. Finding a library's modules on disk
   is part of this step. *Done when:* every example and rule in the design has a
   test that passes, including a file for each error.
-- [ ] 12I2: **The lock file** (10D5; after 12I1). Read and write
+- [ ] 12I2: **The lock file** (10D5, 3D8; after 12I1). Read and write
   `KnapSaC.lock` with the
   [fields](../../design/versions-and-lock-file.md#fields) of the design, for the
   project, packages from the index and from Git with a version, a branch or a
   `rev`, and path dependencies. Write it sorted, through a temporary file that
   is renamed. *Done when:* tests show that the example in the design is read and
-  written back unchanged, that the same packages in another order give the same
+  written back unchanged, a property test checks that writing and reading any
+  lock file changes nothing, that the same packages in another order give the same
   file, that a lock file with another `version` or one that cannot be read gives
   the errors of the design, and that an interrupted write leaves the old file.
-- [ ] 12I4: **The rules of every command** (10D8; after 3I4, 3I7). Set up the
+- [ ] 12I4: **The rules of every command** (10D8, 3D8; after 3I4, 3I7). Set up the
   program's commands and the rules of the
   [command-line page](../../design/command-line-interface.md): the global
   options `--quiet`, `--verbose`, `--color` and `--version`, finding the project
@@ -38,7 +39,7 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   subdirectory and its absence gives the error that suggests `knapsac init`,
   that `knapsac` without a command and an unknown option exit with 2, and that
   an error exits with 1.
-- [ ] 12I3: **`knapsac init`** (10D3; after 12I1, 12I4, 3I7). Make a directory into
+- [ ] 12I3: **`knapsac init`** (10D3, 3D11; after 12I1, 12I4, 3I7). Make a directory into
   a new project, as the
   [design](../../design/configuration-file.md#knapsac-init) describes: its
   options, the files with and without `--lib`, `git init` and `.gitignore`, the
