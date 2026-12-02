@@ -11,6 +11,10 @@ This page has four separate parts:
 4. [Problems in `module_deps_refactor_2`](#problems-in-module_deps_refactor_2).
    These do **not** affect the current code.
 
+> **The design that this page compares the code with is the previous one**, which
+> was based on the thesis. Phase 10 replaced it. Its pages are in Git, in
+> `doc/design/` before the commit of step 10D1.
+
 **The old code is not fixed.** KnapSaC [starts over](roadmap.md#decision), and
 step 3I6 in [phase 11](plan/phase-11.md) removes it. The new code must avoid the
 problems on this page. The steps in the plan name the ones that matter most to
@@ -116,7 +120,7 @@ directory, and some cloned from GitHub. They now follow the
   depends on the order of a hash set. In the test, one entry remained.
 - **Related, found by reading:** several files in the same package can have the
   same identifier. The design requires identifiers to be
-  [unique within a package](../design/concepts-and-terminology.md#package-modules).
+  unique within a package.
 
 ### 6. Remote URLs can be lost or cause duplicate packages
 
@@ -173,16 +177,16 @@ everything. These differences have the greatest effect:
 
 | Topic | Current code | Design |
 |---|---|---|
-| Main purpose | Lists Git packages, their files and their dependency URLs | [Finds the build artifacts](../design/dependency-resolution.md) that a compiler needs |
-| Registry | `packages` is a list; there is no `items` | [`packages` and `items` are maps](../design/registry-format.md#top-level), with paths as keys |
-| Where modules are stored | In the manifest, which every search reads | In the [registry](../design/registry-format.md#packages). A [configuration file and a lock file](../design/packages-and-versioning.md#manifest) transfer package information to other machines. |
-| Dependencies | URLs that belong to a package | [Three kinds](../design/registry-format.md#dependency-entries), which belong to a module or executable |
-| `add` and `remove` | Work on Git packages | Work on [modules and executables](../design/command-line-interface.md#item-commands) |
-| Packages | No identifier, version or build information | All three, with Git tags as [versions](../design/packages-and-versioning.md#versions) |
-| Empty packages | Allowed | [Not allowed](../design/concepts-and-terminology.md#packages) |
-| Resolving | Only prints packages with any of the identifiers | One [`resolve` operation](../design/dependency-resolution.md#resolving-a-module-name), which asks the developer, remembers choices, and asks again about new candidates |
-| Compiler interface | None | [Commands](../design/command-line-interface.md), including one for `resolve` |
-| Languages | No support for calling a compiler | [Backends](../design/compiler-integration.md#backends) as plugins for each language |
+| Main purpose | Lists Git packages, their files and their dependency URLs | Finds the build artifacts that a compiler needs |
+| Registry | `packages` is a list; there is no `items` | `packages` and `items` are maps, with paths as keys |
+| Where modules are stored | In the manifest, which every search reads | In the registry. A configuration file and a lock file transfer package information to other machines. |
+| Dependencies | URLs that belong to a package | Three kinds, which belong to a module or executable |
+| `add` and `remove` | Work on Git packages | Work on modules and executables |
+| Packages | No identifier, version or build information | All three, with Git tags as versions |
+| Empty packages | Allowed | Not allowed |
+| Resolving | Only prints packages with any of the identifiers | One `resolve` operation, which asks the developer, remembers choices, and asks again about new candidates |
+| Compiler interface | None | Commands, including one for `resolve` |
+| Languages | No support for calling a compiler | Backends as plugins for each language |
 
 **The registry formats are incompatible.** Existing registries and manifests are
 not converted, because KnapSaC is not in use. An unknown format gives a clear
@@ -196,7 +200,7 @@ These were found by reading. Their practical effect was not tested.
   write directly to the file, without locks or a temporary file. An interrupted
   write could damage it. If two processes make changes at the same time, one
   change could be lost. The design
-  [does not cover this](../design/registry-format.md#gaps-and-contradictions),
+  does not cover this,
   but it matters if several compilers run at once.
 - **`initialize` does not ask for confirmation.** It immediately replaces the
   registry. This is documented in the help, so it is **intended, not a defect**. Asking first, or requiring an option such as
@@ -278,11 +282,11 @@ the branch was run.**
 11. **Adding an item again erases its data.** `Registry::add_item` in
     `src/registry/add.rs` replaces the entry, including its identifier and
     dependencies. The design does not say what
-    [repeated calls](../design/command-line-interface.md#gaps-and-contradictions)
+    repeated calls
     should do.
 12. **Renaming a module does not update dependencies on it.**
     `Registry::mark_as_module` has the problem described in
-    [the thesis](../design/limitations-and-future-work.md#implementation-limitations).
+    the thesis.
     If the module is removed later, dependencies under its old name remain.
 13. **The manifest and download are missing.** `publish` and `upload` run
     `git add manifest.json`, but no code creates or updates that file. There is
@@ -295,7 +299,7 @@ the branch was run.**
 
 15. **Package dependencies have no version.** `Dependency::Package` stores the
     package and module identifiers, but not the
-    [version](../design/registry-format.md#dependency-entries). Package lookups
+    version. Package lookups
     use only the identifier, so they cannot choose between installed versions.
 16. **Package modules cannot be fully resolved.** Public search results contain
     the module's sub-path, but not its package root, identifier or version. There

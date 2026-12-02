@@ -3,10 +3,10 @@
 KnapSaC becomes a package manager for SaC only, which works like Cargo does for
 Rust. It is no longer language-agnostic. This phase replaces the
 [design pages](../../design/README.md) with the new design, and only changes
-documents. Until it is wrapped up, the design pages still describe the previous
-design, which was based on the thesis. 10D1 sets the new structure of the pages.
-Each later step rewrites the page for its own topic, so that the old pages stay
-complete, under the warning in the overview, until they are replaced.
+documents. 10D1 sets the new structure of the pages and removes the previous
+design, which was based on the thesis. Each later step fills in the outline for
+its own topic. The SaC compiler page keeps its old contents until 10D2 rewrites
+it.
 
 The previous plan, phases 3 to 9, is replaced by this phase and the phases after
 it. Steps from that plan that are still useful keep their names, such as 3I6 in
@@ -50,7 +50,7 @@ it affects, including their *Done when*.
 
 - [x] **Design steps** (*Steps and phases* in doc/dev/claude.md).
 
-- [ ] 10D1: **Design pages and terms** (stands alone). Decide for each part of the
+- [x] 10D1: **Design pages and terms** (stands alone). Decide for each part of the
   previous design whether it is kept, and remove the rest. Decide which design
   pages are rewritten, merged or removed, and set the new structure of the pages
   in `doc/SUMMARY.md`. New topic pages start as outlines, which the later steps
@@ -60,16 +60,16 @@ it affects, including their *Done when*.
     - **These parts seem useful:**
         - the goals and problems in the rationale: name clashes, versions,
           reproducibility and safety;
-        - the [long-term direction](../../design/limitations-and-future-work.md#long-term-direction),
+        - the long-term direction,
           which already describes the package index, the update command, the
           build and run commands, and the configuration file. Aliases are not
           possible (see 10D2);
-        - the separation of the [configuration file and the lock file](../../design/packages-and-versioning.md#manifest),
+        - the separation of the configuration file and the lock file,
           and that dependencies never change without the developer's consent;
-        - [dependencies of packages](../../design/dependency-resolution.md#dependencies-of-packages)
-          and [several versions in one build](../../design/dependency-resolution.md#several-versions-in-one-build);
+        - dependencies of packages
+          and several versions in one build;
         - that a moved tag must be detected, for example by storing the commit
-          ([gaps](../../design/dependency-resolution.md#gaps-and-contradictions));
+          (gaps);
         - [linking by absolute path](../../design/sac-compiler-integration.md#change-v-link-by-absolute-path),
           as a later change to `sac2c`, and the background on how SaC finds
           modules. 10D2 uses these.

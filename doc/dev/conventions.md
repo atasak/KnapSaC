@@ -61,10 +61,8 @@ Reviews check new and changed code against this page.
       only reduce the risk, and preventing it needs `unsafe` code.
 - **A test for an error checks for that specific error.** A failure during setup
   must not make the test pass.
-- **Use property tests where a rule holds for many inputs.** Examples are saving
-  and reloading a registry without changes, never panicking on an invalid file,
-  and keeping the
-  [registry rules](../design/registry-format.md#rules-for-a-consistent-registry)
-  after any series of operations. Keep unit tests for important examples. Add a
+- **Use property tests where a rule holds for many inputs.** Examples are writing
+  and reading a lock file without changes, and never panicking on an invalid
+  file. Keep unit tests for important examples. Add a
   unit test for each failure that a property test finds. The library for
   property tests is a new dependency, so it must be planned in a step first.

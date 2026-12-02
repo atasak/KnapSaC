@@ -1,9 +1,16 @@
 # SaC compiler integration
 
+> **Old contents.** Step 10D2 rewrites this page as *The SaC compiler*: how
+> KnapSaC uses `sac2c`. Until then, it describes the previous design, in which
+> `sac2c` called KnapSaC. Changes I to IV are no longer part of the design.
+> Linking by absolute path ([change V](#change-v-link-by-absolute-path)) and the
+> [background on how SaC finds modules](#background-how-sac-finds-modules) are
+> kept.
+
 This page describes the changes to the SaC compiler, `sac2c`, that let it use
 KnapSaC (thesis ch. 10, pp. 50–55). It also covers the parts of SaC needed to
 understand them (ch. 9). The general design is in
-[Compiler integration](compiler-integration.md).
+Compiler integration.
 
 The thesis says that changes I to IV were implemented and that **change V was
 not** (§10.4). This is about the compiler in 2023, not its current state.
@@ -78,7 +85,7 @@ Registration is therefore split in two:
 *Phase 1, §10.1.2.*
 
 When checking whether a module's library exists, the compiler follows the
-[resolution procedure](dependency-resolution.md#resolving-a-module-name). That
+resolution procedure. That
 procedure differs from the thesis: if there is no recorded dependency, what
 `sac2crc` finds is always one of the candidates. The steps below are **the
 version in the thesis**. In KnapSaC, one `resolve` operation replaces steps 1 to
@@ -161,7 +168,7 @@ used, and solves the problems from §9.4.1.
 |---|---|---|
 | Name clashes | The developer chooses between modules with the same name, and the choice is stored. | Change V is needed to make the linker follow the choice. One program still cannot use two modules with the same name directly. |
 | Versions | Versions of a package can be installed side by side, and a dependency stores one version. | SaC has no versions and uses one module per name (§9.4.2). Dependencies on package modules were not tested (§13.3.3). |
-| Reproducibility | Stored choices and package manifests replace part of the manual work described in §9.4.3. | [Guarantees](dependency-resolution.md#reproducibility) depend on the kind of module. Compiler settings are not stored, except the output option for packages. |
+| Reproducibility | Stored choices and package manifests replace part of the manual work described in §9.4.3. | Guarantees depend on the kind of module. Compiler settings are not stored, except the output option for packages. |
 
 The table combines chapters 7, 9, 10 and 13. Although chapter 10 says it will
 show how KnapSaC tackles the three problems, it does not discuss each one.
@@ -169,7 +176,7 @@ show how KnapSaC tackles the three problems, it does not discuss each one.
 ## Gaps and contradictions
 
 Problems that also apply to other compilers are listed in
-[Dependency resolution](dependency-resolution.md#gaps-and-contradictions). They
+Dependency resolution. They
 include the wrong `has` command, adding package modules, choice 0 and prompts.
 These are specific to SaC:
 
@@ -178,7 +185,7 @@ These are specific to SaC:
   `add`. `has by-source` fits this purpose.
 - **Changed output directory.** Change I does nothing if the file is already
   registered. The thesis does not say how to store a new output directory, which
-  [§7.4.2 requires](dependency-resolution.md#gaps-and-contradictions).
+  §7.4.2 requires.
 - **Compiling package modules.** The thesis does not say how change I recognizes a
   file that belongs to a package. Adding it as an item would register it twice.
 - **Failed parsing.** A module first counts as an executable. The thesis does not

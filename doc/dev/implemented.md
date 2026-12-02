@@ -6,6 +6,10 @@ test support crate.
 [The current code](README.md#what-was-audited) identifies the version that was
 audited, explains the method, and covers the refactor branches.
 
+> **The design that this page compares the code with is the previous one**, which
+> was based on the thesis. Phase 10 replaced it. Its pages are in Git, in
+> `doc/design/` before the commit of step 10D1.
+
 | Status | Meaning |
 |---|---|
 | **Works** | Normal use was tried with the program and worked. This does not mean that edge cases are correct. |
@@ -91,39 +95,39 @@ Packages are printed in no fixed order.
 
 | Design feature | Status | Current behaviour |
 |---|---|---|
-| [Registry format](../design/registry-format.md) | **Partial** | A JSON file can be saved and loaded, but has a different structure: a list of packages under `packages`, and no `items`. The path can be configured. |
-| [Standalone modules](../design/concepts-and-terminology.md#standalone-modules) | **Missing** | Modules exist only inside packages. |
-| [Executables](../design/concepts-and-terminology.md#executables) | **Missing** | |
-| [Stray modules](../design/concepts-and-terminology.md#stray-modules) | **Missing** | |
-| [Package modules](../design/concepts-and-terminology.md#package-modules) | **Partial** | Have an identifier and a relative path, but no output location or dependencies. |
-| [Dependencies](../design/dependency-resolution.md) | **Partial** | A package has a set of URLs. The design instead stores the dependencies of each module or executable. |
+| Registry format | **Partial** | A JSON file can be saved and loaded, but has a different structure: a list of packages under `packages`, and no `items`. The path can be configured. |
+| Standalone modules | **Missing** | Modules exist only inside packages. |
+| Executables | **Missing** | |
+| Stray modules | **Missing** | |
+| Package modules | **Partial** | Have an identifier and a relative path, but no output location or dependencies. |
+| Dependencies | **Partial** | A package has a set of URLs. The design instead stores the dependencies of each module or executable. |
 | Resolving dependencies and remembering choices | **Missing** | |
-| [Package identity](../design/packages-and-versioning.md#identity) | **Partial** | Uses the local path and an optional URL. There is no package identifier. |
-| [Versions and publishing](../design/packages-and-versioning.md#versions) | **Missing** | |
-| [Building modules](../design/packages-and-versioning.md#building-modules) | **Missing** | No compiler settings are stored, and no compiler is called. |
-| [Configuration file and lock file](../design/packages-and-versioning.md#manifest) | **Missing** | The old `manifest.json` stores modules and dependency URLs. It has no package identifier, version or `language`, and an existing manifest is never imported. |
-| [Create](../design/packages-and-versioning.md#create) | **Missing** | `add` registers a repository. It does not turn modules into a package, create a Git repository, or check that the package has modules. |
-| [Upload](../design/packages-and-versioning.md#upload) | **Missing** | |
-| [Download](../design/packages-and-versioning.md#download) | **Partial** | Clones the default branch and registers the package. It cannot select a version or build. |
-| [Compiler integration](../design/compiler-integration.md) | **Missing** | There are no commands to register a source file, mark a module, get an output location, or use `has`. `sac2c` is not in this repository. |
+| Package identity | **Partial** | Uses the local path and an optional URL. There is no package identifier. |
+| Versions and publishing | **Missing** | |
+| Building modules | **Missing** | No compiler settings are stored, and no compiler is called. |
+| Configuration file and lock file | **Missing** | The old `manifest.json` stores modules and dependency URLs. It has no package identifier, version or `language`, and an existing manifest is never imported. |
+| Create | **Missing** | `add` registers a repository. It does not turn modules into a package, create a Git repository, or check that the package has modules. |
+| Upload | **Missing** | |
+| Download | **Partial** | Clones the default branch and registers the package. It cannot select a version or build. |
+| Compiler integration | **Missing** | There are no commands to register a source file, mark a module, get an output location, or use `has`. `sac2c` is not in this repository. |
 
 ### Commands in the design
 
 | Designed command | In the program |
 |---|---|
-| [`add <SOURCE_FILE> <OUTPUT_DIRECTORY>`](../design/command-line-interface.md#add) | **Different:** `add` registers a Git repository and takes one path |
-| [`mark-as-module`](../design/command-line-interface.md#mark-as-module) | **Missing** |
-| [`remove <SOURCE_FILE>`](../design/command-line-interface.md#remove) | **Different:** `remove` removes a package |
-| [`get`](../design/command-line-interface.md#get) | **Missing** |
-| [`has by-id`](../design/command-line-interface.md#has-by-id) and [`has by-source`](../design/command-line-interface.md#has-by-source) | **Missing** |
-| [`search`](../design/command-line-interface.md#search) | **Different:** it prints packages, and has no path type or choice |
-| [`package create`, `publish` and `upload`](../design/command-line-interface.md#package-commands) | **Missing** |
-| [`package download`](../design/command-line-interface.md#package-download) | **Different:** `download <URL> <DIR>` takes no version |
-| [`dependencies … add`, `get` and `has`](../design/command-line-interface.md#dependency-commands) | **Missing.** `add-dependency` adds a URL to a package, which is something else. |
+| `add <SOURCE_FILE> <OUTPUT_DIRECTORY>` | **Different:** `add` registers a Git repository and takes one path |
+| `mark-as-module` | **Missing** |
+| `remove <SOURCE_FILE>` | **Different:** `remove` removes a package |
+| `get` | **Missing** |
+| `has by-id` and `has by-source` | **Missing** |
+| `search` | **Different:** it prints packages, and has no path type or choice |
+| `package create`, `publish` and `upload` | **Missing** |
+| `package download` | **Different:** `download <URL> <DIR>` takes no version |
+| `dependencies … add`, `get` and `has` | **Missing.** `add-dependency` adds a URL to a package, which is something else. |
 
 `initialize`, `add-module` and `remove-module` are not in the design.
 `remove-dependency` performs an operation on package URLs. The design has no
-command for [removing dependencies](../design/command-line-interface.md#operations-without-a-command).
+command for removing dependencies.
 
 ## Library functions the program does not use
 

@@ -9,14 +9,14 @@
 
 - [Overview](design/README.md)
 - [Design rationale](design/rationale.md)
-- [Concepts and terminology](design/concepts-and-terminology.md)
-- [Registry format](design/registry-format.md)
-- [Packages and versioning](design/packages-and-versioning.md)
-- [Dependency resolution](design/dependency-resolution.md)
+- [The configuration file](design/configuration-file.md)
+- [Versions and the lock file](design/versions-and-lock-file.md)
+- [The central cache](design/central-cache.md)
+- [The package index](design/package-index.md)
+- [Building and running](design/building-and-running.md)
+- [The SaC compiler](design/sac-compiler-integration.md)
 - [Command-line interface](design/command-line-interface.md)
-- [Compiler integration](design/compiler-integration.md)
-- [SaC compiler integration](design/sac-compiler-integration.md)
-- [Limitations and future work](design/limitations-and-future-work.md)
+- [Restricted file access](design/file-access.md)
 
 # Development
 

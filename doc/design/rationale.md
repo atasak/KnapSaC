@@ -1,217 +1,152 @@
 # Design rationale
 
-This page summarizes why KnapSaC is designed as it is. The design itself starts
-at [Design](README.md). Where the thesis gives no reason for a choice, this page
-says so.
+This page explains why KnapSaC is designed as it is. The design itself starts at
+the [overview](README.md).
 
 ## Goal
 
-Package managers face similar problems, but most are tied to one language or
-operating system. Developers therefore have to learn new commands and ways of
-working for each one. The thesis investigates whether dependency management can
-be separated from languages and operating systems, possibly as a step towards a
-standard (thesis §1.2, §1.3). In the thesis, KnapSaC is a proof of concept and is
-applied to SaC (chs. 8 and 10).
+KnapSaC should become a **reliable package manager and build system for SaC
+only, which works like Cargo does for Rust**. SaC developers should be able to
+use packages from others, and maintainers to share theirs, without setting up
+`sac2crc` entries or build scripts by hand.
 
-**KnapSaC now goes further than a proof of concept.** It should first become a
-reliable tool for SaC developers and package maintainers. The core and its
-interface stay independent of SaC. SaC-specific behaviour belongs in `sac2c` or
-in KnapSaC's [backend](compiler-integration.md#backends) for SaC. Support for
-another language or a standard for package management is not a goal for now.
-Dependency resolution comes first. Later, KnapSaC should work more like Cargo. See
-the [long-term direction](limitations-and-future-work.md#long-term-direction).
+The thesis had a wider goal: to separate dependency management from languages,
+possibly as a step towards a standard (thesis §1.2, §1.3). KnapSaC was its proof
+of concept. Support for other languages is no longer a goal, so KnapSaC can use
+what it knows about SaC and `sac2c`.
 
 ## Problems to solve
 
+The thesis names three problems (ch. 3), and requires safety (§6.5). They still
+hold:
+
 | Problem | Description | Thesis |
 |---|---|---|
-| Name clashes | Modules or packages can have the same name. A compiler cannot always tell which one is meant, and may stop or pick one arbitrarily. | §3.1 |
-| Versions | A developer may need an old and a new version together. This causes name clashes between packages and between modules. | §3.2 |
-| Reproducibility | It must be possible to recreate a configuration later or on another system, even if other packages are installed there. | §3.3 |
-
-The design focuses on clashes between modules and between packages. Knowing how
-a language handles clashes between *symbols* can reasonably be expected of its
-users (§3.1.1).
+| Name clashes | Modules or packages can have the same name. `sac2c` knows a module only by its name, so it cannot tell which one is meant. The linker searches directories by name, so it may use a library from another directory. | §3.1, §9.4.1 |
+| Versions | Packages change, and a developer must be able to say which versions work. SaC cannot use two versions of a module in one program, because they have the same name. | §3.2, §9.4.2 |
+| Reproducibility | It must be possible to build the same source code later or on another machine, even if other packages are installed there. | §3.3 |
+| Safety | Installing or updating something must never break a working project, and a dependency must never change without the developer's consent. | §6.5 |
 
 ## Requirements
 
-Chapter 6 identifies five features for a generic package manager:
+The thesis identifies five features for a generic package manager (ch. 6). For
+KnapSaC, they become:
 
-| Requirement | What it means for the design | Thesis |
+| Requirement | What it means now | Thesis |
 |---|---|---|
-| Language-agnostic | No changes to a language's syntax or parser. Changes to the rest of its compiler or interpreter are allowed. | §6.1.3 |
-| Little impact on developers | Ask only when necessary, and remember the answer. Keep the interface simple, and don't require projects to become packages. | §6.2 |
-| Few requirements for maintainers | Ideally, a maintainer only marks a state as working and makes it public. Avoid rules about versions, names, files, code structure or publishing. | §6.3.3 |
-| Reproducible | Make it easy to recreate the exact same configuration, for example to investigate a bug or work together. | §6.4.3 |
-| Safe | Never break a working configuration or use a changed dependency without the developer's involvement. | §6.5.3 |
+| Familiar for developers | The commands and files work like Cargo's, which many developers know. Projects without dependencies, and modules from `sac2crc`, keep working. | §6.2 |
+| Few requirements for maintainers | A Git repository with a `KnapSaC.toml` and version tags. No server, account or upload step of its own. | §6.3.3 |
+| Reproducible | The lock file records the exact version and commit of every package, so the same project uses the same source code everywhere. | §6.4.3 |
+| Safe | Versions are chosen only when the developer asks for it, and a moved tag is detected. One project's build never changes what another project uses. | §6.5.3 |
+| Specific to SaC | KnapSaC knows `sac2c`'s options, its search paths and its configuration. The thesis instead required independence of languages (§6.1.3). | §6.1.3 |
 
 ## Decisions
 
-### Let the compiler call KnapSaC
+### KnapSaC calls `sac2c`
 
-KnapSaC offers a general interface that people and compilers can use. A compiler
-can handle most of the work, so developers only need to help when a choice is
-unclear (§6.1.3, §7.2).
+KnapSaC gets and builds the dependencies, and passes their locations to `sac2c`
+with options such as `-T`, `-L`, `-o` and `-olib`, as Cargo does with `rustc`.
+The first version needs no changes to `sac2c`.
 
-- **Not chosen:** changing a language's syntax or parser. That would conflict
-  with the goal of being language-agnostic.
-- **Not chosen:** a system of interchangeable package manager components, as in
-  the MPM project. The thesis prefers one simple, generic interface (§11.2).
-  KnapSaC's [backends](compiler-integration.md#backends) are different: they are
-  plugins for a language's compiler. The core operations are not interchangeable.
-- **Trade-off:** each compiler still needs changes to the parts that handle
-  modules and linking, and must meet some
-  [requirements](compiler-integration.md#requirements-for-the-toolchain) (§7.3).
-- **No reason given:** the thesis lists command-line tools, C libraries and web
-  APIs as options, but does not explain why it chose a command-line tool. It also
-  gives no reason for using Rust or for separating the tool from its library.
+- **Not chosen:** letting `sac2c` call KnapSaC to find each module, as in the
+  thesis (ch. 10). That needed changes to `sac2c` in several phases, questions
+  to the developer during a build, and a record of every choice.
+- **Trade-off:** `sac2c` still searches by name. If two packages in one build
+  contain a module with the same name, KnapSaC must detect it and fail, because
+  `sac2c` cannot tell them apart. [Linking by absolute path](sac-compiler-integration.md#change-v-link-by-absolute-path)
+  remains a possible later change to `sac2c`.
 
-### Support modules outside packages
+### Every dependency is a package
 
-KnapSaC manages standalone modules and can also refer to stray modules.
-Existing projects and modules found by the compiler can therefore be used
-without making packages first (ch. 7, §7.1).
+A dependency is a package from the index, from Git or from a path. Modules that
+`sac2c` finds through `sac2crc`, such as the standard library, work without
+being declared, as before.
 
-- **Not chosen:** requiring every project to be a package. With npm and Nix,
-  projects that want to use dependencies generally have to be adapted first, and
-  Nix also requires learning its language. The thesis considers this too much to
-  ask (§6.2.1, §6.2.2).
-- **Trade-off:** modules outside packages have
-  [weaker guarantees](dependency-resolution.md#reproducibility). The thesis
-  accepts that they are tied to paths on one machine, and that changes to them
-  affect the programs that use them (§7.4, §7.5.1). They therefore do not fully
-  meet the safety requirement.
+- **Not chosen:** the thesis's *stray* and *standalone* modules, which are known
+  only by a name, an output location or a source path on one machine (§7.1).
+  They cannot be reproduced on another machine, and a change to them affects
+  every program that uses them (§7.4, §7.5.1).
+- **Trade-off:** to use someone else's module, it must be in a package, or
+  `sac2c` must find it through `sac2crc`. A path dependency makes this simple for
+  local code.
 
-### Ask once and remember the choice
+### Versions as in Cargo
 
-If several modules match, KnapSaC asks the developer to choose and stores the
-answer as a dependency for later builds (§6.2.3, §10.1.2). Unlike in the thesis,
-this always includes what the compiler's fallback finds. Without a previous
-choice, KnapSaC fails if it cannot ask. If a new candidate appears later, it asks
-again and highlights the previous choice. If it cannot ask then, it uses the
-previous choice and shows a warning. See
-[Resolving a module name](dependency-resolution.md#resolving-a-module-name).
+Versions are Git tags such as `v1.2.3`. A dependency gives a version requirement
+with Cargo's meaning: `"1.2"` means `^1.2`, and `=` gives an exact version.
+KnapSaC chooses versions that fit all requirements and stores them in the lock
+file.
 
-- **Not chosen:** relying on the compiler to find the right module. This does not
-  work for all compilers or in all cases (§3.1.2, footnote 13).
-- **Trade-off:** the developer sometimes has to make a choice, and KnapSaC has to
-  keep a record of it. If a stored location no longer works, resolution should
-  fail and not silently use another module (§7.4.1).
+- **Not chosen:** one exact version per dependency, with no required scheme, as
+  in the thesis (§7.1.3). Exact versions make updates slow (§5.4), and two
+  packages that ask for slightly different versions could never be used
+  together, because SaC allows only one.
+- **Trade-off:** maintainers must follow semantic versioning for the ranges to
+  mean something. The thesis argued that no scheme can guarantee compatibility
+  (§5.4). That is still true, but the lock file means that a wrong guess only
+  matters when the developer updates.
 
-### Store standalone dependencies by source path
+### One version of each package per build
 
-Several modules can have the same name, but a source path is unique. KnapSaC
-looks up the output location when needed, so it can change without breaking the
-dependency (§7.1.2, §7.4.2).
+SaC treats modules with the same name as one module, whatever their version
+(§9.2, §9.4.2). A build therefore uses one version of each package. If no
+version fits all requirements, or two packages contain a module with the same
+name, the build fails with a clear error.
 
-- **Trade-off:** source paths are specific to a machine or user, so these
-  dependencies can be reproduced on only one machine (§7.4.2). Each module must
-  also have its own source file (§7.3).
+- **Not chosen:** aliases, so that two versions could be used together. `sac2c`
+  knows modules only by their name, and `use` and `import` have no syntax for
+  aliases, so this would need large changes to `sac2c`.
+- **Not chosen:** asking the developer to choose, as the thesis does for name
+  clashes (§6.2.3). KnapSaC never guesses, and a build never stops for a
+  question.
 
-### Keep package dependencies within packages
+### Separate configuration and lock files
 
-Package modules can depend only on other package modules. Otherwise, changes in
-a stray or standalone module could affect a package (§7.1.3, §7.5.2).
+People write `KnapSaC.toml`. KnapSaC writes `KnapSaC.lock`, and changes the
+versions in it only when the developer asks, for example with `knapsac update`
+or by changing a requirement.
 
-- **Trade-off:** all dependencies must be package modules before a module can
-  become one. This limits the freedom given to other modules.
+- **Not chosen:** the thesis's generated manifest, which holds everything and
+  would overwrite what people add (§7.4.3).
 
-### Build packages on Git
+### A central cache
 
-A package is closely tied to a Git repository. Tags mark versions, and pushing a
-package makes it public (§7.1.3, §7.2.1). Git is so widely used that the thesis
-expects this to help adoption (§6.2.3). It also helps to keep publishing simple
-for maintainers (§6.3.3). In the thesis, a manifest in the repository brings
-dependency information to other machines, like npm's `package.json` (§7.4.3).
-KnapSaC instead uses
-[a configuration file and a lock file](packages-and-versioning.md#manifest).
-Generating the configuration file would overwrite what people add to it.
+One cache on the machine holds the source code and builds of dependencies, for
+every project. It can hold several versions of a package, and several builds of
+each version. A project's build never changes what another project uses;
+[the cache page](central-cache.md) says how.
 
-- **Consequence:** the design needs no package server of its own, but relies on a
-  Git remote. Developers cannot yet search for packages that are not installed.
-  This is future work (§13.2).
+- **Not chosen:** the thesis's registry, one JSON file with every module on the
+  machine, and a directory with a random name for each download (§8.1). Random
+  names do not let KnapSaC recognize what is already there.
 
-### Versioning
+### Packages live in Git, and the index only finds them
 
-Each dependency on a package module refers to one version. A versioning scheme
-is encouraged but not enforced (§7.1.3).
+The code of a package stays in its Git repository. KnapSaC uses the Git protocol,
+so it works at least with GitHub and GitLab. The package index is one file on
+the SaC website. It only maps a package's name to the location of its
+repository, and versions come from the tags.
 
-- **Not chosen:** enforcing a scheme. Rules are only worth enforcing if they
-  guarantee something. Schemes give the same number different meanings, and
-  maintainers can misjudge their changes, so a version cannot guarantee
-  compatibility (§5.4, §7.1.3). Following a scheme is still useful, because it
-  helps to build trust (§7.1.3).
-- **Not chosen:** updating dependencies automatically. Updates need the
-  developer's consent (§6.5.3).
-- **Trade-off:** dependencies can become outdated. One study in the thesis found
-  that fixed versions cause more delay in updates than SemVer ranges (§5.4).
-  Update reminders would help (§6.5.3), but the thesis does not design them.
-- **Unclear:** the thesis does not directly compare exact versions with ranges.
-  Its commands and file format also
-  [require SemVer numbers](packages-and-versioning.md#gaps-and-contradictions),
-  even though a scheme is not enforced.
+- **Not chosen:** a package server that stores the code, as crates.io does. It
+  would need hosting, accounts and an upload step.
+- **Consequence:** a tag can be moved. The lock file therefore stores the commit,
+  and KnapSaC detects when a tag no longer points to it.
 
-### Keep each download in its own directory
+## Differences from the thesis
 
-Each downloaded package gets a directory with a random name, so several versions
-can be installed together. The Nix store inspired this: installing a package
-must not change the ones already there (§6.5.2, §8.1).
+In brief, the new design keeps the thesis's problems and most of its
+requirements, but not its mechanism:
 
-- **Trade-off:** being able to *install* several versions does not mean a program
-  can *use* them together. The language must support that too, and SaC does not
-  (§9.4.2).
-- **No reason given:** the thesis does not explain why the names are random
-  rather than based on the package's contents or dependencies. Random names do
-  not let KnapSaC check or recognize contents.
+| Thesis | KnapSaC now |
+|---|---|
+| Language-agnostic, with changes I to V to `sac2c` | SaC only, and no changes to `sac2c` in the first version |
+| The compiler calls KnapSaC to resolve each module | KnapSaC calls `sac2c` with the locations of all dependencies |
+| Stray, standalone and package modules, and executables as registered items | Packages only, plus what `sac2c` finds through `sac2crc` |
+| The developer chooses between modules with the same name, and the choice is stored | One version of each package, and an error for clashing module names |
+| One exact version per dependency; no scheme required | Cargo's version requirements on SemVer tags, and a lock file |
+| A local registry and a generated manifest | `KnapSaC.toml`, `KnapSaC.lock` and a central cache |
+| Commands to create, publish, upload and download packages | Cargo-like commands such as `new`, `build`, `run` and `update`; a new version is a tag in Git |
 
-### Keep the registry in one local JSON file
-
-All information is stored in one JSON file on the user's machine (§8.1). The
-thesis gives **no reason** for using JSON or a single file, and does not discuss
-alternatives.
-
-## Decisions for SaC
-
-### Use KnapSaC alongside `sac2crc`
-
-`sac2crc` entries are only created and maintained correctly in carefully set up
-CMake projects, and cannot tell apart modules with the same name (§9.4.1,
-ch. 10). KnapSaC adds this information. To keep all existing features,
-`sac2crc` stays available as a fallback. The compiler also keeps working without
-KnapSaC (ch. 10).
-
-- **Trade-off:** there are still two ways to find modules. A module found by the
-  fallback is stored as a stray module, with weaker guarantees.
-
-### Register a file before its type is known
-
-Originally, `add` required the type of item. However, SaC needs information about
-dependencies *before* parsing is complete, while it only knows the type
-afterwards. Files are now first added as executables and then marked as modules
-if necessary (§10.1.1).
-
-- **Trade-off:** this adds a command for one compiler to a generic tool (§13.4).
-  It can also rename modules by accident (§13.3.1).
-
-### Link by absolute path
-
-Searching directories by library name can make the linker use the wrong library,
-even if KnapSaC finds the right directory. The design therefore passes the full
-path (§10.3.2).
-
-- **Not chosen as the final design:** adding KnapSaC's directories to the
-  linker's search list (change IV). This was implemented, but the linker can
-  still choose the wrong library.
-- **Status in the thesis:** linking by absolute path was not implemented. The
-  full extent of the problem became clear too late (§10.4).
-- **Trade-off:** on macOS, libraries must also be built with an absolute install
-  name (§10.3.2).
-
-## Conclusion of the thesis
-
-The thesis concludes that **some degree** of dependency management is possible
-without changing a language's syntax, using a fairly simple interface. It calls
-KnapSaC a proof of concept, not a complete solution (ch. 12). The thesis is
-confident that this also works for other languages, but has tested only SaC
-(ch. 12, §13.4). See
-[Limitations and future work](limitations-and-future-work.md).
+The thesis concludes that some degree of dependency management is possible
+without changing a language's syntax, and calls KnapSaC a proof of concept
+(ch. 12). This design keeps that property: SaC's syntax does not change.
