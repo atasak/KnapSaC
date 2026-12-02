@@ -41,7 +41,8 @@ KnapSaC goes over the words in order:
   also joined to the name, as in `-tseq`, as `sac2c` allows.
 - **`-h` and `-help` without an argument** are KnapSaC's [help](#help), and
   `-h <page>` or `-h<page>` is a page of `sac2c`'s help. `--help` is KnapSaC's
-  help too.
+  help too. So in `knapsac run -h bench`, `bench` is a help page, not the
+  executable.
 - **Every other option** is an option of `sac2c`.
 - **A word without a dash** that is not the argument of an option is the
   command's own argument, such as the executable of `knapsac run`.

@@ -78,7 +78,7 @@ name = "numerics"
 # …
 
 [packages]           # the other packages in this repository
-fft = "fft"
+fft2d = "fft2d"
 blas = "libs/blas"
 ```
 

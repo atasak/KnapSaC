@@ -196,7 +196,9 @@ cannot get it waits, and prints once
 | `knapsac debug` | from before it reads `KnapSaC.lock` until it ends, so also during its call of `sac2c` | shared, after `build.lock`, until it ends |
 | `knapsac update` | from before it reads `KnapSaC.lock` until it ends, also with `--dry-run` | shared, after `build.lock`, until it ends |
 | `knapsac clean` | for the whole command | not taken |
+| `knapsac cache list` | not taken | shared, for the whole command |
 | `knapsac cache clean` | not taken | exclusive, for the whole command |
+| `knapsac init` | not taken | not taken |
 
 - **Only one command at a time reads and writes `KnapSaC.lock`,** so two
   commands never both choose versions and write it.
@@ -513,7 +515,7 @@ directory:
 ```text
 sac2c -V
 sac2c -t seq -prsc
-sac2c -t seq -C TREE_OUTPUTDIR      (and TREEPATH, TARGET_ENV and SBI)
+sac2c -t seq -C TREE_OUTPUTDIR      (and TREEPATH, TARGET_ENV, SBI, VARIANT and TREE_DLLEXT)
 ```
 
 Then it makes the scan entry of `fft`, with one call per module of the package,

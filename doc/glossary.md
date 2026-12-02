@@ -46,7 +46,7 @@ it is defined. A new term goes here when a design brings it.
 - **`KnapSaC.lock`**: the lock file, written by KnapSaC. It stores the exact
   version and commit of every package in a build
   ([versions and the lock file](design/versions-and-lock-file.md)).
-- **Version**: a Git tag such as `v1.2.3`, or `fft-v1.2.3` for one package of a
+- **Version**: a Git tag such as `v1.2.3`, or `fft2d-v1.2.3` for one package of a
   repository with several
   ([versions and the lock file](design/versions-and-lock-file.md#versions-are-tags)).
 - **Pre-release version**: a version such as `1.3.0-beta.1`, which only a
@@ -84,8 +84,9 @@ it is defined. A new term goes here when a design brings it.
 - **Build key, build identity**: the hash that identifies a build entry, from
   the source code, the module, the build identity and the keys of the modules
   that it uses. The build identity is the part that does not depend on the
-  module: the target, the options, and the version and configuration of
-  `sac2c` ([building](design/building-and-running.md#build-keys)).
+  module: the format of the builds, the target, the options, the version and
+  configuration of `sac2c`, and the trees that `sac2c` finds
+  ([building](design/building-and-running.md#build-keys)).
 - **Target**: a backend or variant of `sac2c`, such as `seq`, `seq_checks` or
   `mt_pth`, chosen with `-t`. All modules of a build use the same target
   ([the SaC compiler](design/sac-compiler-integration.md#targets)).
@@ -123,7 +124,8 @@ it is defined. A new term goes here when a design brings it.
 - **Unit**: what `knapsac debug` compiles: a module of any package of the
   build, written `<package>/<Module>`, or an executable of the project, written
   `exec/<name>`. A name without `/` is the project's module or executable of
-  that name ([building](design/building-and-running.md#knapsac-debug)).
+  that name, and an error if the project has both
+  ([building](design/building-and-running.md#knapsac-debug)).
 - **Package index**: one file on the SaC website, `index.toml`, that lists
   packages and the locations of their Git repositories. A package from the
   index is identified by its name, not by its URL

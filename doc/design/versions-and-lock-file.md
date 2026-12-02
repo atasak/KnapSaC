@@ -46,7 +46,7 @@ of [Semantic Versioning 2.0](https://semver.org/):
   therefore does not block every developer:
 
   ```text
-  warning: skipping fft-v0.3.3 of https://gitlab.com/sac/numerics.git: the root KnapSaC.toml does not list fft
+  warning: skipping fft2d-v0.3.3 of https://gitlab.com/sac/numerics.git: the root KnapSaC.toml does not list fft2d
   warning: skipping v0.3.4 of https://gitlab.com/sac/fft.git: the root has no KnapSaC.toml
   ```
 

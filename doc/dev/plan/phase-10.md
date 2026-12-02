@@ -412,7 +412,7 @@ it affects, including their *Done when*.
 
   Revise 3I7, 12I1, 12I2, 13I2, 14I2, 14I3, 14I4 and 15I4. *Done when:* the
   design describes this, and those steps test it.
-- [ ] 10D22: **Wording, second round** (10D1 to 10D19). From the repeated design
+- [x] 10D22: **Wording, second round** (10D1 to 10D19). From the repeated design
   check (R4, R5, R13, R14, R15, R17, R18). Add `VARIANT` and `TREE_DLLEXT` to
   the `sac2c -C` call in the building example. Remove the sentence about *Gaps
   and contradictions* from the overview. Add `knapsac cache list` (shared

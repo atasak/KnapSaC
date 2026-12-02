@@ -105,5 +105,4 @@ The [glossary](../glossary.md) lists all terms.
 | [Command-line interface](command-line-interface.md) | All commands, their options, output and exit codes |
 | [Restricted file access](file-access.md) | How KnapSaC and its tests are kept to the files they may use |
 
-Start with the rationale. Before implementing something, also read **Gaps and
-contradictions** on the relevant page, if it has one.
+Start with the rationale.
