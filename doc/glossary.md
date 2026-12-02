@@ -120,7 +120,8 @@ it is defined. A new term goes here when a design brings it.
   index is identified by its name, not by its URL
   ([the package index](design/package-index.md)).
 - **`KNAPSAC_INDEX`**: the environment variable that gives another location for
-  the package index, a URL or a file
+  the package index, a URL or a file. Without `real-directories` it is
+  required by commands that need the index, and must be a file
   ([the package index](design/package-index.md#its-location)).
 - **Git and path dependencies**: dependencies given with `git = "…"`, or with
   `relative-path = "…"` or `absolute-path = "…"`, instead of through the

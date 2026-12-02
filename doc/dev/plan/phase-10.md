@@ -323,7 +323,7 @@ it affects, including their *Done when*.
 
   Revise 14I1, 14I3 and 16I2. *Done when:* the design describes this with
   examples, and those steps test it.
-- [ ] 10D14: **The index in tests** (10D7, 3D11). From the design check (R4).
+- [x] 10D14: **The index in tests** (10D7, 3D11). From the design check (R4).
   Without `real-directories` the download code refuses to run, but 16I1 tests
   the download, and the built-in fake index cannot name remotes in a test
   directory. Decided by the user: the HTTP download is behind a trait, and tests

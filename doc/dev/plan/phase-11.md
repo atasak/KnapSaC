@@ -57,7 +57,9 @@ one is missing.
   directories, repositories and bare remotes with one commit, using the `git`
   program with the checks and environment of this step. Take what is still
   useful from the old test support crate in the Git history, such as the check
-  for a single name. Every later step that uses files,
+  for a single name. The package index has no default without the feature;
+  16I1 handles `KNAPSAC_INDEX` and adds the fake of its download to
+  `knapsac::testing`. Every later step that uses files,
   `git` or `sac2c` goes through these checks. *Done when:* tests show that paths
   outside a test directory are refused, also with `..`, a symbolic link, the
   parent of a new file and a missing directory; that each refused operation

@@ -21,16 +21,24 @@ network: they give the library a local file, or a fake of the download (10D14).
   most once per command with a conditional request, keep the copy and its `ETag`
   in `<cache>/index/` under its lock, the copy before the `ETag`, and fall back
   to the copy with a warning, also when a download cannot be read.
-  Ignore unknown fields. Define the URL in one place, use `KNAPSAC_INDEX` in the
-  program, and add the fake index `dev/assets/index.toml`, which builds without
-  `real-directories` have built in as their default. *Done when:* tests show the design's
+  Ignore unknown fields. Put the download behind the trait that the
+  [design](../../design/package-index.md#its-location) describes, with the real
+  HTTPS client of 16D1, which refuses to run without `real-directories`, and a
+  fake in `knapsac::testing` that returns scripted responses and records each
+  request. Define the URL in one place, and use `KNAPSAC_INDEX` in the program:
+  without `real-directories` it must be a file, and a missing one or a URL is
+  an error when a command needs the index. *Done when:* tests, all without the
+  network, show the design's
   example being read, an unknown field being ignored, an invalid index and one
   with another `version` giving their errors, a missing index without a copy
   giving an error, the copy being used with a warning when the server cannot be
-  reached, an unchanged index not being downloaded again, a new index replacing
-  the copy and then its `ETag`, a response without an `ETag` removing `etag`,
-  and an invalid download leaving the copy and its `ETag` unchanged and using
-  the copy with a warning.
+  reached, an unchanged index not being downloaded again because the fake got
+  the copy's `ETag` in `If-None-Match`, at most one request per command, a new
+  index replacing the copy and then its `ETag`, a response without an `ETag`
+  removing `etag`, an invalid download leaving the copy and its `ETag`
+  unchanged and using the copy with a warning, the real client refusing to run
+  in a test, and the program without `KNAPSAC_INDEX`, or with a URL in it,
+  giving its error only for a command that needs the index.
 - [ ] 16I2: **Dependencies from the index** (10D7; after 16I1, 14I3). Find a
   package's repository through the index, only when the command needs it.
   Write the index's URL to the lock file, and follow a moved repository as the

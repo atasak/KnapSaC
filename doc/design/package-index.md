@@ -45,16 +45,35 @@ The index is at `https://www.sac-home.org/knapsac/index.toml`.
 - **The environment variable `KNAPSAC_INDEX`** gives another location: a URL
   with `https`, or an absolute path to a file. A file is read directly, and its
   copy in the cache is not used.
-- **In development a fake index is used**, `dev/assets/index.toml` in KnapSaC's
-  repository. Builds without the feature
-  [`real-directories`](file-access.md#the-feature-real-directories), which
-  include every build with `debug_assertions`, use it as their default instead
-  of the URL, so that a development build never contacts the SaC website. It is
-  built into the program, so it is not read from the repository, which is
-  outside every test directory.
+- **Without the feature
+  [`real-directories`](file-access.md#the-feature-real-directories)**, which
+  includes every build with `debug_assertions`, there is no default.
+  `KNAPSAC_INDEX` must then be an absolute path to a file inside a
+  [test directory](file-access.md#the-test-directories). A missing
+  `KNAPSAC_INDEX` and a URL are errors, which say that this build only reads a
+  local index, and that a build for real use needs `real-directories`. Both are
+  only reported when a command [needs the index](#downloading-it), so commands
+  that do not need it work without `KNAPSAC_INDEX`. A development build
+  therefore never contacts the SaC website.
 - **The library takes the location from its caller.** Only the program looks at
-  `KNAPSAC_INDEX` and the defaults, so tests always give a local file, and never
-  use the network (see [restricted file access](file-access.md)).
+  `KNAPSAC_INDEX` and the default.
+- **The library also takes the download from its caller**, as an implementation
+  of a trait with one method. It gets the URL and the `ETag` of the copy, if
+  there is one, and returns one of three results: the file has not changed;
+  the new file, with its `ETag` if the server sent one; or an error that says
+  why the server could not be reached or what it answered. The program passes
+  the real HTTPS client. That client is always compiled, so the checks cover
+  it, but without `real-directories` it refuses to run and returns an error.
+- **Tests use a fake of the download**, in `knapsac::testing`, which only exists
+  without the feature (see the [conventions](../dev/conventions.md#the-crate)).
+  Each test gives it the responses in order, and it records each request with
+  its `If-None-Match`. Everything under [downloading it](#downloading-it) is
+  therefore tested without the network. Tests of the program in `tests/`
+  cannot use the fake, and give `KNAPSAC_INDEX` as a file in their test
+  directory, whose entries name remotes there with `file://` URLs.
+- **Not chosen:** a fake index built into development builds as their default.
+  Its entries could not name remotes in a test directory, so tests could not
+  use it.
 
 ## Downloading it
 

@@ -60,9 +60,9 @@ of them.
   `<dir>/cache` as the [central cache](central-cache.md#location) and
   `<dir>/settings.toml` as the
   [settings file](building-and-running.md#the-settings-file), unless
-  `KNAPSAC_HOME` or `KNAPSAC_SETTINGS` gives another location. The default
-  [package index](package-index.md#its-location) is the fake index, which is
-  built into the program.
+  `KNAPSAC_HOME` or `KNAPSAC_SETTINGS` gives another location. The
+  [package index](package-index.md#its-location) has no default: a command
+  that needs it requires `KNAPSAC_INDEX`, as a file inside a test directory.
 
 ## The checks
 
@@ -105,10 +105,10 @@ feature:
 ## The network
 
 Without the feature, KnapSaC never uses the network. The
-[package index](package-index.md#its-location) is the fake index that is built
-into the program, or a file inside a test directory, and the code that downloads
-it refuses to run. Git remotes are local,
-as described above.
+[package index](package-index.md#its-location) is a file inside a test
+directory, given by `KNAPSAC_INDEX`, and a URL there is an error. The HTTPS
+client is compiled, but refuses to run. Library tests replace it with a fake
+from `knapsac::testing`. Git remotes are local, as described above.
 
 ## `sac2c` and the programs that are run
 
