@@ -80,8 +80,7 @@ part of this workflow yet. See [unplanned work](unplanned-work.md#workflow).
 ## Documentation
 
 - **When a gap in the design is settled, update the design page.** If the result
-  differs from the thesis, briefly say how, next to the new text. Remove the
-  entry from *Gaps and contradictions*.
+  differs from the thesis, briefly say how, next to the new text.
 - **Do not add other history to design and convention pages**, such as dates or
   step numbers. Git and the finished phases contain the history. References to
   the thesis are allowed. So is a rejected alternative that may come up again.

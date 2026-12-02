@@ -75,7 +75,7 @@ Each option of the table has a class:
 | Allowed | yes | yes | all options that are not listed below |
 | Output only | yes, for `target/` | yes | `-v`, `-colors`, `-cti-message-length`, `-cti-no-color`, `-cti-no-source`, `-cti-no-hint`, `-cti-no-explain`, `-cti-single-line`, `-cti-primary-header-format`, `-cti-continuation-header-format`, `-print`, `-printstart`, `-printstop`, `-printfun`, `-printfunsets` |
 | Debug | with `--debug` | yes | `-d`, `-#` |
-| Passed by KnapSaC | no | yes | `-o`, `-olib`, `-T`, `-L`, `-M`, `-notree` |
+| Controlled by KnapSaC | no | yes | `-o`, `-olib`, `-T`, `-L`, `-M`, `-notree` |
 | Never | no | no | `-install` |
 | Stops or replaces the build | no | yes | `-b`, `-c`, `-cc`, `-stop`, `-C`, `-prsc`, `-V`, `-VV`, `-libstat`, `-plibsac2c`, `-list-targets`, `-noprelude`, `-nosaclibs` |
 | Internal to `sac2c` | no | yes | `-runtime`, `-rt_old_mod`, `-rt_new_mod`, `-rttypeinfo`, `-rtshapeinfo`, `-rtfunname`, `-rtnewname`, `-on_demand_lib` |

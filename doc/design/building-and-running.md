@@ -271,8 +271,9 @@ and libraries of `linkobj` and `linkwith` are left to `sac2c`.
   [build identity](#build-keys), because the result depends on the target, the
   options and `sac2c` (see [the central cache](central-cache.md#layout)). It is made for all modules of the package at
   once, through `tmp/` like every other entry, and is needed to compute build
-  keys even when every module is already built. `sac2c -M` runs in the package's
-  source entry, which never changes.
+  keys even when every module is already built. `sac2c -M` reads the files in
+  the package's source entry, which never changes, but runs in an
+  [empty directory](#the-working-directory), like every call of `sac2c`.
 - **If `sac2c -M` fails for a module in a scan entry,** for example because the
   preprocessor finds an `#error` for this target, the scan entry is still made.
   It records for that module that `-M` failed, with `sac2c`'s exit code and
@@ -495,8 +496,8 @@ but its name is still just `Solve`, and so is its directory in
 `modules/matrix/` (see [the configuration file](configuration-file.md#library)).
 
 In the calls below, `<cache>` is `/home/me/.cache/knapsac`, `<p>` is
-`/home/me/matrix`, `<fft>` is `build/fft-3f9a0c1d2b4e5f60`, and `<src>` is
-`<cache>/src/fft-3f9a0c1d2b4e5f60/3147391d946bb4b6c68edd901f2add6ac1f31f8c/src`.
+`/home/me/matrix`, `<fft>` is `build/fft-8c21d07e95a3b146`, and `<src>` is
+`<cache>/src/fft-8c21d07e95a3b146/a4e17c3b90d25f68e1b7c4a09d3f62e85b1c7a40/src`.
 KnapSaC writes all of them out in full.
 
 `knapsac build -t seq` first asks `sac2c` about itself, in an empty
@@ -509,7 +510,7 @@ sac2c -t seq -C TREE_OUTPUTDIR      (and TREEPATH, TARGET_ENV and SBI)
 ```
 
 Then it makes the scan entry of `fft`, with one call per module of the package,
-in `<cache>/tmp/scan/fft-3f9a0c1d2b4e5f60/3147391d…/0d4e8a2c6f1b3957.toml.cwd/`:
+in `<cache>/tmp/scan/fft-8c21d07e95a3b146/a4e17c3b…/0d4e8a2c6f1b3957.toml.cwd/`:
 
 ```text
 sac2c -t seq -M <src>/Fft.sac

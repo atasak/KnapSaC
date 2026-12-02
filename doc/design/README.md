@@ -4,11 +4,6 @@ This section is the **source of truth** for the design of KnapSaC. KnapSaC is a
 package manager and build system for SaC, the programming language Single
 Assignment C. It works like Cargo does for Rust.
 
-> **This design is being written.** [Phase 10](../dev/plan/phase-10.md) designs
-> each topic in its own step. Pages that a step has not filled in yet are
-> outlines. Where a page and the decisions in phase 10 differ, the decisions
-> take precedence.
-
 KnapSaC started from Job Cuppen's master's thesis, *Language-Agnostic Dependency
 Management* (version of 6 June 2023). The thesis is background, and you do not
 need to have read it. The [rationale](rationale.md#differences-from-the-thesis)
@@ -42,7 +37,7 @@ flowchart TB
     knapsac -- "package locations" --> index
     knapsac -- "tags and source code" --> remotes
     knapsac -- "fills and uses" --> cache
-    knapsac -- "calls with -T, -L, -o, -olib" --> sac2c
+    knapsac -- "calls with -T, -L, -o" --> sac2c
     sac2c -- reads --> src
     sac2c -- "reads and writes builds" --> cache
 ```

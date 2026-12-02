@@ -3,9 +3,6 @@
 The terms that the documents use, each in a line or two, with a link to where
 it is defined. A new term goes here when a design brings it.
 
-> **The design is being written** ([phase 10](dev/plan/phase-10.md)). Some
-> terms link to pages that are still outlines.
-
 - **Module**: a SaC file that starts with `module` or `class`. `sac2c` knows a
   module only by its name, one identifier without nesting, which is also the
   name of its file ([overview](design/README.md#concepts),
@@ -80,6 +77,10 @@ it is defined. A new term goes here when a design brings it.
   the `KnapSaC.toml` files of a repository at one commit, and a scan entry the
   modules that each module of a package uses. An entry is only visible when it
   is complete ([the central cache](design/central-cache.md#layout)).
+- **Use files**: the files next to the entries in the central cache that record
+  their last use: `.built` for a source entry, and `.compiled` and `.ran` for a
+  build entry. `knapsac cache list` and `knapsac cache clean` read them
+  ([the central cache](design/central-cache.md#layout)).
 - **Build key, build identity**: the hash that identifies a build entry, from
   the source code, the module, the build identity and the keys of the modules
   that it uses. The build identity is the part that does not depend on the
@@ -119,6 +120,10 @@ it is defined. A new term goes here when a design brings it.
 - **`knapsac debug`**: the command that makes one call of `sac2c` with any of its
   options, to debug `sac2c`
   ([building](design/building-and-running.md#knapsac-debug)).
+- **Unit**: what `knapsac debug` compiles: a module of any package of the
+  build, written `<package>/<Module>`, or an executable of the project, written
+  `exec/<name>`. A name without `/` is the project's module or executable of
+  that name ([building](design/building-and-running.md#knapsac-debug)).
 - **Package index**: one file on the SaC website, `index.toml`, that lists
   packages and the locations of their Git repositories. A package from the
   index is identified by its name, not by its URL
@@ -150,7 +155,8 @@ it is defined. A new term goes here when a design brings it.
   `--quiet`, `--verbose` and `--color`. They have two dashes, because options
   with one dash belong to `sac2c`
   ([command-line interface](design/command-line-interface.md#global-options)).
-- **`knapsac clean`**: the command that removes the project's `target/`
+- **`knapsac clean`**: the command that removes everything in the project's
+  `target/` except the project lock, `target/build.lock`
   ([command-line interface](design/command-line-interface.md#knapsac-clean)).
 - **`knapsac cache list`, `knapsac cache clean`**: the commands that show the
   entries of the central cache with their last use, and remove them

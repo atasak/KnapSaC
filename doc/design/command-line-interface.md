@@ -165,11 +165,11 @@ path in the cache, oldest first, and then the total:
 
 ```text
 Cache: /home/me/.cache/knapsac
-2026-09-14   2.1 MiB  src/fft-8c21d07e95a3b146/5d2b8f1e0a9c7e5b3147391d946bb4b6c68edd90
+2026-09-14   2.1 MiB  src/fft-8c21d07e95a3b146/a4e17c3b90d25f68e1b7c4a09d3f62e85b1c7a40
 2026-11-30 812.0 KiB  build/fft-8c21d07e95a3b146/Fft/a91c3e07b25d64f8
 2026-12-01   6.4 MiB  src/numerics-3f9a0c1d2b4e5f60/3147391d946bb4b6c68edd901f2add6ac1f31f8c
          -   4.0 KiB  manifest/numerics-3f9a0c1d2b4e5f60/3147391d946bb4b6c68edd901f2add6ac1f31f8c
-         -   1.2 KiB  scan/fft-8c21d07e95a3b146/5d2b8f1e0a9c7e5b3147391d946bb4b6c68edd90/0e4b7d9a1c2f3e58.toml
+         -   1.2 KiB  scan/fft-8c21d07e95a3b146/a4e17c3b90d25f68e1b7c4a09d3f62e85b1c7a40/0e4b7d9a1c2f3e58.toml
          -  38.5 KiB  index
 Total: 6 entries, 9.3 MiB
 ```

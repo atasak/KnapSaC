@@ -56,8 +56,8 @@ of [Semantic Versioning 2.0](https://semver.org/):
 
   ```text
   error: two tags give version 1.2.3 of fft in https://gitlab.com/sac/fft.git
-    v1.2.3      at 3147391d946bb4b6c68edd901f2add6ac1f31f8c
-    fft-v1.2.3  at 9c1e7a2f0d3b8e6c4a5f7d9b1e3c5a7f9d1b3e5c
+    v1.2.3      at c62d9e04f18a7b35d0e9c2a6f74b13e8d5a0c9f2
+    fft-v1.2.3  at 7f3a8d1c5e2b9046a1d8e3c7b0f54a92e6c1d38b
     Ask the maintainer of fft to remove one of them.
   ```
 
@@ -153,7 +153,7 @@ git = "https://gitlab.com/sac/numerics.git"
 dir = "libs/blas"
 version = "1.4.1"
 tag = "blas-v1.4.1"
-commit = "9c1e7a2f0d3b8e6c4a5f7d9b1e3c5a7f9d1b3e5c"
+commit = "3147391d946bb4b6c68edd901f2add6ac1f31f8c"
 dependencies = []
 
 [[package]]
@@ -163,7 +163,7 @@ git = "https://gitlab.com/sac/fft.git"
 dir = "."
 version = "0.3.2"
 tag = "v0.3.2"
-commit = "3147391d946bb4b6c68edd901f2add6ac1f31f8c"
+commit = "a4e17c3b90d25f68e1b7c4a09d3f62e85b1c7a40"
 dependencies = ["blas"]
 
 [[package]]

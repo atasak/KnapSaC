@@ -45,7 +45,7 @@ KnapSaC, they become:
 ### KnapSaC calls `sac2c`
 
 KnapSaC gets and builds the dependencies, and passes their locations to `sac2c`
-with options such as `-T`, `-L`, `-o` and `-olib`, as Cargo does with `rustc`.
+with options such as `-T`, `-L` and `-o`, as Cargo does with `rustc`.
 The first version needs no changes to `sac2c`.
 
 - **Not chosen:** letting `sac2c` call KnapSaC to find each module, as in the

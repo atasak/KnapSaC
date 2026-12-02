@@ -18,7 +18,7 @@ refactor branch still hold: no code is copied from either.
 
 - **KnapSaC calls `sac2c`, and `sac2c` does not call KnapSaC**, as Cargo calls
   `rustc`. `knapsac build` gets and builds the dependencies, and passes their
-  locations to `sac2c` with options such as `-T`, `-L`, `-o` and `-olib`. The
+  locations to `sac2c` with options such as `-T`, `-L` and `-o`. The
   first version needs no changes to `sac2c`. Changes such as linking by absolute
   path may follow later.
 - **Versions work as in Cargo.** Version requirements have Cargo's meaning:
@@ -364,7 +364,7 @@ it affects, including their *Done when*.
   before, also when `git init` reinitialized an existing `.git`. `/target/` is
   added to an existing `.gitignore`, also when KnapSaC did not run `git init`.
   Revise 12I3. *Done when:* the design describes this, and 12I3 tests it.
-- [ ] 10D17: **Wording** (10D1 to 10D16). From the design check (R22). Remove
+- [x] 10D17: **Wording** (10D1 to 10D16). From the design check (R22). Remove
   "the design is being written" from the overview and the glossary, and the
   reference to *Gaps and contradictions* sections, which no page has. Remove
   `-olib`, which no call uses, from the overview's diagram and the decisions at
