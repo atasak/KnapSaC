@@ -26,9 +26,14 @@ for PubGrub, which 14D1 makes.
   design's examples. *Done when:* tests with local repositories show each
   example of a conflict in the design except module clashes, a choice that needs
   backtracking, a pre-release that is chosen only when required, a skipped
-  version without a `KnapSaC.toml`, two tags for one version, a source decided
-  by the project, and a branch and a `rev` dependency; and property tests check
-  that every result fits all requirements.
+  version without a `KnapSaC.toml` with its warning, a `v<version>` tag of
+  another root package skipped without a warning, a `<name>-v<version>` tag
+  without its package skipped with a warning, two tags for one version on
+  different commits giving the error only when that version is tried, both
+  forms on one commit locked with the `<name>-v<version>` tag, a source decided
+  by the project, two path dependencies with different `branch` values giving
+  the error for another source, and a branch and a `rev` dependency; and
+  property tests check that every result fits all requirements.
 - [ ] 14I2: **Module clashes between packages** (10D2, 10D5, 10D18; after 14I1,
   13I3). After choosing the versions, fail if two packages in one build contain
   a module with the same name, with the chains of dependencies and the
@@ -54,7 +59,8 @@ for PubGrub, which 14D1 makes.
   show that a new version of a dependency does not change the lock file by
   itself, that a changed requirement changes only the packages that no longer
   fit, that an unused package is removed, that `--locked` fails instead of
-  writing, that `knapsac update` and `knapsac update <name>` move to newer
+  writing, that `--locked` without a lock file is an error, that
+  `knapsac update` and `knapsac update <name>` move to newer
   versions and print the changes, that `--dry-run` writes nothing, that a branch
   only moves with `knapsac update`, that a moved tag gives the design's error
   and is accepted by `knapsac update <name>`, and that checking the lock file

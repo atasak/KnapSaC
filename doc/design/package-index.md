@@ -121,7 +121,9 @@ name, and stores the URL that the index gave.
   This needs no consent from the developer, because the code is the same commit.
   If the tag points to another commit, it is the error for a
   [moved tag](versions-and-lock-file.md#a-moved-or-missing-tag). With
-  `--locked`, the new URL is an error, like any other change to the lock file.
+  `--locked`, the new URL is an error, like any other change to the lock file,
+  which suggests `knapsac update <name>` (see
+  [`--locked`](versions-and-lock-file.md#when-the-lock-file-changes)).
 - **The keys of the cache stay based on the URL** (see
   [the central cache](central-cache.md#keys)). A moved repository is therefore
   downloaded and built again once, and the old entries are removed as they age.

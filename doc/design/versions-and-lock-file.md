@@ -26,15 +26,43 @@ of [Semantic Versioning 2.0](https://semver.org/):
   the `v`, `v1.2`, and versions with build metadata, such as `v1.2.3+linux`.
   Build metadata does not count when versions are compared, so two such tags
   could give the same version.
-- **Two tags for one version of one package on different commits are an
-  error**, such as `v1.2.3` and `fft-v1.2.3` when `fft` is in the root. The
-  error names both tags and their commits.
 - **A tag is a version of a package only if the package is in that commit.**
   KnapSaC finds it as described in
-  [the configuration file](configuration-file.md#packages). If it is not there,
-  or its `KnapSaC.toml` cannot be read, that version is skipped with a warning
-  that names the tag and the reason. A maintainer's broken release therefore
-  does not block every developer.
+  [the configuration file](configuration-file.md#packages):
+    - **A `v<version>` tag** whose root `KnapSaC.toml` has no `[package]` with
+      the package's name is skipped without a warning. In a repository with
+      several packages, it is a version of the package in the root, not of the
+      others.
+    - **A `<name>-v<version>` tag** whose commit does not contain the package
+      `<name>` is skipped with a warning, because the tag says that it should.
+    - **A `KnapSaC.toml` that cannot be read**, also when it is missing, skips
+      the version with a warning, for both forms.
+
+  The warning names the tag and the reason. A maintainer's broken release
+  therefore does not block every developer:
+
+  ```text
+  warning: skipping fft-v0.3.3 of https://gitlab.com/sac/numerics.git: the root KnapSaC.toml does not list fft
+  warning: skipping v0.3.4 of https://gitlab.com/sac/fft.git: the root has no KnapSaC.toml
+  ```
+
+  KnapSaC only reads the `KnapSaC.toml` of the versions that it
+  [tries](#choosing-versions), so it only warns about those.
+- **Two tags for one version of one package on different commits are an
+  error**, such as `v1.2.3` and `fft-v1.2.3` when `fft` is in the root. The
+  error names both tags and their commits. KnapSaC only checks this for a
+  version that it tries, so an old mistake in the tags does not block a build
+  that never uses that version:
+
+  ```text
+  error: two tags give version 1.2.3 of fft in https://gitlab.com/sac/fft.git
+    v1.2.3      at 3147391d946bb4b6c68edd901f2add6ac1f31f8c
+    fft-v1.2.3  at 9c1e7a2f0d3b8e6c4a5f7d9b1e3c5a7f9d1b3e5c
+    Ask the maintainer of fft to remove one of them.
+  ```
+
+  If both tags point to one commit, they are one version, and the lock file
+  records the `<name>-v<version>` tag.
 
 ### Version requirements
 
@@ -93,6 +121,11 @@ name: the index, one Git repository, or one path.
   [the central cache](central-cache.md#keys)) are the same source. A package
   from the index is the same source as a Git dependency on the URL that the
   index gives.
+- **A branch or a commit is part of the source.** Two path dependencies of the
+  project that declare one Git package with different `branch` or `rev` values
+  disagree, even with the same URL, because a build can use only one commit of
+  the package. A version requirement and a `branch` or `rev` on one URL
+  disagree too.
 - **A package's name is unique in a build.** The lock file therefore refers to
   packages by name.
 
@@ -255,6 +288,25 @@ write it.
 **`--locked`** makes `knapsac build` and `knapsac run` fail instead of changing
 the lock file, with an error that says what does not fit. This is meant for CI.
 
+- **Without a lock file,** `--locked` is an error, as in Cargo, because
+  KnapSaC would have to write one:
+
+  ```text
+  error: there is no KnapSaC.lock, and --locked does not allow writing one
+    Run `knapsac build` without --locked, and add KnapSaC.lock to Git.
+  ```
+
+- **When the index gives a new URL** for a locked package (see
+  [the package index](package-index.md#identity-and-location)), `--locked`
+  fails too, and suggests `knapsac update <name>`, which writes the new URL:
+
+  ```text
+  error: the index gives a new URL for fft, and --locked does not allow writing it
+    KnapSaC.lock:  https://gitlab.com/sac/fft.git
+    the index:     https://github.com/sac/fft.git
+    Run `knapsac update fft` to use the new URL.
+  ```
+
 ### `knapsac update`
 
 ```text
@@ -319,6 +371,16 @@ error: two sources for package fft
   matrix → solvers depends on fft from the index (https://gitlab.com/sac/fft.git)
   matrix → plot depends on fft from https://github.com/someone/fft.git
   A build uses one package per name. Declare fft in matrix's KnapSaC.toml to
+  choose its source.
+```
+
+The same error is given for one URL with two branches:
+
+```text
+error: two sources for package plot
+  matrix → utils depends on plot from https://github.com/someone/plot.git, branch main
+  matrix → viewer depends on plot from https://github.com/someone/plot.git, branch dev
+  A build uses one package per name. Declare plot in matrix's KnapSaC.toml to
   choose its source.
 ```
 

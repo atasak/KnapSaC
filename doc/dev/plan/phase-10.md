@@ -307,7 +307,7 @@ it affects, including their *Done when*.
   page, which says the project's directory. Revise 14I3, 15I2, 15I3 and 15I8.
   *Done when:* the design describes which command holds which lock and when,
   and those steps test it.
-- [ ] 10D13: **Tags and sources** (10D5). From the design check (R5, R20).
+- [x] 10D13: **Tags and sources** (10D5). From the design check (R5, R20).
   Decided by the user:
     - A `v<version>` tag is skipped without a warning when the root package at
       that commit has another name. The warning remains for a file that cannot

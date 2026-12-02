@@ -40,7 +40,8 @@ network: they give the library a local file, or a fake of the download (10D14).
   does not read the index; that a new URL in the index is written to the lock
   file with the design's message when the locked tag points to the locked
   commit; that it gives the moved-tag error when the tag does not; and that
-  `--locked` fails on a new URL.
+  `--locked` fails on a new URL with the design's error, which suggests
+  `knapsac update <name>`, and that this command then writes the new URL.
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
 
