@@ -46,27 +46,41 @@ it is defined. A new term goes here when a design brings it.
 - **`KnapSaC.lock`**: the lock file, written by KnapSaC. It stores the exact
   version and commit of every package in a build
   ([versions and the lock file](design/versions-and-lock-file.md)).
-- **Version**: a Git tag such as `v1.2.3`
-  ([versions and the lock file](design/versions-and-lock-file.md)).
+- **Version**: a Git tag such as `v1.2.3`, or `fft-v1.2.3` for one package of a
+  repository with several
+  ([versions and the lock file](design/versions-and-lock-file.md#versions-are-tags)).
+- **Pre-release version**: a version such as `1.3.0-beta.1`, which only a
+  requirement that names a pre-release chooses
+  ([versions and the lock file](design/versions-and-lock-file.md#version-requirements)).
 - **Version requirement**: which versions of a dependency are allowed, with
   Cargo's meaning: `"1.2"` means `^1.2`, and `=` gives an exact version
-  ([versions and the lock file](design/versions-and-lock-file.md)).
+  ([versions and the lock file](design/versions-and-lock-file.md#version-requirements)).
+- **`knapsac update`**: the command that chooses versions again and changes the
+  lock file
+  ([versions and the lock file](design/versions-and-lock-file.md#knapsac-update)).
+- **Conflict**: a build in which no version fits all requirements, a package
+  has two sources, or two packages have a module with the same name
+  ([versions and the lock file](design/versions-and-lock-file.md#conflicts)).
 - **Central cache**: one place on the machine that holds the source code and
   the builds of dependencies, so that every project can reuse them
   ([the central cache](design/central-cache.md)).
 - **`KNAPSAC_HOME`**: the environment variable that gives the location of the
   central cache ([the central cache](design/central-cache.md#location)).
-- **Source entry, build entry**: the two kinds of entries in the central cache.
-  A source entry holds the files of a repository at one commit, and a build
-  entry one build of one package. An entry is only visible when it is complete
-  ([the central cache](design/central-cache.md#layout)).
+- **Source entry, build entry, manifest entry**: the kinds of entries in the
+  central cache. A source entry holds the files of a repository at one commit, a
+  build entry one build of one package, and a manifest entry only the
+  `KnapSaC.toml` files of a repository at one commit. An entry is only visible
+  when it is complete ([the central cache](design/central-cache.md#layout)).
 - **Package index**: one file on the SaC website that lists packages and the
   locations of their Git repositories
   ([the package index](design/package-index.md)).
 - **Git and path dependencies**: dependencies given with `git = "…"`, or with
   `relative-path = "…"` or `absolute-path = "…"`, instead of through the
-  package index. `git-path` gives a package's directory inside a Git repository
+  package index. A Git dependency gives a version, a `branch` or a `rev`
   ([the configuration file](design/configuration-file.md#dependencies)).
+- **`[packages]`**: the table in the root `KnapSaC.toml` of a repository that
+  lists the directories of its packages, at each commit
+  ([the configuration file](design/configuration-file.md#packages)).
 - **`knapsac init`**: the command that makes a directory into a new project
   ([the configuration file](design/configuration-file.md#knapsac-init)).
 - **Build directory**: `target/` in the project's directory, where a project is

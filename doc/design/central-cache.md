@@ -36,6 +36,7 @@ work.
 ├── cache.lock                           held by every command that uses the cache
 ├── src/<repo-key>/<commit>/             the files of a repository at one commit
 ├── src/<repo-key>/<commit>.built        when it was last built
+├── manifest/<repo-key>/<commit>/        the KnapSaC.toml files of a repository at one commit
 ├── build/<package-key>/<build-key>/     one build of one package
 ├── build/<package-key>/<build-key>.compiled   when something that needs it was last built
 ├── build/<package-key>/<build-key>.ran        when knapsac run last ran a program that uses it
@@ -56,7 +57,12 @@ work.
   repository at one commit, without `.git`. It is stored by commit, not by tag,
   so that all packages in one repository share it, and a moved tag never changes
   an existing entry. A package's source code is
-  `src/<repo-key>/<commit>/<git-path>/`.
+  `src/<repo-key>/<commit>/<dir>/`, where `<dir>` is the package's directory
+  at that commit (see [the configuration file](configuration-file.md#packages)).
+- **A manifest entry**, `manifest/<repo-key>/<commit>/`, holds only the
+  `KnapSaC.toml` files of a repository at one commit, which
+  [choosing versions](versions-and-lock-file.md#choosing-versions) needs (see
+  [below](#reading-the-configuration-of-a-version)).
 - **A build entry**, `build/<package-key>/<build-key>/`, holds one build of one
   package. [Building and running](building-and-running.md) decides what
   `<build-key>` contains and what is in the entry. Path dependencies are not in
@@ -72,6 +78,8 @@ work.
   | `src/…/<commit>.built` | a build entry is built from this source code |
   | `build/…/<build-key>.compiled` | a package or project that needs this build is built, also when it is up to date and nothing is compiled |
   | `build/…/<build-key>.ran` | `knapsac run` runs a program that uses this build |
+
+  Manifest entries are small, and record no use.
 
   A program that is run directly, without `knapsac run`, does not tell KnapSaC.
   For these, the commands that remove entries also read the **time of last
@@ -95,9 +103,10 @@ work.
   letters, digits, `-` and `_` become `_`. Example:
   `numerics-3f9a0c1d2b4e5f60`.
 - **`<package-key>`** is the package's name, followed by `-` and the first 16
-  hexadecimal digits of the SHA-256 of the normalized URL, a newline and the
-  `git-path`. A package from the [index](package-index.md) and a Git dependency
-  on the same repository and path have the same key.
+  hexadecimal digits of the SHA-256 of the normalized URL. A package from the
+  [index](package-index.md) and a Git dependency on the same repository have
+  the same key. The package's directory is not part of the key, because it can
+  change between versions.
 - **`<commit>`** is the full hexadecimal name of the commit: 40 digits, or 64
   for a repository that uses SHA-256.
 
@@ -172,7 +181,7 @@ the tag object, and once as `refs/tags/<tag>^{}`, with the commit that it points
 to. A lightweight tag appears once, with its commit. KnapSaC takes the commit
 from the line with `^{}` if there is one. The result is each tag with its
 commit. Which tags are versions is decided in
-[versions and the lock file](versions-and-lock-file.md).
+[versions and the lock file](versions-and-lock-file.md#versions-are-tags).
 
 ### Downloading a version
 
@@ -196,12 +205,57 @@ KnapSaC then removes `<g>`, and renames `<t>` to the entry. Submodules and files
 in Git LFS are not downloaded (see
 [unplanned work](../dev/unplanned-work.md#later-features)).
 
+For a [dependency on a branch or a commit](versions-and-lock-file.md#dependencies-on-a-branch-or-a-commit),
+KnapSaC fetches the commit itself instead of `refs/tags/<tag>`. For a branch,
+it first asks for the branch's commit with `git ls-remote <url> refs/heads/<branch>`,
+when it [chooses versions](versions-and-lock-file.md#choosing-versions).
+
 **Checked with GitHub and GitLab**, with Git 2.56.1: `git ls-remote --tags`, a
 fetch of one tag with `--depth 1`, and a fetch of one commit with `--depth 1`
 work on `github.com/BurntSushi/ripgrep` (tag `14.1.0`, 610 KiB) and
 `gitlab.com/libeigen/eigen` (tag `3.4.0`, 3.1 MiB). Annotated tags gave a line
-with `^{}`. Fetching a commit instead of a tag also works on both, which
-[versions](versions-and-lock-file.md) may use for dependencies on a commit.
+with `^{}`. Fetching a commit instead of a tag also works on both.
+
+### Reading the configuration of a version
+
+To choose versions, KnapSaC needs the `KnapSaC.toml` files of each version that
+it tries, but not the rest of the source code. It makes a manifest entry,
+`manifest/<repo-key>/<commit>/`, by fetching the commit without the contents of
+its files, and then only the files that it needs. The entry is made like every
+other entry, through `tmp/`, with `<g>` = `tmp/<entry>.git`:
+
+```text
+git init --bare --quiet <g>
+git --git-dir=<g> config core.repositoryformatversion 1
+git --git-dir=<g> config extensions.partialClone origin
+git --git-dir=<g> config remote.origin.url <url>
+git --git-dir=<g> config remote.origin.promisor true
+git --git-dir=<g> config remote.origin.partialclonefilter blob:none
+git --git-dir=<g> fetch --depth 1 --filter=blob:none --no-tags --quiet origin refs/tags/<tag>
+git --git-dir=<g> rev-parse FETCH_HEAD^{commit}
+git --git-dir=<g> cat-file -p <commit>:KnapSaC.toml
+git --git-dir=<g> cat-file -p <commit>:<dir>/KnapSaC.toml
+```
+
+1. Create an empty bare repository that may fetch missing contents from the
+   remote later. The settings must be stored in the repository, not given with
+   `-c`, because each later `git` command needs them.
+2. Fetch the commit and its directories, but not the contents of its files.
+3. Check the commit, as for a source entry.
+4. Read the root `KnapSaC.toml`. Git fetches its contents when it is read.
+5. Read the `KnapSaC.toml` of every package that its
+   [`[packages]`](configuration-file.md#packages) lists, in the same way.
+
+The entry holds these files at their paths in the repository, so
+`manifest/<repo-key>/<commit>/KnapSaC.toml` and
+`manifest/<repo-key>/<commit>/<dir>/KnapSaC.toml`. A missing file is not an
+error here: it means that the package is not in that commit. If the source
+entry for the commit already exists, KnapSaC reads the files there instead.
+
+**Checked with GitHub and GitLab**, with the same repositories and tags as
+above: the fetch without contents gets only the commit and its directories
+(10 KiB for ripgrep and 61 KiB for Eigen), and reading one file then fetches
+only that file.
 
 ### A moved tag
 
@@ -215,8 +269,9 @@ file. KnapSaC notices this whenever it contacts the remote:
 
 It then stops with an error that names the repository, the tag, the commit in
 the lock file and the commit that the tag now points to. It never uses the other
-commit by itself. What the developer can do about it is decided in
-[versions and the lock file](versions-and-lock-file.md).
+commit by itself. The error suggests `knapsac update <name>`, which accepts
+the new commit (see
+[versions and the lock file](versions-and-lock-file.md#a-moved-or-missing-tag)).
 
 If the entry for the locked commit is already in the cache, KnapSaC uses it and
 does not contact the remote, so a build also works without the network.

@@ -4,9 +4,10 @@ This phase reads and writes `KnapSaC.toml` and `KnapSaC.lock`. It has no design
 steps or design check, because [phase 10](phase-10.md) designs it. The steps are a
 starting point, which phase 10 revises. It adds a *Done when* to each step.
 
-- [ ] 12I1: **The configuration file** (10D3, 3D8; after 3I4, 3I8). Read
-  `KnapSaC.toml` into a data model, with `[package]`, `[[library]]`,
-  `[[executable]]` and the three kinds of dependencies, and check the rules of
+- [ ] 12I1: **The configuration file** (10D3, 10D5, 3D8; after 3I4, 3I8). Read
+  `KnapSaC.toml` into a data model, with `[package]`, `[packages]`,
+  `[[library]]`, `[[executable]]` and the three kinds of dependencies,
+  including `branch` and `rev`, and check the rules of
   the [design](../../design/configuration-file.md#general-rules). Return clear
   errors for invalid files, with the line and the field, also for unknown fields.
   Test each example in the design, and add a property test that checks that
@@ -14,8 +15,14 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   is part of this step. *Done when:* every example and rule in the design has a
   test that passes, including a file for each error.
 - [ ] 12I2: **The lock file** (10D5; after 12I1). Read and write
-  `KnapSaC.lock`. Writing must never leave a partly written file. Test each
-  example in the design, and an unknown format.
+  `KnapSaC.lock` with the
+  [fields](../../design/versions-and-lock-file.md#fields) of the design, for the
+  project, packages from the index and from Git with a version, a branch or a
+  `rev`, and path dependencies. Write it sorted, through a temporary file that
+  is renamed. *Done when:* tests show that the example in the design is read and
+  written back unchanged, that the same packages in another order give the same
+  file, that a lock file with another `version` or one that cannot be read gives
+  the errors of the design, and that an interrupted write leaves the old file.
 - [ ] 12I3: **`knapsac init`** (10D3; after 12I1, 3I7). Make a directory into
   a new project, as the
   [design](../../design/configuration-file.md#knapsac-init) describes: its

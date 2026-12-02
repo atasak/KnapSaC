@@ -1,38 +1,373 @@
 # Versions and the lock file
 
-> **Outline.** Step 10D5 designs this page.
+A package's versions are its Git tags. A dependency gives a version requirement,
+and KnapSaC chooses one version of each package that fits all requirements.
+`KnapSaC.lock` records that choice with the commit of every package, so that a
+build can be repeated. Versions never change without the developer's consent:
+KnapSaC chooses new ones only when `KnapSaC.toml` asks for something that the
+lock file does not give, or when the developer runs `knapsac update`. The thesis
+requires this too (§6.5.3).
 
-## Decided
+## Versions are tags
 
-- **Versions are Git tags** such as `v1.2.3`. A version requirement has Cargo's
-  meaning: `"1.2"` means `^1.2`, and `=` gives an exact version.
-- **`KnapSaC.lock` records the exact version and commit of every package** in a
-  build: the project's own dependencies and all of theirs. KnapSaC writes it, and
-  it is in Git. This replaces the thesis's manifest, which KnapSaC generated and
-  which held everything (§7.4.3).
-- **Dependencies never change without the developer's consent.** KnapSaC
-  chooses new versions only when the developer asks for it, for example with
-  `knapsac update`, or when the configuration file no longer fits the lock file.
-  The thesis requires this too (§6.5.3).
-- **A moved tag is detected.** A tag can be moved after a version was locked.
-  Because the lock file stores the commit, KnapSaC notices when a tag no longer
-  points to it, and does not silently use other source code.
-- **A build uses one version of each package.** Several versions of a package
-  can be in the [central cache](central-cache.md), but `sac2c` treats modules
-  with the same name as one module, whatever their version (§9.2, §9.4.2). If no
-  version fits all requirements, the build fails with a clear error. So does a
-  build in which two packages contain a module with the same name. Wrapping a
-  module in another module with a different name, which re-exports its symbols,
-  is possible in SaC (§9.4.1), but KnapSaC does not do this.
+A version is a tag in the package's Git repository, with a version in the form
+of [Semantic Versioning 2.0](https://semver.org/):
 
-## To design
+| Tag | For |
+|---|---|
+| `<name>-v<version>`, such as `fft-v1.2.3` | the package `<name>`, wherever it is in the repository |
+| `v<version>`, such as `v1.2.3` | the package in the repository's root at that commit |
 
-- The fields of `KnapSaC.lock`, with examples.
-- The format of tags, and what happens to tags that are not versions. A
-  repository can hold several packages, so a tag such as `v1.2.3` could apply to
-  all of them. Tags per package, such as `fft-v1.2.3`, avoid that.
-- How versions are chosen, and when the lock file changes.
-- What `knapsac update` does.
-- How a conflict is reported, including two packages with a module with the same
-  name, or a package with one of the compiler's own modules.
-- Pre-release versions, and dependencies on a commit or branch.
+- **A repository can hold several packages** (see
+  [the configuration file](configuration-file.md#packages)), so a tag with the
+  name says which package it belongs to. A repository with one package in its
+  root can use `v1.2.3`.
+- **Other tags are ignored**, without a warning. This includes `1.2.3` without
+  the `v`, `v1.2`, and versions with build metadata, such as `v1.2.3+linux`.
+  Build metadata does not count when versions are compared, so two such tags
+  could give the same version.
+- **Two tags for one version of one package on different commits are an
+  error**, such as `v1.2.3` and `fft-v1.2.3` when `fft` is in the root. The
+  error names both tags and their commits.
+- **A tag is a version of a package only if the package is in that commit.**
+  KnapSaC finds it as described in
+  [the configuration file](configuration-file.md#packages). If it is not there,
+  or its `KnapSaC.toml` cannot be read, that version is skipped with a warning
+  that names the tag and the reason. A maintainer's broken release therefore
+  does not block every developer.
+
+### Version requirements
+
+A requirement has Cargo's meaning, as implemented by the `semver` crate:
+
+| Requirement | Allows |
+|---|---|
+| `"1.2"` or `"^1.2"` | `>=1.2.0, <2.0.0` |
+| `"0.3"` | `>=0.3.0, <0.4.0` |
+| `"=1.2.3"` | exactly `1.2.3` |
+| `"~1.2"` | `>=1.2.0, <1.3.0` |
+| `">=1.2, <1.5"` | the range |
+
+**Pre-release versions**, such as `1.3.0-beta.1`, only fit a requirement that
+names a pre-release of the same `1.3.0` itself, such as `"1.3.0-beta.1"` or
+`"=1.3.0-beta.1"`. So `"1.2"` never chooses `1.3.0-beta.1`, and
+`knapsac update` never moves to a pre-release by itself. This is Cargo's rule.
+
+### Dependencies on a branch or a commit
+
+A Git dependency can give a branch or a commit instead of a version (see
+[the configuration file](configuration-file.md#dependencies)):
+
+```toml
+fft = { git = "https://gitlab.com/sac/fft.git", branch = "main" }
+blas = { git = "https://gitlab.com/sac/numerics.git", rev = "3147391d946bb4b6c68edd901f2add6ac1f31f8c" }
+```
+
+- **Only the project and its path dependencies may have them**, as for path
+  dependencies. A package from the index or from Git always depends on
+  versions, so that its users get a reproducible choice.
+- **`rev` is a full commit.** KnapSaC fetches it directly, which works on
+  GitHub and GitLab (see [the central cache](central-cache.md#downloading-a-version)).
+- **A branch is locked to a commit.** The lock file stores the commit, and the
+  branch only moves on with `knapsac update`.
+- **Such a package has no version.** Requirements of other packages on it are
+  not checked, and KnapSaC prints a warning that names them (see
+  [where a package comes from](#where-a-package-comes-from)).
+
+## Where a package comes from
+
+A build uses one version of each package, so it also uses one source for each
+name: the index, one Git repository, or one path.
+
+- **The project decides.** If the project declares a dependency, its source is
+  used for the whole build, also where other packages depend on that name.
+  Their requirements are still checked against the version that is chosen. A
+  path dependency, or a Git dependency on a branch or commit, has no version.
+  For those, the requirements of other packages are not checked, and KnapSaC
+  prints a warning that names them. So a developer can replace a package deep
+  in the tree with a local copy that has a fix, as Cargo's `[patch]` does.
+- **Otherwise, all declarations of a name must agree.** Two path dependencies
+  of the project that give different sources, or two packages from the index or
+  Git that do, are an [error](#another-source).
+- **Two declarations with the same normalized URL** (see
+  [the central cache](central-cache.md#keys)) are the same source. A package
+  from the index is the same source as a Git dependency on the URL that the
+  index gives.
+- **A package's name is unique in a build.** The lock file therefore refers to
+  packages by name.
+
+## The lock file
+
+KnapSaC writes `KnapSaC.lock` next to the project's `KnapSaC.toml`. It is in
+Git, so that everyone who builds the project uses the same source code. Only
+the project's lock file is used. The lock files of dependencies, also of path
+dependencies, are ignored, as in Cargo.
+
+### An example
+
+For the project `matrix`, which depends on `fft` from the index, on `blas` from
+a repository with several packages, on `utils` from a path, and on `plot` from a
+branch:
+
+```toml
+# Written by KnapSaC. Do not edit.
+version = 1
+
+[[package]]
+name = "blas"
+source = "git"
+git = "https://gitlab.com/sac/numerics.git"
+dir = "libs/blas"
+version = "1.4.1"
+tag = "blas-v1.4.1"
+commit = "9c1e7a2f0d3b8e6c4a5f7d9b1e3c5a7f9d1b3e5c"
+dependencies = []
+
+[[package]]
+name = "fft"
+source = "index"
+git = "https://gitlab.com/sac/fft.git"
+dir = "."
+version = "0.3.2"
+tag = "v0.3.2"
+commit = "3147391d946bb4b6c68edd901f2add6ac1f31f8c"
+dependencies = ["blas"]
+
+[[package]]
+name = "matrix"
+dependencies = ["blas", "fft", "plot", "utils"]
+
+[[package]]
+name = "plot"
+source = "git"
+git = "https://github.com/someone/plot.git"
+dir = "."
+branch = "main"
+commit = "5d2b8f1e9a7c3b6d4e2f0a8c6b4d2e0f8a6c4b2d"
+dependencies = []
+
+[[package]]
+name = "utils"
+relative-path = "../utils"
+dependencies = []
+```
+
+### Fields
+
+`version` at the top is the format of the file. A lock file with another format
+is an error that says that another version of KnapSaC wrote it. Until the first
+release, the format can change without converting older files (see
+[unplanned work](../dev/unplanned-work.md#before-the-first-release)).
+
+Each `[[package]]` is one package in the build, including the project itself:
+
+| Field | For | Meaning |
+|---|---|---|
+| `name` | all | The package's name. |
+| `dependencies` | all | The names of the packages that it depends on. |
+| `source` | index, Git | `"index"` or `"git"`: how the project's `KnapSaC.toml` or a dependency declared it. |
+| `git` | index, Git | The URL of the repository. For a package from the index, the URL that the index gave when the package was locked. |
+| `dir` | index, Git | The package's directory in the repository at the locked commit, found through the root `KnapSaC.toml`. `.` is the root. |
+| `version`, `tag` | versions | The chosen version, and the tag that gave it. |
+| `branch` | branches | The branch of a dependency with `branch`. |
+| `commit` | index, Git | The full commit. A dependency with `rev` has only this field besides `source`, `git` and `dir`. |
+| `relative-path`, `absolute-path` | paths | The package's directory. A relative path is relative to the project's directory. |
+
+The project itself has only `name` and `dependencies`.
+
+- **The file is sorted**, so that the same choice gives the same file: packages
+  by name, and the names in `dependencies` too. KnapSaC writes the fields in the
+  order of the table.
+- **Writing never leaves a partly written file.** KnapSaC writes a temporary
+  file next to it and renames it.
+- **A lock file that people changed** is read like any other. If it no longer
+  fits, KnapSaC chooses again, as described below. A lock file that cannot be
+  read is an error that suggests removing it.
+
+## Choosing versions
+
+KnapSaC chooses a version for every package that the project needs, directly
+or through other packages:
+
+- **The highest version that fits all requirements** is chosen for each
+  package. If that leads to a conflict further on, KnapSaC tries other versions
+  (backtracking). It uses an algorithm like PubGrub, which explains a conflict
+  as a chain of reasons, as in the [examples](#conflicts). The design of the
+  code chooses the crate.
+- **Locked versions are preferred.** A package that is in the lock file keeps
+  its version and commit as long as it fits, also when newer versions exist.
+- **The dependencies of each version** come from its `KnapSaC.toml`. To read
+  it, KnapSaC needs the file at that version's commit, and does not download
+  the whole version: it uses a
+  [manifest entry](central-cache.md#reading-the-configuration-of-a-version) in
+  the central cache. KnapSaC only downloads these for the versions that it
+  actually tries, which are usually only the highest one.
+- **The versions of a package** come from `git ls-remote --tags` (see
+  [the central cache](central-cache.md#listing-the-versions-of-a-package)),
+  once per repository per command.
+- **A module clash is not avoided by trying other versions.** It is an
+  [error](#a-module-in-two-packages) once the versions are chosen, because
+  finding the modules of a version needs all its source code.
+
+### When the lock file changes
+
+`knapsac build` and `knapsac run` first check that the lock file still fits the
+`KnapSaC.toml` files of the project and its path dependencies, and the
+`KnapSaC.toml` of every locked package:
+
+- every dependency that they declare has a package in the lock file with that
+  name, the same source, and a version that fits its requirement, or the same
+  branch or `rev`;
+- every package in the lock file is still needed.
+
+If the lock file fits, nothing changes, and KnapSaC uses the network only to
+download locked versions that are not in the cache. If it does not fit, because
+a dependency was added or removed, or a requirement or source changed, KnapSaC
+chooses again, keeps every locked package that still fits, removes the packages
+that are no longer needed, and writes the lock file. It prints each change, as
+`knapsac update` does. Without a lock file, it chooses every version.
+
+**`--locked`** makes `knapsac build` and `knapsac run` fail instead of changing
+the lock file, with an error that says what does not fit. This is meant for CI.
+
+### `knapsac update`
+
+```text
+knapsac update [<name>...] [--dry-run]
+```
+
+| Form | Effect |
+|---|---|
+| `knapsac update` | Choose every version again, as if there were no lock file. |
+| `knapsac update <name>...` | Choose these packages again, and add packages that they now need. Every other package keeps its locked version. If that is not possible, the error names the packages that would also have to change. |
+| `--dry-run` | Show the changes, but do not write the lock file. |
+
+- **It prints each change:**
+
+  ```text
+  Updating fft v0.3.2 -> v0.3.4
+  Updating plot main 5d2b8f1e -> 0a9c7e5b
+  Adding window v0.1.0
+  Removing oldfft v0.2.9
+  ```
+
+- **It never changes `KnapSaC.toml`.** To move to a version that the
+  requirement does not allow, the developer changes the requirement. To choose
+  an exact version, the developer writes `=` in the requirement.
+- **It is the developer's consent** for everything that it changes, including a
+  [moved tag](#a-moved-or-missing-tag).
+
+### A moved or missing tag
+
+When KnapSaC contacts a remote and a locked tag
+[no longer points to the locked commit](central-cache.md#a-moved-tag), it stops
+with an error that names the repository, the tag and both commits, and suggests
+`knapsac update <name>`. That command accepts the new commit, or chooses
+another version. If the locked commit is in the cache, KnapSaC uses it without
+contacting the remote, and notices nothing.
+
+If a locked tag no longer exists and the version is not in the cache, the error
+says so and suggests `knapsac update <name>` too.
+
+## Conflicts
+
+Every conflict is an error that stops the command before anything is built.
+The error names the packages involved, and how the project depends on them.
+
+### No version fits
+
+```text
+error: no version of fft fits all requirements
+  matrix depends on fft ^0.3
+  matrix depends on blas ^1.2
+  blas 1.2.0 to 1.4.1 depend on fft ^0.4
+  So matrix cannot use blas ^1.2 together with fft ^0.3.
+```
+
+### Another source
+
+```text
+error: two sources for package fft
+  matrix → solvers depends on fft from the index (https://gitlab.com/sac/fft.git)
+  matrix → plot depends on fft from https://github.com/someone/fft.git
+  A build uses one package per name. Declare fft in matrix's KnapSaC.toml to
+  choose its source.
+```
+
+### A module in two packages
+
+`sac2c` knows a module only by its name (see
+[the SaC compiler](sac-compiler-integration.md#modules-and-programs)), so two
+packages in one build must not contain a module with the same name. KnapSaC
+knows the modules of a package from its
+[libraries](configuration-file.md#library) when its source code is in the
+cache, and checks this after choosing the versions.
+
+```text
+error: module Fft is in two packages
+  fft 0.3.2, src/Fft.sac            (matrix → fft)
+  fastfourier 1.0.0, lib/Fft.sac    (matrix → solvers → fastfourier)
+  A build can use only one module called Fft. You can:
+  - remove or replace a dependency at the top of a chain: fft or solvers in matrix;
+  - require another version with "=", if one is known not to have this module;
+  - ask a maintainer to rename the module.
+```
+
+### A module that `sac2c` finds itself
+
+A package's module must not have the name of a module that `sac2c` finds
+through `sac2crc`, because the result would then depend on the
+[search order](sac-compiler-integration.md#the-search-order). When it builds,
+KnapSaC:
+
+1. asks `sac2c -C` for `TREE_OUTPUTDIR`, `TREEPATH`, `TARGET_ENV` and `SBI`, and
+   reads the environment variable `SAC_TREE_PATH`;
+2. lists the trees, `tree/<TARGET_ENV>/<SBI>/lib<module>Tree<variant><ext>`, in
+   these directories, except `.`, which
+   [building](building-and-running.md) keeps empty;
+3. adds the [compiler's own modules](sac-compiler-integration.md#the-compilers-own-modules),
+   `sacprelude` and `rterror`, and their forms with `_d`.
+
+A package module with one of these names, also in the project itself, is an
+error:
+
+```text
+error: module Array in package mathx is also found by sac2c
+  mathx 2.0.0, src/Array.sac        (matrix → mathx)
+  sac2c would load /usr/local/libexec/sac2c/2.1.0/tree/host/seq/libArrayTree.so
+  Ask the maintainer of mathx to rename the module.
+```
+
+This check happens when building, not when choosing versions, because it
+depends on the machine and not on the lock file.
+
+### Cycles
+
+Packages can depend on each other in a cycle, such as `a → b → a`, as long as
+their modules do not. Then the packages cannot be built one after the other,
+and [building](building-and-running.md) builds the modules in order instead.
+`sac2c` cannot compile modules that use each other, because compiling each one
+needs the tree of the other. This was checked with two modules that use each
+other, which do not compile in either order. A cycle between modules is
+therefore an error that shows the cycle:
+
+```text
+error: modules depend on each other in a cycle
+  A (package a) uses B (package b)
+  B (package b) uses A (package a)
+```
+
+## Not chosen
+
+- **Tags without `v`, such as `1.2.3`.** One form is easier to explain, and
+  the `v` separates the name from the version in `fft-v1.2.3`.
+- **Tags by directory, such as `libs/blas/v1.2.3`**, as in Go. The directory
+  of a package can change between versions; its name cannot.
+- **A checksum of the source code** in the lock file, as Cargo has. The commit
+  already identifies the source code.
+- **`--precise`**, Cargo's option to update to an exact version. `=` in
+  `KnapSaC.toml` does this.
+- **Choosing other versions to avoid a module clash.** That needs all the
+  source code of every version that is tried.
+- **A version field in `KnapSaC.toml`** (see
+  [the configuration file](configuration-file.md#package)).

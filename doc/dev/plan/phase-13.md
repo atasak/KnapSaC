@@ -24,19 +24,33 @@ repositories, also as remotes, and a cache in a temporary directory.
   repository and their commits with `git ls-remote --tags`, without downloading
   it. *Done when:* tests show the commits of lightweight and annotated tags, a
   repository without tags, a remote that does not exist, and a missing `git`.
-- [ ] 13I3: **Downloading a version** (10D4; after 13I2). Make a source entry
-  for a tag and its expected commit, as described in *Downloading a version*,
-  and detect a moved tag. *Done when:* tests show that a version already in the
+- [ ] 13I3: **Downloading a version** (10D4, 10D5; after 13I2). Make a source
+  entry for a tag and its expected commit, as described in *Downloading a
+  version*, and detect a moved tag. Also fetch a commit directly, and find the
+  commit of a branch. *Done when:* tests show that a version already in the
   cache is used without contacting the remote, that a missing tag and a moved
   tag give errors that name the tag and the commits, that a failed download
-  leaves no entry and no `tmp/` directory, and that the entry has no `.git`.
-- [ ] 13I4: **Dependencies from Git and from a path** (10D3, 10D4; after
-  13I3, 12I1). Support `git`, `git-path`, `relative-path` and `absolute-path` in
-  the configuration file, and the rule that only the project and its path
-  dependencies may have path dependencies. A Git dependency's source code is
-  `src/<repo-key>/<commit>/<git-path>/`, and a path dependency is used where it
-  is. *Done when:* tests show each kind of dependency, a `git-path` without a
-  `KnapSaC.toml`, and the error for a path dependency of a Git package.
+  leaves no entry and no `tmp/` directory, that the entry has no `.git`, and
+  that a commit and a branch are downloaded.
+- [ ] 13I6: **Reading the configuration of a version** (10D4, 10D5; after
+  13I3, 12I1). Make a manifest entry as described in *Reading the configuration
+  of a version*: fetch the commit without the contents of files, and read the
+  root `KnapSaC.toml` and those of the packages in its `[packages]`. Use the
+  source entry instead if it exists. *Done when:* tests with a local repository
+  show the files of a repository with one package and one with several, a
+  package that is missing at a commit, that the source entry is used when it
+  exists, and that a failed fetch leaves no entry. The local remote must allow
+  fetches with a filter (`uploadpack.allowFilter`).
+- [ ] 13I4: **Dependencies from Git and from a path** (10D3, 10D4, 10D5; after
+  13I6). Support `git`, `relative-path` and `absolute-path` in the configuration
+  file, and the rule that only the project and its path dependencies may have
+  path dependencies or dependencies on a branch or `rev`. A Git dependency's
+  source code is `src/<repo-key>/<commit>/<dir>/`, where `<dir>` comes from the
+  root `KnapSaC.toml` at that commit, and a path dependency is used where it is.
+  *Done when:* tests show each kind of dependency, a package in the root and in
+  a directory listed in `[packages]`, a package that moved between two
+  versions, a listed directory whose `KnapSaC.toml` has another name, and the
+  errors for a path dependency and a branch dependency of a Git package.
 - [ ] 13I5: **Managing the cache** (10D4, 10D8; after 13I3). The commands that
   show and remove entries, with the exclusive lock on `cache.lock`, renaming an
   entry into `tmp/` before deleting it. They use the recorded use and the last

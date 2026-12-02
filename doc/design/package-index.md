@@ -9,11 +9,11 @@ directly from Git or from a path keep working without the index.
 
 ## Decided
 
-- **Each entry gives a Git repository and a path inside it.** One repository can
-  hold several packages, each in its own directory with its own
-  `KnapSaC.toml`. The path is always present, because the file is generated;
-  `.` means the repository's root. A Git dependency gives the same with `git`
-  and `git-path` (see [the configuration file](configuration-file.md#dependencies)).
+- **Each entry gives only a package's name and its Git repository.** One
+  repository can hold several packages, and the root `KnapSaC.toml` of each
+  commit says where they are (see
+  [the configuration file](configuration-file.md#packages)), so a package can
+  move between versions. A Git dependency gives the same with `git`.
 
 ## To design
 

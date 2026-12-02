@@ -152,7 +152,7 @@ it affects, including their *Done when*.
   the `rpath`, so a build must stay while a program uses it (10D2). Revise 13I1
   to 13I4. *Done when:* the design describes the cache and how it is filled, and
   phase 13 matches it.
-- [ ] 10D5: **The lock file and version resolution** (10D3, 10D4). The fields of
+- [x] 10D5: **The lock file and version resolution** (10D3, 10D4). The fields of
   `KnapSaC.lock`. The format of tags, and what happens to tags that are not
   versions. A repository can hold several packages (10D3), so a tag may need
   the package's name, such as `fft-v1.2.3`. How versions are chosen, when the
@@ -171,11 +171,18 @@ it affects, including their *Done when*.
   dependencies, the version of `sac2c`, the target and the options. How programs
   find their libraries at run time. In which directory `sac2c` runs, because `.`
   is in its search paths (10D2). Design `knapsac build` and `knapsac run`.
+  How changes to the files of the project and its path dependencies are
+  detected, so that they are built again: path dependencies are not in the
+  cache, and the lock file records no times (10D5). In which order modules are
+  built when packages depend on each other in a cycle, which is allowed if their
+  modules are not ([versions](../../design/versions-and-lock-file.md#cycles)).
   Revise phase 15. *Done when:* the design describes building and running, with
   the exact calls of `sac2c` for an example project, and phase 15 matches it.
-- [ ] 10D7: **The package index** (10D3, 10D4). The format of the file and its
-  location on the SaC website. Each entry gives a Git repository and the
-  package's path inside it, which is never left out (10D3). When KnapSaC
+- [ ] 10D7: **The package index** (10D3, 10D4, 10D5). The format of the file and its
+  location on the SaC website. Each entry gives only a package's name and its
+  Git repository; the root `KnapSaC.toml` says where the package is (10D5).
+  What the lock file does when the index gives another URL for a locked
+  package (10D5). When KnapSaC
   downloads it again, and how a package's identity is kept separate from the
   location of its repository. Revise
   phase 16. *Done when:* the design describes the index with an example, and

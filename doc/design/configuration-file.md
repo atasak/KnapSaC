@@ -28,13 +28,13 @@ main = "src/bench.sac"
 
 [dependencies]
 fft = "0.3"
-blas = { git = "https://gitlab.com/sac/numerics.git", git-path = "blas", version = "1.2" }
+blas = { git = "https://gitlab.com/sac/numerics.git", version = "1.2" }
 utils = { relative-path = "../utils" }
 ```
 
 This package has two libraries and one executable. It depends on `fft` from the
-[package index](package-index.md), on `blas` from a subdirectory of a Git
-repository, and on `utils`, which is next to the project on this machine.
+[package index](package-index.md), on `blas` from a Git repository that holds
+several packages, and on `utils`, which is next to the project on this machine.
 
 ## General rules
 
@@ -64,6 +64,42 @@ name = "matrix"
 as a tag `v1.3.0` on a commit whose file says `1.2.0`. The project itself and a
 path dependency need no version.
 
+## `[packages]`
+
+A Git repository can hold several packages, each in its own directory with its
+own `KnapSaC.toml`. The `KnapSaC.toml` in the repository's root lists them, so
+that KnapSaC can find a package by its name:
+
+```toml
+# KnapSaC.toml in the root of https://gitlab.com/sac/numerics.git
+[package]            # optional: a package in the root itself
+name = "numerics"
+# …
+
+[packages]           # the other packages in this repository
+fft = "fft"
+blas = "libs/blas"
+```
+
+Each key is a package's name, and each value its directory, relative to the
+root. The directory must be inside the repository, and must not be `.`.
+
+- **The file is read at each commit**, so a package can move between versions.
+  To find package `<name>` at a commit, KnapSaC reads the root `KnapSaC.toml`.
+  If its `[package]` is called `<name>`, the package is in the root. If
+  `[packages]` lists `<name>`, it is in that directory, and the `name` in that
+  directory's `KnapSaC.toml` must be `<name>`. Otherwise the package is not in
+  that commit (see [versions](versions-and-lock-file.md#versions-are-tags)).
+- **A root file may have only `[packages]`**, without `[package]`. It then
+  describes no package, only where the packages are, and cannot be built. This
+  is not a workspace: the packages are not built together.
+- **A repository with one package in its root** needs no `[packages]`.
+- **`[packages]` is only used in the root of a repository** that KnapSaC
+  downloads. In other files, including the project's own, KnapSaC ignores it.
+
+The [package index](package-index.md) and a Git dependency therefore give only
+a package's repository, not its directory.
+
 ## Libraries and executables
 
 A package declares each library and executable that it contains. KnapSaC does
@@ -90,7 +126,7 @@ dir = "src/linalg"
   names are global in SaC. `sac2c` warns when module `Foo` is not in a file
   called `Foo.sac` (`FMGRsetFileNames` in `global/filemgr.c`), so KnapSaC can
   know the module names before it builds anything. It needs them to detect
-  [clashes](versions-and-lock-file.md#decided).
+  [clashes](versions-and-lock-file.md#a-module-in-two-packages).
 - **A file in a library's directory that is not a module is an error**, which
   the build reports when `sac2c` makes no tree for it.
 - **Module names are unique in the package**, across all its libraries. The
@@ -122,7 +158,7 @@ only by their name, so a different name would only hide which package is meant.
 
 A dependency gives **all libraries of the package**, and never its executables.
 Which modules a program uses is decided by `use` and `import` in the SaC code.
-[Clashes](versions-and-lock-file.md#decided) are checked across all modules of a
+[Clashes](versions-and-lock-file.md#a-module-in-two-packages) are checked across all modules of a
 package.
 
 A dependency comes from one of three places:
@@ -130,30 +166,37 @@ A dependency comes from one of three places:
 | Source | Example | Version |
 |---|---|---|
 | The package index | `fft = "0.3"`, or `fft = { version = "0.3" }` | required |
-| A Git repository | `fft = { git = "https://gitlab.com/x/fft.git", version = "0.3" }` | required |
+| A Git repository | `fft = { git = "https://gitlab.com/x/fft.git", version = "0.3" }` | required, or `branch` or `rev` |
 | A path on this machine | `utils = { relative-path = "../utils" }` or `utils = { absolute-path = "/home/me/utils" }` | none |
 
 | Field | Meaning |
 |---|---|
-| `version` | A version requirement, with Cargo's meaning: `"1.2"` means `^1.2`, and `=` gives an exact version (see [versions](versions-and-lock-file.md)). |
+| `version` | A version requirement, with Cargo's meaning: `"1.2"` means `^1.2`, and `=` gives an exact version (see [versions](versions-and-lock-file.md#version-requirements)). |
 | `git` | The URL of the Git repository. |
-| `git-path` | Only with `git`: the package's directory inside the repository. The default is `.`, the repository's root. |
+| `branch` | Only with `git`, instead of `version`: a branch (see [versions](versions-and-lock-file.md#dependencies-on-a-branch-or-a-commit)). |
+| `rev` | Only with `git`, instead of `version`: a full commit. |
 | `relative-path` | The package's directory, relative to the directory of this `KnapSaC.toml`. |
 | `absolute-path` | The package's directory, as an absolute path. |
 
-- **A dependency from the index** gets the location of its repository and the
-  package's directory in it from the [package index](package-index.md).
-- **A dependency from Git** uses the tags of that repository as versions.
-  Whether a dependency can also name a branch or a commit is decided on
-  [versions and the lock file](versions-and-lock-file.md).
+- **A dependency from the index** gets the location of its repository from the
+  [package index](package-index.md).
+- **A dependency from the index or from Git** is found in its repository
+  through the root `KnapSaC.toml` (see [`[packages]`](#packages)), and uses the
+  tags of that repository as versions (see
+  [versions](versions-and-lock-file.md#versions-are-tags)).
 - **A path dependency** is used as it is on disk, with no version. It must have
   its own `KnapSaC.toml`.
-- **Only the project and its path dependencies may have path dependencies.** A
-  package from the index or from Git with a path dependency is an error, because
-  the path would not exist on another machine. Packages in one repository that
-  depend on each other do so through the index or through Git, with a version.
+- **Only the project and its path dependencies may have path dependencies, or
+  Git dependencies with `branch` or `rev`.** A package from the index or from
+  Git with one of these is an error: a path would not exist on another machine,
+  and a released package must give its users versions. Packages in one
+  repository that depend on each other do so through the index or through Git,
+  with a version.
 - **Exactly one of** `git`, `relative-path` and `absolute-path` may be given,
-  or none for a package from the index.
+  or none for a package from the index. With `git`, exactly one of `version`,
+  `branch` and `rev` is given.
+- **The project decides where a package comes from** when declarations
+  disagree (see [versions](versions-and-lock-file.md#where-a-package-comes-from)).
 
 Modules that `sac2c` finds through `sac2crc`, such as the standard library, are
 not declared.
