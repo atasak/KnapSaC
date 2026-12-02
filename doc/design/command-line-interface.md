@@ -143,7 +143,9 @@ Removes everything in the project's [build directory](building-and-running.md#in
 too. The central cache does not change.
 
 - **It holds `target/build.lock`**, and so waits for a command that builds the
-  project, as builds wait for each other. The lock file stays, for the same
+  project, as builds wait for each other (see
+  [the project lock](building-and-running.md#the-project-lock)). It does not
+  wait for a program that `knapsac run` started. The lock file stays, for the same
   reason that lock files in the cache stay (see
   [the central cache](central-cache.md#using-the-cache-at-the-same-time)).
 - **It prints what it removed**, as `Removed 1204 files, 312.5 MiB`.

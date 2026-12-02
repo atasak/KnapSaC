@@ -176,11 +176,43 @@ target/
   `target/<target>/<profile>/modules/<package>/<Module>/`, without `tmp/`. Its
   fingerprint shows whether it is complete: KnapSaC removes the fingerprint
   before it calls `sac2c`, and writes it after the call succeeds.
-- **`target/build.lock`** is held for the whole command, so that two commands
-  that build one project wait for each other, as described for
-  [the cache](central-cache.md#using-the-cache-at-the-same-time). To build
-  several targets at the same time, one command is given all of them, rather
-  than one command per target.
+- **To build several targets at the same time,** one command is given all of
+  them, rather than one command per target, because two commands in one
+  project wait for each other (see [the project lock](#the-project-lock)).
+
+### The project lock
+
+`target/build.lock` keeps two KnapSaC commands in one project apart, in the
+same way as the locks of
+[the cache](central-cache.md#using-the-cache-at-the-same-time): a command that
+cannot get it waits, and prints once
+`Waiting for another KnapSaC process that uses this project`.
+
+| Command | `target/build.lock` | `cache.lock` |
+|---|---|---|
+| `knapsac build` | from before it reads `KnapSaC.lock` until it ends | shared, after `build.lock`, until it ends |
+| `knapsac run` | from before it reads `KnapSaC.lock` until the program starts | shared, after `build.lock`, until the program starts |
+| `knapsac debug` | from before it reads `KnapSaC.lock` until it ends, so also during its call of `sac2c` | shared, after `build.lock`, until it ends |
+| `knapsac update` | from before it reads `KnapSaC.lock` until it ends, also with `--dry-run` | shared, after `build.lock`, until it ends |
+| `knapsac clean` | for the whole command | not taken |
+| `knapsac cache clean` | not taken | exclusive, for the whole command |
+
+- **Only one command at a time reads and writes `KnapSaC.lock`,** so two
+  commands never both choose versions and write it.
+- **`build.lock` always comes before `cache.lock`,** and they are released in
+  the reverse order. No command waits for `build.lock` while it holds
+  `cache.lock`, so two commands never wait for each other.
+- **A project without `target/` gets one,** with only `build.lock`, also from
+  `knapsac update`. [`knapsac init`](configuration-file.md#knapsac-init) has
+  Git ignore `target/`.
+- **`knapsac run` releases both locks before it starts the program**, after it
+  records the use of the build entries, as Cargo does. While the program runs,
+  another command can build the project again and replace the executable or
+  the modules in `target/`, and `knapsac cache clean` can remove build entries
+  that the program uses. The program may then fail. This is accepted, so that
+  a program that runs for a long time does not block other commands.
+- **A command line that `knapsac debug --command-only` prints** is run by hand
+  without any lock.
 
 ## Fingerprints: what changed in `target/`
 
@@ -283,7 +315,8 @@ which KnapSaC creates before the call and removes after it:
   [making an entry](central-cache.md#making-an-entry));
 - `target/<target>/<profile>/work/<n>/` in the project, one for each call that runs at
   the same time. KnapSaC empties it before each call, because an interrupted
-  build can leave files in it. `target/build.lock` keeps other processes out.
+  build can leave files in it. [`target/build.lock`](#the-project-lock) keeps
+  other processes out.
 
 `sac2c` then finds nothing in `.`, and objects of `linkobj` are found next to
 the source file.
@@ -535,6 +568,9 @@ Builds one executable, with only what it needs, and runs it.
   left out if the project has exactly one. Otherwise the error lists the names.
 - **The program runs in the current directory,** with the arguments after
   `--`, and the same standard input, output and error as KnapSaC.
+- **KnapSaC releases its locks before the program starts,** so that other
+  commands do not wait for the program (see
+  [the project lock](#the-project-lock)).
 - **KnapSaC exits with the program's exit code.** A program that is killed by
   a signal gives `128 + n` (see
   [exit codes](command-line-interface.md#exit-codes)).
@@ -574,7 +610,8 @@ Makes one call of `sac2c` on one module or program, with any option that
   directory.
 - **`--command-only`** builds what `<unit>` uses and prints the command line and
   the directory, without calling `sac2c`, so that it can be run by hand, for
-  example in a debugger. The directory is then emptied but not used.
+  example in a debugger. The directory is then emptied but not used. The call
+  by hand holds no [lock](#the-project-lock).
 - **The result is never used.** It gets no fingerprint and no build entry, and
   `knapsac build` ignores `debug/`. KnapSaC exits with `sac2c`'s exit code, and
   adds no error of its own when `sac2c` fails or stops early.

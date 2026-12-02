@@ -91,10 +91,11 @@ installed.
   run at once and a module waits for those that it uses, that another target or
   option gives another entry, and that two processes that need the same module
   build it once.
-- [ ] 15I2: **`knapsac build`** (10D6, 10D9, 10D10; after 15I1, 14I3). Build the
+- [ ] 15I2: **`knapsac build`** (10D6, 10D9, 10D10, 10D12; after 15I1, 14I3). Build the
   modules of the project, of its path dependencies and of the packages that use
   them in `target/<target>/<profile>/modules/`, and the executables in
-  `target/<target>/<profile>/bin/`, with fingerprints and `target/build.lock`, as the
+  `target/<target>/<profile>/bin/`, with fingerprints and the
+  [project lock](../../design/building-and-running.md#the-project-lock), as the
   design describes. Make one build for each target and each profile that the
   library and executables get, which share `--jobs`. Print the lines of the
   design, with `sac2c`'s output other than errors only for the project and its
@@ -115,19 +116,28 @@ installed.
   `target/<target>/<profile>/work/<n>/` is removed before `sac2c` runs there,
   and that switching between profiles compiles nothing, that `--locked` fails instead of changing the lock file,
   and that a build with every locked version in the cache does not contact the
-  remote. With the real `sac2c`, a test shows that the program uses the
+  remote, that two builds of one project run one after the other and the
+  second waits with the design's message, that a build waits for
+  `knapsac update` and the other way round, and that `knapsac cache clean`
+  waits for a build and a build for it, without a deadlock. With the real
+  `sac2c`, a test shows that the program uses the
   dependencies' modules and not other modules with the same name in the
   directory where KnapSaC is run.
-- [ ] 15I3: **`knapsac run`** (10D6, 10D9; after 15I2). Build only what one
+- [ ] 15I3: **`knapsac run`** (10D6, 10D9, 10D12; after 15I2). Build only what one
   executable needs, with its profile unless `--profile` is given, and run it in
   the current directory with the arguments after `--`. Choose the executable by
   name, or the only one. Exit with the program's
   exit code, or `128 + n` with a message for a signal, as the
   [command-line page](../../design/command-line-interface.md#exit-codes)
-  describes, and record use in `.ran`. *Done when:* tests show that an unneeded
+  describes, and record use in `.ran`. Release `target/build.lock` and
+  `cache.lock` after `.ran` is written and before the program starts.
+  *Done when:* tests show that an unneeded
   executable is not built, the error that lists the names when there are
   several, the arguments, the exit code, a program killed by a signal, and
-  that the executable's profile is used; and with the real `sac2c`, that the
+  that the executable's profile is used, that the program runs in the current
+  directory when that is a subdirectory of the project, and that while the
+  program runs, `knapsac build` of the project and `knapsac cache clean` do
+  not wait for it; and with the real `sac2c`, that the
   program finds the module libraries of its dependencies in the cache and in
   `target/`.
 
@@ -138,16 +148,19 @@ installed.
   the cache does not change, that `clean` waits for a build of the project, and
   that a project without `target/` succeeds.
 
-- [ ] 15I8: **`knapsac debug`** (10D9, 3D11; after 15I3). Build what one unit uses,
+- [ ] 15I8: **`knapsac debug`** (10D9, 3D11, 10D12; after 15I3). Build what one unit uses,
   and make one call of `sac2c` on it in `target/<target>/<profile>/debug/<unit>/`,
   with every option of the table, as the
   [design](../../design/building-and-running.md#knapsac-debug) describes, and
-  `--command-only`. *Done when:* tests show the call for a module of the
+  `--command-only`. Hold the
+  [project lock](../../design/building-and-running.md#the-project-lock) and
+  `cache.lock` until the call of `sac2c` ends. *Done when:* tests show the call for a module of the
   project, an executable and `<package>/<Module>`, that the options on the
   command line are not passed to the dependencies, that `-b` and `-d` are
   accepted, that KnapSaC passes no `-o` when one is given, that the directory
   is emptied before and kept after the call, that `--command-only` prints the
-  call without running it, that nothing is recorded as built, and that
+  call without running it, that nothing is recorded as built, that a build of
+  the project waits until the call of `sac2c` ends, and that
   KnapSaC exits with `sac2c`'s exit code.
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).

@@ -247,7 +247,10 @@ download locked versions that are not in the cache. If it does not fit, because
 a dependency was added or removed, or a requirement or source changed, KnapSaC
 chooses again, keeps every locked package that still fits, removes the packages
 that are no longer needed, and writes the lock file. It prints each change, as
-`knapsac update` does. Without a lock file, it chooses every version.
+`knapsac update` does. Without a lock file, it chooses every version. Both
+commands take the [project lock](building-and-running.md#the-project-lock)
+before they read the lock file, so two commands in one project never both
+write it.
 
 **`--locked`** makes `knapsac build` and `knapsac run` fail instead of changing
 the lock file, with an error that says what does not fit. This is meant for CI.
@@ -278,6 +281,9 @@ knapsac update [<name>...] [--dry-run]
   an exact version, the developer writes `=` in the requirement.
 - **It is the developer's consent** for everything that it changes, including a
   [moved tag](#a-moved-or-missing-tag).
+- **It holds the [project lock](building-and-running.md#the-project-lock),**
+  also with `--dry-run`, so that it never reads or writes `KnapSaC.lock` while
+  another command in the project does.
 
 ### A moved or missing tag
 

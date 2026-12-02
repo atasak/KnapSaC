@@ -134,6 +134,10 @@ it is defined. A new term goes here when a design brings it.
 - **Build directory**: `target/` in the project's directory, where the modules
   of the project and its path dependencies and the executables are built
   ([building](design/building-and-running.md#in-target)).
+- **Project lock**: `target/build.lock`, which keeps two KnapSaC commands in
+  one project apart, so that only one at a time reads and writes
+  `KnapSaC.lock` and builds in `target/`
+  ([building](design/building-and-running.md#the-project-lock)).
 - **Global options**: KnapSaC's options that every command accepts, such as
   `--quiet`, `--verbose` and `--color`. They have two dashes, because options
   with one dash belong to `sac2c`

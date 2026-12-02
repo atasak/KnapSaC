@@ -298,7 +298,7 @@ it affects, including their *Done when*.
 
   Revise 13I1, 13I3, 13I5, 13I6, 15I1, 15I2 and 16I1. *Done when:* the design
   describes this, and those steps test it.
-- [ ] 10D12: **The project lock** (10D5, 10D6, 10D8). From the design check
+- [x] 10D12: **The project lock** (10D5, 10D6, 10D8). From the design check
   (R3, R17). Decided by the user: `knapsac build`, `run`, `debug` and `update`
   take `target/build.lock` before they read the lock file, so that two commands
   in one project never both write it. `knapsac run` releases `build.lock` and

@@ -174,7 +174,9 @@ projects that are built at once. They are kept apart by locks on files, with
 - **Every command that uses the cache holds a shared lock on `cache.lock`** for
   as long as it runs. The commands that [remove entries](#removing-entries) take
   an exclusive lock instead, so that they never remove an entry that another
-  process uses.
+  process uses. A program that `knapsac run` started is not such a process:
+  `knapsac run` releases `cache.lock` before the program starts (see
+  [the project lock](building-and-running.md#the-project-lock)).
 - **Each entry has its own lock**, `locks/<entry>.lock`, which the process that
   makes the entry holds. Removing a lock file while another process waits for
   it would let two processes make the same entry. So only

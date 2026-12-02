@@ -122,7 +122,10 @@ checks. KnapSaC does not restrict them, but:
   `-olib`;
 - **runs each call in a directory inside the test directory**, as for every
   call (see [the working directory](building-and-running.md#the-working-directory)),
-  and runs programs in the project's directory, which is inside it too.
+  and runs programs in the current directory, which is inside it too: KnapSaC
+  [finds the project](command-line-interface.md#finding-the-project) in the
+  current directory or one of its parents, and that search stops at the test
+  directory.
 
 What is not checked:
 
