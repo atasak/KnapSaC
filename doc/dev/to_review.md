@@ -95,6 +95,41 @@ item's results.
 
 **Left undone:** nothing. No tests changed.
 
+### 3I8: Library for property tests
+
+**What it did:** added `proptest` 1.11.0 (the newest, which needs Rust 1.85 like
+the rest) as a development dependency. The shared configuration is
+`config()` in the new test-only module `src/proptest_config.rs`: `proptest`'s
+defaults with `failure_persistence: None`. Its tests in
+`src/proptest_config_test.rs` are a unit test that the regression files are off,
+and a small property test, which uses the configuration, that a runner with it
+finds a failing input and shrinks it to the smallest one. The
+[conventions](conventions.md#tests) now say how a `proptest!` block uses the
+configuration.
+
+**What to check:**
+
+- The property test passes. With `max_shrink_iters: 0` added to `config()` on
+  purpose, it fails (`minimal failing input: limit = 21`), and no
+  `proptest-regressions/` directory appears. With `failure_persistence: None`
+  also removed, `proptest` wrote `proptest-regressions/proptest_config_test.txt`
+  in the repository root, so the setting is what keeps it away. I removed that
+  file and directory, which the test had just made, and restored the code.
+
+**Small decisions:**
+
+- The module name `proptest_config` and its function `config()`, `pub(crate)`
+  and only under `#[cfg(test)]`. It cannot be in `knapsac::testing` (3I7),
+  because that module is compiled without `cfg(test)` and a development
+  dependency is not available there. Tests in `tests/` cannot use it either;
+  none need `proptest` yet.
+- `proptest` keeps its default features (`fork`, `timeout` and so on), which
+  pull in `tempfile` and `rusty-fork`; they are unused while `fork` stays off.
+- The property tested is about the configuration itself, because the library
+  has no code yet. Phase 12 adds the real property tests.
+
+**Left undone:** nothing. No tests changed or removed.
+
 ## Review findings
 
 Findings from the current design check or full review.

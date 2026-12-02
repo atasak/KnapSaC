@@ -96,4 +96,6 @@ Reviews check new and changed code against this page.
   unit test for each failure that a property test finds.
 - **Property tests use `proptest`**, with its regression files turned off
   (`failure_persistence: None`), so that it writes nothing into the source
-  tree. The unit test for each failure replaces them.
+  tree. The unit test for each failure replaces them. Each `proptest!` block
+  starts with `#![proptest_config(crate::proptest_config::config())]`, the
+  shared configuration that does this.

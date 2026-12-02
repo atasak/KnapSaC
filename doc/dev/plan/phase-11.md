@@ -40,7 +40,7 @@ one is missing.
   [all checks](../procedures/all-checks.md) procedure, and the references to
   it. *Done when:* formatting, Clippy and API documentation pass, and all tests
   pass.
-- [ ] 3I8: **Library for property tests** (3D8; after 3I6). Add `proptest`
+- [x] 3I8: **Library for property tests** (3D8; after 3I6). Add `proptest`
   as a development dependency, with one shared configuration that turns off
   its regression files, as the [conventions](../conventions.md#tests) describe.
   *Done when:* a small property test passes, fails if the rule that it tests is
