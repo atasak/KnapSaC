@@ -1,19 +1,16 @@
-# Development
+# The current code
 
-This section describes the state of the KnapSaC code, the work that remains and
-how we work.
+This page and the pages below it describe the state of the KnapSaC code, from
+an audit of the code.
 
 | Page | Contents |
 |---|---|
 | [What is implemented](implemented.md) | Features and commands, with evidence and test coverage |
 | [Known problems](problems.md) | Defects, differences from the design, and uncertain concerns |
 | [The refactor branch](roadmap.md) | Why KnapSaC starts over, and does not use `module_deps_refactor_2` |
-| [Implementation plan](plan/index.md) | All planned work, in phases and steps |
-| [Finished phases](done/index.md) | Phases that are complete |
-| [To review](to_review.md) | Steps and findings for the user to review |
-| [Unplanned work](unplanned-work.md) | Ideas and work for later |
-| [Work instructions](claude.md) | How we work, and the procedures |
-| [Code conventions](conventions.md) | How new and changed code is written |
+
+The work that remains is in the [implementation plan](plan/index.md), and how
+we work is in the [work instructions](claude.md).
 
 ## Main conclusions
 

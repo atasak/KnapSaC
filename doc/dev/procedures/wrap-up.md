@@ -14,9 +14,9 @@ This completes a phase after its *All checks* item. In Claude Code: `/wrap-up`.
    ignores it, so it cannot show what changed. Look for settings that you cannot
    explain from the steps or the user's decisions. Tools can change both settings
    files. Report unexpected changes to the user. Do not undo them.
-4. **Update the development pages.** Check that
+4. **Update the pages about the code.** Check that
    [What is implemented](../implemented.md), [Known problems](../problems.md) and
-   the [development overview](../README.md) describe the new situation.
+   [The current code](../README.md) describe the new situation.
 5. **Move the phase file** with
    `git mv doc/dev/plan/phase-n.md doc/dev/done/phase-n.md`. Update the links to
    and from it. In `doc/SUMMARY.md`, move its line from the implementation plan

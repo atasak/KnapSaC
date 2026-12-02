@@ -2,7 +2,7 @@
 
 This page lists limitations and future work **named in the thesis**. The
 implementation remarks date from June 2023. For the current state, see
-[Development](../dev/README.md).
+[The current code](../dev/README.md).
 
 Details that are missing from the thesis, or on which it contradicts itself, are
 under "Gaps and contradictions" on each design page.

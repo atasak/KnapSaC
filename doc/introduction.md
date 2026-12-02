@@ -8,8 +8,11 @@ language Single Assignment C (SaC).
 
 This book contains:
 
-- [Design](design/README.md): the design of KnapSaC, including the
+- **[Thesis](thesis.md)**: the thesis that the design comes from.
+- **Design**: the design of KnapSaC, starting with its
+  [overview](design/README.md) and the
   [reasoning behind it](design/rationale.md).
-- [Development](dev/README.md): what is implemented, which problems are known,
-  the [implementation plan](dev/plan/index.md), and how we work.
-- [Thesis](thesis.md): the thesis that the design comes from.
+- **Development**: the [implementation plan](dev/plan/index.md) and the
+  finished phases, [how we work](dev/claude.md), and
+  [the current code](dev/README.md): what is implemented and which problems are
+  known.

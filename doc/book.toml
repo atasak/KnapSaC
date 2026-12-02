@@ -7,3 +7,10 @@ src = "."
 build-dir = "../target/book"
 # Fail on SUMMARY.md links to missing files instead of creating empty pages.
 create-missing = false
+
+# The sidebar's nested lists start folded (the plan, the finished phases and the
+# procedures). mdBook folds the whole book or nothing. The section of the open
+# page unfolds itself.
+[output.html.fold]
+enable = true
+level = 0

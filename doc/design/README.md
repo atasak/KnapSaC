@@ -1,4 +1,4 @@
-# Design
+# Design overview
 
 > **This design is being replaced.** KnapSaC becomes a package manager for SaC
 > only, which works like Cargo does for Rust.
@@ -20,7 +20,7 @@ it.
 > **The code may differ from the design.** The thesis itself says that its
 > implementation deviates slightly from its descriptions (§10.4). Remarks such
 > as "not implemented" come from the thesis and describe the situation in 2023.
-> For the current state, see [Development](../dev/README.md).
+> For the current state, see [The current code](../dev/README.md).
 
 ## The design in brief
 

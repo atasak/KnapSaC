@@ -3,7 +3,7 @@
 This page describes the code in the current checkout. KnapSaC
 [starts over](roadmap.md#decision), so step 3I6 removes this code, except for the
 test support crate.
-[Development](README.md#what-was-audited) identifies the version that was
+[The current code](README.md#what-was-audited) identifies the version that was
 audited, explains the method, and covers the refactor branches.
 
 | Status | Meaning |
