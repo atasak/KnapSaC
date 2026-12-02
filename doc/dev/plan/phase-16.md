@@ -1,12 +1,22 @@
 # Phase 16: the package index
 
 This phase lets dependencies refer to packages by name, through the
-[package index](../../design/package-index.md) on the SaC website. It has no
-design steps or design check, because [phase 10](phase-10.md) designs it. Tests
-never use the real index or the network: they give the library a local file, or
-a local HTTP server that the test starts.
+[package index](../../design/package-index.md) on the SaC website. [Phase 10](phase-10.md) designs it, except for the choice
+of the HTTPS client, which 16D1 makes. Tests never use the real index or the
+network: they give the library a local file, or a fake of the download (10D14).
 
-- [ ] 16I1: **Reading the index** (10D7, 3D11; after 13I1). Read the index from the
+- [x] **Design steps** (*Steps and phases* in doc/dev/claude.md).
+
+- [ ] 16D1: **The HTTPS client** (10D7, 3D8). Choose the crate that downloads
+  the index, with the behaviour that the
+  [design](../../design/package-index.md) asks for, such as conditional
+  requests, proxies and TLS, and record the choice in the
+  [conventions](../conventions.md). *Done when:* the conventions name the
+  crate and why, and 16I1 matches it.
+
+- [ ] **Design check** (*Procedures* in doc/dev/claude.md).
+
+- [ ] 16I1: **Reading the index** (10D7, 3D11, 16D1; after 13I1). Read the index from the
   location that the caller gives: a URL with `https`, or a file. Download it at
   most once per command with a conditional request, keep the copy and its `ETag`
   in `<cache>/index/` under its lock, and fall back to the copy with a warning.

@@ -1,11 +1,21 @@
 # Phase 14: version resolution
 
 This phase chooses the versions of all dependencies and records them in the lock
-file. It has no design steps or design check, because [phase 10](phase-10.md)
-designs it. The steps are a starting point, which phase 10 revises. It adds a
-*Done when* to each step.
+file. [Phase 10](phase-10.md) designs it, except for the choice of the crate
+for PubGrub, which 14D1 makes.
 
-- [ ] 14I1: **Choosing versions** (10D5, 3D8; after 12I2, 13I4). Find the versions
+- [x] **Design steps** (*Steps and phases* in doc/dev/claude.md).
+
+- [ ] 14D1: **The PubGrub crate** (10D5, 3D8). Choose the crate that chooses
+  versions, and check that it can give the conflict reports of the
+  [design](../../design/versions-and-lock-file.md#conflicts), or how KnapSaC
+  turns its reports into them. Record the choice in the
+  [conventions](../conventions.md). *Done when:* the conventions name the crate
+  and why, and 14I1 matches it.
+
+- [ ] **Design check** (*Procedures* in doc/dev/claude.md).
+
+- [ ] 14I1: **Choosing versions** (10D5, 3D8, 14D1; after 12I2, 13I4). Find the versions
   of a package from its tags, with both forms of tags, and the warnings and
   errors of the design for tags that are not versions of it. Choose one version
   of each package that fits all requirements, the highest first, with Cargo's
@@ -31,10 +41,10 @@ designs it. The steps are a starting point, which phase 10 revises. It adds a
   `sac2c` would load, with a stand-in for `sac2c` that prints given settings;
   and a test that uses the real `sac2c` finds its own modules, or is skipped
   with a clear message if it is not installed.
-- [ ] 14I3: **The lock file in practice** (10D5; after 14I1). Check whether the
+- [ ] 14I3: **The lock file in practice** (10D5; after 14I1, 12I4). Check whether the
   lock file still fits, as described in *When the lock file changes*, and choose
   again only then, keeping every locked package that still fits. Add `--locked`
-  and `knapsac update` with its forms and `--dry-run`, and print each change.
+  to the library, which 15I2 adds to the commands, and `knapsac update` with its forms and `--dry-run`, and print each change.
   Accept a moved tag only through `knapsac update <name>`. *Done when:* tests
   show that a new version of a dependency does not change the lock file by
   itself, that a changed requirement changes only the packages that no longer
@@ -42,8 +52,9 @@ designs it. The steps are a starting point, which phase 10 revises. It adds a
   writing, that `knapsac update` and `knapsac update <name>` move to newer
   versions and print the changes, that `--dry-run` writes nothing, that a branch
   only moves with `knapsac update`, that a moved tag gives the design's error
-  and is accepted by `knapsac update <name>`, and that a build with every locked
-  version in the cache does not contact the remote.
+  and is accepted by `knapsac update <name>`, and that checking the lock file
+  with every locked version in the cache does not contact the remote. These
+  tests use the library, except those of `knapsac update`.
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
 

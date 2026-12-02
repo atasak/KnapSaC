@@ -247,8 +247,121 @@ it affects, including their *Done when*.
   them a *Done when*. *Done when:* the conventions describe this, and every
   implementation step in phases 11 to 17 has its design steps as dependencies and
   a *Done when*.
+- [ ] 10D10: **Checks on input** (10D3, 10D4, 10D5, 10D6, 3D11). From the
+  design check (R1, R16). URLs come from every dependency's `KnapSaC.toml`,
+  from the index and from `KnapSaC.lock`, which changes in pull requests, and
+  the lock file's `commit` and `dir` become cache paths. Decided by the user:
+    - Every call of `git` passes `--end-of-options` before a URL. URLs that
+      start with `-` are refused, and only `https`, `ssh`, `git`, `file`, paths
+      and scp-like URLs (`user@host:path`) are allowed. Say how a scp-like URL
+      is normalized for the repo key.
+    - When the lock file is read, names follow the name rules, `commit` and
+      `rev` are 40 or 64 hexadecimal digits, and `dir` is relative without
+      `..`. Target names and module names are checked before they are used in
+      paths.
+    - Symbolic links are not followed when modules are found and fingerprints
+      are computed, and only regular files are used.
+
+  Revise 12I1, 12I2, 13I2, 13I4, 15I4 and 15I2. *Done when:* the design
+  describes these checks, and those steps test them.
+- [ ] 10D11: **Interrupted and failed work in the cache** (10D4, 10D6, 10D7).
+  From the design check (R2, R8, R18, R19). Decided by the user:
+    - Whether a file exists in a manifest entry is decided from the commit's
+      tree, which is local after the fetch without contents
+      (`git ls-tree <commit> -- <path>`). Any failure to read a file that
+      exists is an error, and no entry is made, so that a network failure is
+      never cached as a missing `KnapSaC.toml`.
+    - Before an entry is made, `tmp/<entry>`, `tmp/<entry>.git` and
+      `tmp/<entry>.cwd` are removed, and `target/<t>/<p>/work/<n>/` is emptied
+      before it is used.
+    - `knapsac cache clean` removes the files in `locks/`, because it holds
+      `cache.lock` exclusively.
+    - The index's copy is written before its `ETag`. A download that cannot be
+      read falls back to the copy with a warning.
+
+  Revise 13I1, 13I3, 13I5, 13I6, 15I1, 15I2 and 16I1. *Done when:* the design
+  describes this, and those steps test it.
+- [ ] 10D12: **The project lock** (10D5, 10D6, 10D8). From the design check
+  (R3, R17). Decided by the user: `knapsac build`, `run`, `debug` and `update`
+  take `target/build.lock` before they read the lock file, so that two commands
+  in one project never both write it. `knapsac run` releases `build.lock` and
+  `cache.lock` before it starts the program, as Cargo does. The program runs in
+  the current directory; correct the [file access](../../design/file-access.md)
+  page, which says the project's directory. Revise 14I3, 15I2, 15I3 and 15I8.
+  *Done when:* the design describes which command holds which lock and when,
+  and those steps test it.
+- [ ] 10D13: **Tags and sources** (10D5). From the design check (R5, R20).
+  Decided by the user:
+    - A `v<version>` tag is skipped without a warning when the root package at
+      that commit has another name. The warning remains for a file that cannot
+      be read, and for a `<name>-v<version>` tag whose package is missing.
+    - Two tags for one version on different commits are only checked for the
+      version that is tried. When both forms point to one commit, the lock file
+      records the `<name>-v<version>` tag.
+    - Two path dependencies that declare a Git package with different `branch`
+      values disagree, with the error for another source.
+    - `--locked` without a lock file is an error, as in Cargo.
+    - When `--locked` fails because the index gives a new URL, the error
+      suggests `knapsac update <name>`.
+
+  Revise 14I1, 14I3 and 16I2. *Done when:* the design describes this with
+  examples, and those steps test it.
+- [ ] 10D14: **The index in tests** (10D7, 3D11). From the design check (R4).
+  Without `real-directories` the download code refuses to run, but 16I1 tests
+  the download, and the built-in fake index cannot name remotes in a test
+  directory. Decided by the user: the HTTP download is behind a trait, and tests
+  use a fake, so that the conditional request, the `ETag` and the fallback are
+  tested without the network. The fake index `dev/assets/index.toml` is
+  dropped: in a build without `real-directories`, a missing `KNAPSAC_INDEX` is
+  an error. Revise 16I1 and 3I7. *Done when:* the design describes this, and
+  16I1's *Done when* can be met without the network.
+- [ ] 10D15: **Calling `sac2c`** (10D2, 10D6, 10D8, 10D9). From the design check
+  (R6, R7, R10, R14, R15, R20). Decided by the user:
+    - **Finding `sac2c`:** the global option `--sac2c <path>`, else the
+      environment variable `KNAPSAC_SAC2C`, else `PATH`. If none gives a
+      `sac2c`, KnapSaC fails with a clear error.
+    - **Output only:** a new class of options, such as `-v`, `-cti-*`,
+      `-colors` and `-print*`. They are left out of build keys and
+      fingerprints, and passed only for modules in `target/`.
+    - **`-t`, `-target`, `-h` and `-help`** are found through the table's order
+      first, and only then handled by KnapSaC, so that `-trace a` is not read
+      as target `race`.
+    - **`-install`** is always refused, also with `real-directories`.
+    - **A failed `-M`** of a module in a scan entry only gives an error when
+      that module is used.
+    - **The check for modules that `sac2c` finds** also asks `sac2c -C` for
+      `VARIANT` and `TREE_DLLEXT`, and lists trees with and without the
+      variant.
+    - **`knapsac debug <unit>`** gives an error when an executable and a module
+      of the project have the same name, and asks for `<package>/<Module>`,
+      which always means the module.
+
+  Revise 12I4, 14I4, 15I4, 15I5, 15I7 and 15I8, and add `-trace` and `-tog` to
+  15I7's *Done when*. *Done when:* the design describes this, and those steps
+  test it.
+- [ ] 10D16: **`knapsac init` without wipe** (10D3). From the design check (R9).
+  Decided by the user: `--existing wipe` is dropped. In a directory that is not
+  empty, `init` asks whether to add the project to it, and the flag
+  `--existing-project` skips the question. Without a terminal and without the
+  flag, `init` fails. After a failure, it removes only what did not exist
+  before, also when `git init` reinitialized an existing `.git`. `/target/` is
+  added to an existing `.gitignore`, also when KnapSaC did not run `git init`.
+  Revise 12I3. *Done when:* the design describes this, and 12I3 tests it.
+- [ ] 10D17: **Wording** (10D1 to 10D16). From the design check (R22). Remove
+  "the design is being written" from the overview and the glossary, and the
+  reference to *Gaps and contradictions* sections, which no page has. Remove
+  `-olib`, which no call uses, from the overview's diagram and the decisions at
+  the top of this phase. Make clear that `sac2c -M` runs in an empty directory,
+  not in the source entry. Give different repositories different repo keys and
+  commits in the examples. Add "unit" and the use files (`.built`, `.compiled`,
+  `.ran`) to the glossary, and say that `knapsac clean` keeps `build.lock`.
+  *Done when:* these are fixed.
 
 - [ ] **Design check** (*Procedures* in doc/dev/claude.md).
+  The check found R1 to R22, which the user decided. 10D10 to 10D17 come from
+  it, and the check is repeated for them. R21: the first version keeps
+  `knapsac debug`, several profiles and targets in one command, and the last
+  use from module libraries.
 
 - [ ] **All checks** (*Procedures* in doc/dev/claude.md).
 

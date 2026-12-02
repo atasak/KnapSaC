@@ -10,7 +10,7 @@ and its working directory, and writes the files that `sac2c` would write. Tests
 that need the real `sac2c` are skipped with a clear message if it is not
 installed.
 
-- [ ] 15I6: **The table of `sac2c`'s options** (10D9, 3D8; after 3I6). Add
+- [ ] 15I6: **The table of `sac2c`'s options** (10D9, 3D8; after 3I6, 12I4). Add
   `sac2c` as a Git submodule in `vendor/sac2c/`, pinned at the release that
   the [design](../../design/sac2c-options.md#the-table) names. Write `build.rs`,
   KnapSaC's own `getoptions.h` and `sac2c-options.ron` with the class of every
@@ -19,7 +19,8 @@ installed.
   in its order, with its kind, choices and flag characters, `-d` and `-#` are
   debug options, and tests of the functions of `build.rs` show that an option
   missing from `sac2c-options.ron`, an option there that the table lacks, and an
-  unknown macro each fail with a message that names it.
+  unknown macro each fail with a message that names it, and `knapsac --version`
+  prints the table's version of `sac2c`.
 - [ ] 15I7: **The command line and profiles** (10D9; after 15I6, 12I1). Split
   the words of `knapsac build`, `run` and `debug` into KnapSaC's own options,
   the targets, `sac2c`'s options, the command's argument and the program's
@@ -61,7 +62,7 @@ installed.
   used is in the file's own package, in a direct dependency, or found through
   `sac2crc`, and report the design's errors for a module that is not declared, a
   module that no package provides, and a cycle between modules. *Done when:*
-  tests show that an unused module of a dependency is not scanned, that a scan
+  tests show that an unused module of a dependency is not built, that a scan
   entry is reused, that an unchanged file is not scanned again, each error of
   the design, and that packages that depend on each other in a cycle without a
   cycle between their modules are accepted.
@@ -99,7 +100,9 @@ installed.
   `release` is built in `target/<target>/release/` and the libraries in
   `target/<target>/default/`, that a module needed by both with the same
   options is built once in the cache, and that switching between profiles
-  compiles nothing. With the real `sac2c`, a test shows that the program uses the
+  compiles nothing, that `--locked` fails instead of changing the lock file,
+  and that a build with every locked version in the cache does not contact the
+  remote. With the real `sac2c`, a test shows that the program uses the
   dependencies' modules and not other modules with the same name in the
   directory where KnapSaC is run.
 - [ ] 15I3: **`knapsac run`** (10D6, 10D9; after 15I2). Build only what one

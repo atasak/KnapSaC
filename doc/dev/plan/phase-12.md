@@ -13,7 +13,7 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   the [design](../../design/configuration-file.md#general-rules). Return clear
   errors for invalid files, with the line and the field, also for unknown fields.
   Test each example in the design, and add a property test that checks that
-  reading what was written changes nothing. Finding a library's modules on disk
+  reading any input never panics. Finding a library's modules on disk
   is part of this step. *Done when:* every example and rule in the design has a
   test that passes, including a file for each error.
 - [ ] 12I2: **The lock file** (10D5, 3D8; after 12I1). Read and write
@@ -33,7 +33,7 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   in the current or a parent directory, status lines and the form of errors and
   warnings on standard error, and the exit codes 0, 1, 2 and 130. The commands
   themselves come in their own steps. *Done when:* tests show the output of
-  `--version`, that `--quiet` hides status lines but not warnings, that
+  `--version`, without the version of `sac2c`'s table, which 15I6 adds, that `--quiet` hides status lines but not warnings, that
   `--quiet` with `--verbose` is an error, that `--color never` and `NO_COLOR`
   give no colours, that the nearest `KnapSaC.toml` is found from a
   subdirectory and its absence gives the error that suggests `knapsac init`,

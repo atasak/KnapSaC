@@ -42,8 +42,8 @@ repositories, also as remotes, and a cache in a temporary directory.
   exists, and that a failed fetch leaves no entry. The local remote must allow
   fetches with a filter (`uploadpack.allowFilter`).
 - [ ] 13I4: **Dependencies from Git and from a path** (10D3, 10D4, 10D5; after
-  13I6). Support `git`, `relative-path` and `absolute-path` in the configuration
-  file, and the rule that only the project and its path dependencies may have
+  13I6). Use the dependencies with `git`, `relative-path` and `absolute-path`
+  that 12I1 reads, and apply the rule that only the project and its path dependencies may have
   path dependencies or dependencies on a branch or `rev`. A Git dependency's
   source code is `src/<repo-key>/<commit>/<dir>/`, where `<dir>` comes from the
   root `KnapSaC.toml` at that commit, and a path dependency is used where it is.

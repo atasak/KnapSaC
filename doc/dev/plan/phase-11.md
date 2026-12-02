@@ -29,7 +29,7 @@ one is missing.
       [restricted file access](../../design/file-access.md)). Keep the rule's
       purpose: tests never touch real files.
 
-  *Done when:* no old code is left, the workspace builds, its tests pass, and the
+  *Done when:* no old code is left, the crate builds, its tests pass, and the
   program shows its help, the test support crate and `git2` are gone, and no
   page outside the finished phases describes the workspace. Formatting, Clippy
   and API documentation may still have failures that existed before this step.
