@@ -45,12 +45,14 @@ one is missing.
   its regression files, as the [conventions](../conventions.md#tests) describe.
   *Done when:* a small property test passes, fails if the rule that it tests is
   broken on purpose, and leaves no `proptest-regressions/` directory.
-- [ ] 3I7: **Restrict file access** (3D11, 3D8; after 3I6). Implement
+- [ ] 3I7: **Restrict file access** (3D11, 3D8, 10D21; after 3I6). Implement
   [restricted file access](../../design/file-access.md): the feature
   `real-directories` and its `compile_error!`, the warning that every call
   prints without it, the global set of test
-  directories with `KNAPSAC_TEST_DIR`, the checks of paths, and the checks and
-  environment for `git`. Write `TestDir` in `knapsac::testing`, which only
+  directories with `KNAPSAC_TEST_DIR`, the checks of paths, the read-only
+  functions for
+  [reading outside the test directories](../../design/file-access.md#reading-outside-the-test-directories),
+  and the checks and environment for `git`. Write `TestDir` in `knapsac::testing`, which only
   exists without the feature, as the
   [conventions](../conventions.md#the-crate) describe: it makes its directory
   with `std`, adds it to the set and removes it when dropped, and makes files,
@@ -66,6 +68,9 @@ one is missing.
   leaves all files unchanged; that a directory outside the system's temporary
   directory or inside a Git repository is not added; that a remote with
   `https`, `ssh` or a path outside is refused before `git` runs; that the
+  read-only functions find a program in a directory of `PATH` outside the test
+  directory and list a directory outside it with the name, size and time of
+  change of its files, and that nothing else outside is read or written; that the
   program without `KNAPSAC_TEST_DIR` stops with its error; that every call,
   also with `--quiet`, `--help` and `--version`, starts with the warning; and
   that the feature

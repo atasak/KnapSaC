@@ -5,7 +5,7 @@ steps or design check, because [phase 10](phase-10.md) designs it. The steps are
 starting point, which phase 10 revises. It adds a *Done when* to each step.
 
 - [ ] 12I1: **The configuration file** (10D3, 10D5, 10D9, 10D10, 10D18, 10D19,
-  3D8; after 3I4, 3I8, 3I7).
+  10D21, 3D8; after 3I4, 3I8, 3I7).
   Read `KnapSaC.toml` into a data model, with `[package]`, `[packages]`,
   `[library]` with `dirs` as a string or a list, `[[executable]]` with its `profile`, `[profile.<name>]` and the
   three kinds of dependencies,
@@ -14,7 +14,8 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   errors for invalid files, with the line and the field, also for unknown fields.
   Test each example in the design, and add a property test that checks that
   reading any input never panics. Check each `git` against the allowed
-  [URLs](../../design/central-cache.md#urls), and that `rev` is a full commit.
+  [URLs](../../design/central-cache.md#urls), that `rev` is a full commit, which
+  is made lowercase, and that `branch` is a valid ref name.
   Finding the library's modules on disk is part of this step: the `.sac` files
   of each directory in `dirs`, also in subdirectories, and the listed `.sac`
   files, in one flat set named after the files, without following symbolic
@@ -22,7 +23,8 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   and rule in the design has a test that passes, including a file for each
   error, among them a `git` that starts with `-`, one with `ext::`, an `http`
   URL, an scp-like URL whose host starts with `-`, a relative path, a `rev`
-  that is not 40 or 64 hexadecimal digits, a `.sac` file whose name is not a
+  that is not 40 or 64 hexadecimal digits, a `branch` such as `a..b` or `x:y`,
+  a `.sac` file whose name is not a
   module name, a package and a dependency called `exec` (while an executable
   called `exec` is accepted), a symbolic link and a FIFO in the library's directories, an
   entry of `dirs` and a `main` that are symbolic links, entries of `dirs`
@@ -32,25 +34,31 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   different subdirectories, modules `Foo` and `foo`, a `main` in the library,
   and a `[package]` without a library or an executable; and tests show that a
   module in a nested subdirectory is named after its file alone, and that a
-  `README.md` and a header in a library directory are left out.
-- [ ] 12I2: **The lock file** (10D5, 10D10, 3D8; after 12I1). Read and write
+  `README.md` and a header in a library directory are left out, and that a
+  `rev` with capital letters is read as the same commit in lowercase.
+- [ ] 12I2: **The lock file** (10D5, 10D10, 10D21, 3D8; after 12I1). Read and write
   `KnapSaC.lock` with the
   [fields](../../design/versions-and-lock-file.md#fields) of the design, for the
   project, packages from the index and from Git with a version, a branch or a
-  `rev`, and path dependencies. Write it sorted, through a temporary file that
-  is renamed. Check every field when it is read, as in
+  `rev`, and path dependencies. Write it sorted, through `.KnapSaC.lock.tmp`,
+  which is renamed, and remove a leftover of it first. Check every field when it is read, as in
   [checks when it is read](../../design/versions-and-lock-file.md#checks-when-it-is-read).
   *Done when:* tests show that the example in the design is read and
   written back unchanged, a property test checks that writing and reading any
   lock file changes nothing, that the same packages in another order give the same
   file, that a lock file with another `version` or one that cannot be read gives
-  the errors of the design, that an interrupted write leaves the old file,
+  the errors of the design, that an interrupted write leaves the old file, that
+  a leftover `.KnapSaC.lock.tmp` is removed and the file is written,
   and that each failed check gives an error that names the package and the
   field: a name that breaks the rules, also in `dependencies`, a `git` that is
   refused, a `commit` with 39 digits or a capital letter, a `dir` with `..`, a
   leading `/` or an empty part, a `tag` that does not give its `version`, and a
-  `tag` and a `branch` that are not valid ref names, such as `a..b` or `x:y`.
-- [ ] 12I4: **The rules of every command** (10D8, 3D8; after 3I4, 3I7). Set up the
+  `tag` and a `branch` that are not valid ref names, such as `a..b` or `x:y`, a
+  `source` other than `index` and `git`, a package from the index with a
+  `branch` or without a `version`, a `version` without a `tag`, a path
+  dependency with a `commit`, the project with a `git`, an entry without
+  `dir`, and an unknown field.
+- [ ] 12I4: **The rules of every command** (10D8, 10D21, 3D8; after 3I4, 3I7). Set up the
   program's commands and the rules of the
   [command-line page](../../design/command-line-interface.md): the global
   options `--quiet`, `--verbose`, `--color`, `--sac2c` and `--version`,
@@ -61,8 +69,8 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   themselves come in their own steps. *Done when:* tests show the output of
   `--version`, without the version of `sac2c`'s table, which 15I6 adds, that
   `--sac2c` takes precedence over `KNAPSAC_SAC2C` and that over `PATH`, that a
-  name without `/` is looked up in `PATH` and a relative path is relative to
-  the current directory, the design's two errors for a `sac2c` that is not
+  name without `/` is looked up in `PATH`, also in a directory outside the test
+  directory, and a relative path is relative to the current directory, the design's two errors for a `sac2c` that is not
   found, and that a command that does not call `sac2c` works without one, that `--quiet` hides status lines but not warnings, that
   `--quiet` with `--verbose` is an error, that `--color never` and `NO_COLOR`
   give no colours, that the nearest `KnapSaC.toml` is found from a

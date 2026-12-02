@@ -392,7 +392,7 @@ it affects, including their *Done when*.
   Revise 13I4, 13I5, 13I6, 15I1 and 15I5, and test a link in a directory on
   the way and a `sac2c -M` stopped by a signal. *Done when:* the design
   describes this, and those steps test it.
-- [ ] 10D21: **More checks on input** (10D5, 10D10, 10D15, 3D11). From the
+- [x] 10D21: **More checks on input** (10D5, 10D10, 10D15, 3D11). From the
   repeated design check (R1, R8, R9, R10, R12, R16). Decided by the user:
     - **Restricted file access** allows KnapSaC, read-only, to look up `sac2c`
       in `PATH` and to list the directories that `sac2c -C` and

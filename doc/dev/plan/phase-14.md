@@ -34,25 +34,29 @@ for PubGrub, which 14D1 makes.
   by the project, two path dependencies with different `branch` values giving
   the error for another source, and a branch and a `rev` dependency; and
   property tests check that every result fits all requirements.
-- [ ] 14I2: **Module clashes between packages** (10D2, 10D5, 10D18; after 14I1,
+- [ ] 14I2: **Module clashes between packages** (10D2, 10D5, 10D18, 10D21; after 14I1,
   13I3). After choosing the versions, fail if two packages in one build contain
-  a module with the same name, with the chains of dependencies and the
+  a module with the same name, compared without case, with the chains of dependencies and the
   suggestions of the design, and fail if a dependency has no library, with its
   chain. *Done when:* tests show the design's example of a module in two
-  packages, including the chains, and a dependency on a package with only an
+  packages, including the chains, modules `Fft` and `FFT` in two packages,
+  with an error that names both, and a dependency on a package with only an
   executable.
-- [ ] 14I4: **Modules that `sac2c` finds** (10D2, 10D5; after 14I2). Find the
+- [ ] 14I4: **Modules that `sac2c` finds** (10D2, 10D5, 10D21; after 14I2). Find the
   modules that `sac2c` finds through `sac2crc`, and the compiler's own modules,
   as the design describes, and fail if a package or the project has a module
-  with one of their names. Ask `sac2c -C` also for `VARIANT` and `TREE_DLLEXT`,
+  with one of their names, compared without case. List the directories through
+  the read-only functions of 3I7. Ask `sac2c -C` also for `VARIANT` and `TREE_DLLEXT`,
   and list trees with and without the variant. *Done when:* tests show the
   error with the file that `sac2c` would load, with a stand-in for `sac2c` that
   prints given settings, also for a tree with the variant, a tree without it,
-  and an extension other than `.so`;
+  and an extension other than `.so`, a module `array` against a tree of
+  `Array`, and a module `SacPrelude`;
   and a test that uses the real `sac2c` finds its own modules, or is skipped
   with a clear message if it is not installed.
-- [ ] 14I3: **The lock file in practice** (10D5, 10D12; after 14I1, 12I4). Check whether the
-  lock file still fits, as described in *When the lock file changes*, and choose
+- [ ] 14I3: **The lock file in practice** (10D5, 10D12, 10D21; after 14I1, 12I4). Check whether the
+  lock file still fits, as described in *When the lock file changes*, with the
+  `dir` of each package found again from its manifest entry, and choose
   again only then, keeping every locked package that still fits. Add `--locked`
   to the library, which 15I2 adds to the commands, and `knapsac update` with its forms and `--dry-run`, and print each change.
   Accept a moved tag only through `knapsac update <name>`. Take the
@@ -61,7 +65,10 @@ for PubGrub, which 14D1 makes.
   `knapsac update` hold it, also with `--dry-run`. *Done when:* tests
   show that a new version of a dependency does not change the lock file by
   itself, that a changed requirement changes only the packages that no longer
-  fit, that an unused package is removed, that `--locked` fails instead of
+  fit, that an unused package is removed, that a `dir` changed by hand to
+  another package of the repository, or to one the root `KnapSaC.toml` does not
+  list, makes the lock file not fit, so that it is written again with the right
+  `dir` and `--locked` fails, that `--locked` fails instead of
   writing, that `--locked` without a lock file is an error, that
   `knapsac update` and `knapsac update <name>` move to newer
   versions and print the changes, that `--dry-run` writes nothing, that a branch

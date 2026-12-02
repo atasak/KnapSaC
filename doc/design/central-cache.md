@@ -218,6 +218,17 @@ KnapSaC **runs the `git` program**. If `git` is not installed, KnapSaC stops wit
 an error that says that it needs `git`. When a `git` command fails, the error
 contains what `git` wrote.
 
+**Git 2.24 or newer is needed**, because older versions do not know
+`--end-of-options`. Before its first other call of `git`, a command runs
+`git --version` once. An older version, or output that does not start with
+`git version <major>.<minor>`, stops the command with an error that shows it:
+
+```text
+error: KnapSaC needs Git 2.24 or newer, but `git --version` gives: git version 2.20.1
+```
+
+Suffixes such as `2.39.3 (Apple Git-146)` and `2.45.1.windows.1` are accepted.
+
 - **Every command gets an explicit `--git-dir`**, so that `git` never looks for a
   repository in a parent directory.
 - **`--end-of-options` comes before every URL**, and before the other values

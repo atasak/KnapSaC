@@ -21,13 +21,18 @@ repositories, also as remotes, and a cache in a temporary directory.
   `version` and a path with a space are refused, and that two spellings of one
   URL give the same key, also for an scp-like URL, whose key differs from
   that of the `ssh://` URL.
-- [ ] 13I2: **Listing versions** (10D4, 10D10; after 13I1). Run `git` as described in
-  *Talking to Git*, with an error if it is not installed. Check each URL as
+- [ ] 13I2: **Listing versions** (10D4, 10D10, 10D21; after 13I1). Run `git` as described in
+  *Talking to Git*, with an error if it is not installed, and check
+  `git --version` once before the first other call. Check each URL as
   described in *URLs* before `git` runs, and pass `--end-of-options` before
   every URL, tag and branch in each call of `git`. List the tags of a
   repository and their commits with `git ls-remote --tags`, without downloading
   it. *Done when:* tests show the commits of lightweight and annotated tags, a
   repository without tags, a remote that does not exist, a missing `git`, that
+  a stand-in `git` that reports 2.23 or output that is not a version gives the
+  design's error before any other call, that `2.24.0`,
+  `2.39.3 (Apple Git-146)` and `2.45.1.windows.1` are accepted, that
+  `git --version` runs once per command, that
   each refused form of URL in *URLs* gives its error without running `git`,
   and that the arguments of every call of `git` that KnapSaC makes have
   `--end-of-options` before the URL.

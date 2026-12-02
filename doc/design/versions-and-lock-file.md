@@ -215,8 +215,11 @@ The project itself has only `name` and `dependencies`.
 - **The file is sorted**, so that the same choice gives the same file: packages
   by name, and the names in `dependencies` too. KnapSaC writes the fields in the
   order of the table.
-- **Writing never leaves a partly written file.** KnapSaC writes a temporary
-  file next to it and renames it.
+- **Writing never leaves a partly written file.** KnapSaC writes the temporary
+  file `.KnapSaC.lock.tmp` next to it and renames it. A leftover of an
+  interrupted write is removed before writing, and
+  [fingerprints](building-and-running.md#fingerprints-what-changed-in-target)
+  leave it out, so it never makes a module build again.
 - **A lock file that people changed** is read like any other. If it no longer
   fits, KnapSaC chooses again, as described below. A lock file that cannot be
   read is an error that suggests removing it.
@@ -229,17 +232,28 @@ KnapSaC checks every field when it reads the file. A field that fails a check
 makes the file one that cannot be read, with an error that names the package
 and the field:
 
+- **Each entry has the fields of its kind** in the [table](#fields), and no
+  others: the project only `name` and `dependencies`; a path dependency one of
+  `relative-path` and `absolute-path`; and a package from the index or Git
+  `source`, `git`, `dir` and `commit`, with `version` and `tag` together, or
+  `branch`, or neither for a `rev`. A missing field, a field of another kind
+  and an unknown field are all errors.
+- **`source`** is `"index"` or `"git"`, and a package from the index has a
+  version, because the index only gives versions.
 - **`name` and each name in `dependencies`** follow the
   [rules for names](configuration-file.md#general-rules).
 - **`git`** is a URL that KnapSaC [allows](central-cache.md#urls).
 - **`commit`** is 40 or 64 lowercase hexadecimal digits.
+  [`rev`](configuration-file.md#dependencies) is made lowercase when
+  `KnapSaC.toml` is read, so the two compare exactly.
 - **`dir`** is `.` or a relative path with `/`, without `..`, `.` or empty
   parts, and without a `/` at the start or the end.
 - **`version`** is a valid version, and `tag` gives that version for the
   package (see [versions are tags](#versions-are-tags)).
 - **`tag` and `branch`** are valid Git ref names, by the rules of
   `git check-ref-format`, which KnapSaC checks itself. They are used in
-  `refs/tags/<tag>` and `refs/heads/<branch>`.
+  `refs/tags/<tag>` and `refs/heads/<branch>`. A `branch` in `KnapSaC.toml`
+  follows the same rules.
 - **`relative-path` and `absolute-path`** follow the rules for paths in
   [`[dependencies]`](configuration-file.md#dependencies).
 
@@ -277,7 +291,16 @@ or through other packages:
 - every dependency that they declare has a package in the lock file with that
   name, the same source, and a version that fits its requirement, or the same
   branch or `rev`;
+- the `dir` of every package from the index or Git is the directory that the
+  root `KnapSaC.toml` at its commit gives for its name, read from the
+  [manifest entry](central-cache.md#reading-the-configuration-of-a-version);
 - every package in the lock file is still needed.
+
+The `dir` is found again rather than trusted, because the lock file can change
+in a pull request: a `dir` that points to another package in the same
+repository would otherwise build that package's code under this name. A `dir`
+that differs, or a name that the root `KnapSaC.toml` no longer lists, makes the
+lock file one that does not fit.
 
 If the lock file fits, nothing changes, and KnapSaC uses the network only to
 download locked versions that are not in the cache. If it does not fit, because
@@ -397,6 +420,11 @@ knows the modules of a package from its
 [library](configuration-file.md#library) when its source code is in the
 cache, and checks this after choosing the versions.
 
+**Names are compared without case**, as within one package: `Fft` and `FFT`
+clash too, because on a file system that ignores case their trees and
+libraries would be one file. The error then names both forms, as in
+`module Fft (also FFT) is in two packages`.
+
 ```text
 error: module Fft is in two packages
   fft 0.3.2, src/Fft.sac            (matrix → fft)
@@ -426,7 +454,7 @@ KnapSaC:
    `sacprelude` and `rterror`, and their forms with `_d`.
 
 A package module with one of these names, also in the project itself, is an
-error:
+error. Names are compared without case here too, for the same reason:
 
 ```text
 error: module Array in package mathx is also found by sac2c

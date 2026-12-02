@@ -246,8 +246,8 @@ A dependency comes from one of three places:
 |---|---|
 | `version` | A version requirement, with Cargo's meaning: `"1.2"` means `^1.2`, and `=` gives an exact version (see [versions](versions-and-lock-file.md#version-requirements)). |
 | `git` | The URL of the Git repository: an `https`, `ssh`, `git` or `file` URL, an scp-like URL such as `git@github.com:sac/fft.git`, or an absolute path (see [URLs](central-cache.md#urls)). |
-| `branch` | Only with `git`, instead of `version`: a branch (see [versions](versions-and-lock-file.md#dependencies-on-a-branch-or-a-commit)). |
-| `rev` | Only with `git`, instead of `version`: a full commit, 40 or 64 hexadecimal digits. |
+| `branch` | Only with `git`, instead of `version`: a branch (see [versions](versions-and-lock-file.md#dependencies-on-a-branch-or-a-commit)). It must be a valid ref name, by the rules of `git check-ref-format`, as in the [lock file](versions-and-lock-file.md#checks-when-it-is-read). |
+| `rev` | Only with `git`, instead of `version`: a full commit, 40 or 64 hexadecimal digits. KnapSaC makes it lowercase when it reads it, as Git writes commits. |
 | `relative-path` | The package's directory, relative to the directory of this `KnapSaC.toml`. |
 | `absolute-path` | The package's directory, as an absolute path. |
 

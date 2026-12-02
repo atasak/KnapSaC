@@ -45,7 +45,7 @@ installed.
   an error, that an unused profile is not checked, that profiles of
   dependencies are ignored, and the warning for another release but not for a
   development build of the same release.
-- [ ] 15I4: **The settings file and the build identity** (10D6, 10D9, 10D10, 3D11; after
+- [ ] 15I4: **The settings file and the build identity** (10D6, 10D9, 10D10, 10D21, 3D11; after
   14I4, 15I7). Read the settings file at the default location or from
   `KNAPSAC_SETTINGS`, which only the program reads, with `jobs` and `target`.
   Find the targets from `-t`, which `knapsac build` accepts several times, or
@@ -54,11 +54,12 @@ installed.
   command line in their order without those that only change the output,
   `sac2c -V`, the hash of
   `sac2c -t <target> -prsc`, and the trees that `sac2c` finds through
-  `sac2crc`. Run every call of `sac2c` in a new empty directory, with absolute
+  `sac2crc`, which it lists through the read-only functions of 3I7. Run every call of `sac2c` in a new empty directory, with absolute
   paths, and refuse a project directory with the characters that the design
   forbids. *Done when:* tests show the defaults, a missing settings file, an
   unknown field, that `-t` takes precedence over the settings, that a changed
-  `-prsc` output, option or tree gives another identity, but an output-only
+  `-prsc` output, option or tree gives another identity, also for a tree in a
+  directory of `SAC_TREE_PATH` outside the test directory, but an output-only
   option such as `-v` and another path to the same `sac2c` do not, that each call runs in
   an empty directory that is removed afterwards, and that a project directory
   with a space is refused, and that a target name such as `../x`, `a/b` or
@@ -109,7 +110,7 @@ installed.
   run at once and a module waits for those that it uses, that another target or
   option gives another entry, and that two processes that need the same module
   build it once.
-- [ ] 15I2: **`knapsac build`** (10D6, 10D9, 10D10, 10D12; after 15I1, 14I3). Build the
+- [ ] 15I2: **`knapsac build`** (10D6, 10D9, 10D10, 10D12, 10D21; after 15I1, 14I3). Build the
   modules of the project, of its path dependencies and of the packages that use
   them in `target/<target>/<profile>/modules/`, and the executables in
   `target/<target>/<profile>/bin/`, with fingerprints and the
@@ -123,7 +124,7 @@ installed.
   another file of a package, such as a header, compiles its modules again, that
   changing where a symbolic link among those files points compiles its modules
   again, but changing the file that it points to does not, that a FIFO among
-  them is left out, that
+  them is left out, that a leftover `.KnapSaC.lock.tmp` compiles nothing, that
   a file changed and changed back compiles nothing, that a failed module has no
   fingerprint and is compiled again, and that builds for two targets exist side
   by side, also from one command with `-t seq -t mt_pth`, whose calls share

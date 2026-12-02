@@ -83,6 +83,28 @@ Before each operation on files, KnapSaC checks every path that it uses:
   by a symbolic link between the check and the operation is not noticed. Tests
   do not do this.
 
+### Reading outside the test directories
+
+Building needs to look at a few places outside the test directories. KnapSaC
+only reads there, and these are the only exceptions to the checks:
+
+- **Looking up `sac2c`.** For a name without `/`, KnapSaC looks in each
+  directory of `PATH` for a file with that name that can be run (see
+  [finding `sac2c`](building-and-running.md#finding-sac2c)). For a path, it
+  checks that the path is such a file. It reads only what the file system says
+  about the file, not its contents.
+- **Listing the trees that `sac2c` finds.** For the
+  [check of module names](versions-and-lock-file.md#a-module-that-sac2c-finds-itself)
+  and the [build identity](building-and-running.md#build-keys), KnapSaC lists
+  the directories that `sac2c -C` gives and those of `SAC_TREE_PATH`, with
+  their subdirectories `tree/<TARGET_ENV>/<SBI>/`, and reads the name, size and
+  time of change of each tree, not its contents.
+
+Nothing else outside is read, and nothing there is written, created or
+removed. The exceptions have their own functions, which cannot write, so no
+other operation gets them by accident. Tests that use a stand-in for `sac2c`
+give it trees in their test directory.
+
 ## Git
 
 KnapSaC [runs the `git` program](central-cache.md#talking-to-git). Without the

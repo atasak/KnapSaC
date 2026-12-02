@@ -226,7 +226,8 @@ fingerprint is the SHA-256 of:
 - the contents of the module's file;
 - the contents of the **other files of its package**: every file in the
   package's directory except `target/`, `.git/`, `KnapSaC.toml`,
-  `KnapSaC.lock`, the files of its modules and executables, and subdirectories
+  `KnapSaC.lock`, its [temporary file](versions-and-lock-file.md#fields)
+  `.KnapSaC.lock.tmp`, the files of its modules and executables, and subdirectories
   that have their own `KnapSaC.toml`. These may be headers, which `sac2c -M`
   does not list (see
   [the SaC compiler](sac-compiler-integration.md#listing-a-files-dependencies));
@@ -348,8 +349,9 @@ the environment variable `KNAPSAC_SAC2C`, else the one that `PATH` gives.
   holds the output of `sac2c -V` and of `-prsc`. The same `sac2c` under another
   path gives the same builds.
 - **Without [`real-directories`](file-access.md#the-feature-real-directories)**
-  the path is not checked against the test directory, because KnapSaC only runs
-  `sac2c`. Tests use a stand-in for `sac2c` in their test directory, or the
+  the path is not checked against the test directory, because KnapSaC only
+  looks it up and runs `sac2c` (see
+  [what KnapSaC may read outside](file-access.md#reading-outside-the-test-directories)). Tests use a stand-in for `sac2c` in their test directory, or the
   installed one.
 - **The library takes the path from its caller,** as for the
   [settings](#the-settings-file).
