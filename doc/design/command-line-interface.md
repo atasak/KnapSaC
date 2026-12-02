@@ -1,22 +1,234 @@
 # Command-line interface
 
-> **Outline.** Each step in [phase 10](../dev/plan/phase-10.md) designs its own
-> commands on its page. Step 10D8 designs the commands that manage the cache and
-> the rules for all commands, and completes this page.
+The commands work like Cargo's. This page lists every command of the first
+version, and gives the rules that all of them follow: global options, how the
+project is found, output, errors and exit codes. It also describes the commands
+that clean up, `knapsac clean` and `knapsac cache`. The other commands are
+described on the page of their topic.
 
-The commands work like Cargo's. The commands of the thesis, such as `add`,
-`mark-as-module`, `search` and `package download`, are not part of this design.
+The commands of the thesis, such as `add`, `mark-as-module`, `search` and
+`package download`, are not part of this design.
 
 ## Commands
 
-| Command | Designed in |
+| Command | What it does | Described in |
+|---|---|---|
+| `knapsac init` | Makes a directory into a new project | [The configuration file](configuration-file.md#knapsac-init) |
+| `knapsac update` | Chooses versions again and changes the lock file | [Versions and the lock file](versions-and-lock-file.md#knapsac-update) |
+| `knapsac build` | Builds the project | [Building and running](building-and-running.md#knapsac-build) |
+| `knapsac run` | Builds one executable and runs it | [Building and running](building-and-running.md#knapsac-run) |
+| `knapsac debug` | Makes one call of `sac2c` with any of its options | [Building and running](building-and-running.md#knapsac-debug) |
+| `knapsac clean` | Removes the project's `target/` | [Below](#knapsac-clean) |
+| `knapsac cache list` | Shows the entries of the central cache | [Below](#knapsac-cache-list) |
+| `knapsac cache clean` | Removes entries from the central cache | [Below](#knapsac-cache-clean) |
+
+Commands that may follow later, such as `add`, are in
+[unplanned work](../dev/unplanned-work.md#later-features).
+
+## Global options
+
+These options are accepted by every command, anywhere before `--`:
+
+| Option | Meaning |
 |---|---|
-| `knapsac init` | [The configuration file](configuration-file.md) |
-| `knapsac update` | [Versions and the lock file](versions-and-lock-file.md) |
-| `knapsac build`, `knapsac run` | [Building and running](building-and-running.md) |
-| Commands that manage the cache | This page |
+| `--quiet` | Print no [status lines](#output), only warnings and errors. |
+| `--verbose` | Also print every call of `git` and `sac2c`, with its full command line, as `Running <command line>`. |
+| `--color auto\|always\|never` | Whether messages are coloured. `auto`, the default, colours them when standard error is a terminal and `NO_COLOR` is not set. |
+| `-h`, `--help` | The help of `knapsac` or of the command. For `build`, `run` and `debug`, see [help](sac2c-options.md#help). |
+| `--version` | KnapSaC's version, and that of `sac2c` whose options it knows. |
 
-## To design
+`--quiet` and `--verbose` together are an error.
 
-- The list of commands in the first version, and a check that none is missing.
-- Global options, output, errors and exit codes.
+- **KnapSaC's own options have two dashes**, apart from `-h` and the `-t` of
+  `build`, `run` and `debug`. A word with one dash is an
+  [option of `sac2c`](sac2c-options.md#the-command-line) in those commands, so
+  short forms such as `-v`, `-q` or `-C` would clash with `sac2c`'s options of
+  the same name.
+- **`knapsac --version`** prints, for example:
+
+  ```text
+  knapsac 0.1.0 (options of sac2c 2.1.0)
+  ```
+
+- **`knapsac` without a command** prints its help to standard error, and exits
+  with [code 2](#exit-codes).
+
+### Environment variables
+
+| Variable | Meaning |
+|---|---|
+| `KNAPSAC_HOME` | The location of the [central cache](central-cache.md#location). |
+| `KNAPSAC_SETTINGS` | The [settings file](building-and-running.md#the-settings-file). |
+| `KNAPSAC_INDEX` | The location of the [package index](package-index.md#its-location). |
+| `NO_COLOR` | No colours with `--color auto`. |
+
+## Finding the project
+
+`update`, `build`, `run`, `debug` and `clean` work on a project. KnapSaC looks
+for `KnapSaC.toml` in the current directory, and then in each parent directory,
+as Cargo does. The nearest one is the project, so in a package inside another
+package, the inner one is used. If there is none, the error says so and
+suggests `knapsac init`.
+
+There is no option to name another directory: Cargo's `-C` is an option of
+`sac2c`. The developer changes to the project's directory instead.
+`knapsac init` has its own `--path`.
+
+## Output
+
+- **All messages go to standard error:** status lines, warnings and errors.
+- **Standard output is for results only:** the help, the version, the list of
+  [`knapsac cache list`](#knapsac-cache-list), and the program that
+  `knapsac run` runs. Its output can therefore be redirected or piped without
+  KnapSaC's messages.
+- **A status line** starts with a verb that says what happens, such as
+  `Compiling`, `Updating`, `Moving`, `Removed` or `Finished`. With colours, the
+  verb is green and bold. `--quiet` leaves them out.
+- **The output of `sac2c`** is shown as described in
+  [building](building-and-running.md#output-and-failures).
+
+## Errors and warnings
+
+An error is one line that starts with `error:`, followed by lines indented by
+two spaces with details and, where there is one, a suggestion:
+
+```text
+error: package fft is not in the package index (https://www.sac-home.org/knapsac/index.toml)
+  matrix depends on fft ^0.3
+  To use a package from a Git repository, give its URL:
+    fft = { git = "https://…", version = "0.3" }
+```
+
+A warning has the same form, with `warning:`. With colours, `error:` is red and
+`warning:` yellow. A command stops at its first error, except that a build
+waits for the calls of `sac2c` that are running (see
+[building](building-and-running.md#output-and-failures)).
+
+## Exit codes
+
+| Code | When |
+|---|---|
+| 0 | The command succeeded. |
+| 1 | An error, such as an invalid `KnapSaC.toml`, a conflict, a failed download or a module that `sac2c` could not compile. |
+| 2 | The command line is wrong: an unknown command or option, also an unknown or refused option of `sac2c`, or a missing or invalid argument. KnapSaC checks this before anything else runs. |
+| 130 | The user stopped KnapSaC with Ctrl-C. |
+
+- **`knapsac run` exits with the program's exit code**, and `knapsac debug`
+  with that of `sac2c`. A 1 from `knapsac run` can therefore come from KnapSaC
+  or from the program; the message on standard error tells them apart.
+- **If the program or `sac2c` is killed by a signal `n`,** KnapSaC exits with
+  `128 + n`, as shells do, and prints, for example:
+
+  ```text
+  error: bench was killed by signal 11 (SIGSEGV)
+  ```
+
+  For Ctrl-C, which stops both KnapSaC and the program, it prints nothing and
+  exits with 130. While the program runs, KnapSaC itself does not stop on
+  Ctrl-C, but waits for the program.
+- **An error that depends on the project's files is code 1,** also when it is
+  about an argument. For example, an executable of `knapsac run` that the
+  project does not have is code 1, because KnapSaC must read `KnapSaC.toml` to
+  know it.
+
+## `knapsac clean`
+
+```text
+knapsac clean
+```
+
+Removes everything in the project's [build directory](building-and-running.md#in-target),
+`target/`, except `target/build.lock`. The executables in `target/` are removed
+too. The central cache does not change.
+
+- **It holds `target/build.lock`**, and so waits for a command that builds the
+  project, as builds wait for each other. The lock file stays, for the same
+  reason that lock files in the cache stay (see
+  [the central cache](central-cache.md#using-the-cache-at-the-same-time)).
+- **It prints what it removed**, as `Removed 1204 files, 312.5 MiB`.
+- **Without `target/`,** it does nothing and succeeds.
+
+## `knapsac cache list`
+
+```text
+knapsac cache list [--unused-days <n>]
+```
+
+Shows the [central cache](central-cache.md): its location on standard error,
+and on standard output one line per entry, with its last use, its size and its
+path in the cache, oldest first, and then the total:
+
+```text
+Cache: /home/me/.cache/knapsac
+2026-09-14   2.1 MiB  src/fft-8c21d07e95a3b146/5d2b8f1e0a9c7e5b3147391d946bb4b6c68edd90
+2026-11-30 812.0 KiB  build/fft-8c21d07e95a3b146/Fft/a91c3e07b25d64f8
+2026-12-01   6.4 MiB  src/numerics-3f9a0c1d2b4e5f60/3147391d946bb4b6c68edd901f2add6ac1f31f8c
+         -   4.0 KiB  manifest/numerics-3f9a0c1d2b4e5f60/3147391d946bb4b6c68edd901f2add6ac1f31f8c
+         -   1.2 KiB  scan/fft-8c21d07e95a3b146/5d2b8f1e0a9c7e5b3147391d946bb4b6c68edd90/0e4b7d9a1c2f3e58.toml
+         -  38.5 KiB  index
+Total: 6 entries, 9.3 MiB
+```
+
+- **The last use** is the day of the latest [recorded use](central-cache.md#layout):
+  for a source entry its `.built`, and for a build entry the latest of its
+  `.compiled`, its `.ran` and the last access of its module libraries. Manifest
+  entries, scan entries and the copy of the index record no use, and show `-`.
+- **`--unused-days <n>`** shows only the entries that
+  `knapsac cache clean --unused-days <n>` would remove.
+- **It holds the shared lock on `cache.lock`**, as every command that uses the
+  cache. Without a cache, it says that the cache is empty, and does not create
+  it.
+
+## `knapsac cache clean`
+
+```text
+knapsac cache clean (--unused-days <n> | --all) [--dry-run]
+```
+
+Removes entries from the central cache. Everything in it can be made again, so
+this never loses work (see
+[the central cache](central-cache.md#everything-that-is-missing-is-made-again)).
+
+| Option | Meaning |
+|---|---|
+| `--unused-days <n>` | Remove the source entries and build entries whose last use is more than `n` days ago, as `knapsac cache list` shows it. |
+| `--all` | Remove every entry, including manifest entries, scan entries and the copy of the index. |
+| `--dry-run` | Show what would be removed, in the form of `knapsac cache list`, and remove nothing. |
+
+One of `--unused-days` and `--all` must be given, so that nothing is removed by
+a default that the user did not choose.
+
+- **It holds the exclusive lock on `cache.lock`**, and so waits until no other
+  KnapSaC process uses the cache (see
+  [the central cache](central-cache.md#removing-entries)).
+- **Before it removes anything,** it prints a warning if it will remove build
+  entries, because programs that were built earlier find their module libraries
+  there:
+
+  ```text
+  warning: removing 12 builds of modules
+    Programs that were built earlier and use them do not start when run
+    directly, until `knapsac build` or `knapsac run` builds them again.
+  ```
+
+  With `--dry-run`, it prints the same warning.
+- **Each entry is first renamed into `tmp/`, and then deleted**, together with
+  the files that record its use. Leftovers in `tmp/` are always removed.
+- **`cache.lock`, `version` and `locks/` stay**, for the reason given in
+  [the central cache](central-cache.md#using-the-cache-at-the-same-time).
+- **It prints what it removed**, as `Removed 37 entries, 1.2 GiB`. Without a
+  cache, it does nothing and succeeds.
+
+## Not chosen
+
+- **Short forms of KnapSaC's options,** such as `-v` and `-q`. They are
+  options of `sac2c`.
+- **Cargo's exit code 101** for KnapSaC's own errors, which would tell them
+  apart from a program's 1 in `knapsac run`. 1 is the usual code, and the
+  message tells them apart.
+- **A default for `knapsac cache clean`,** such as removing what was not used for
+  90 days. Removing build entries stops programs that were run directly, so
+  the user chooses what is removed.
+- **Removing entries automatically** after some time, as Cargo does. A
+  program that is run directly would stop working without a command of the
+  user (see [the central cache](central-cache.md#removing-entries)).

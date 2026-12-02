@@ -126,3 +126,12 @@ it is defined. A new term goes here when a design brings it.
 - **Build directory**: `target/` in the project's directory, where the modules
   of the project and its path dependencies and the executables are built
   ([building](design/building-and-running.md#in-target)).
+- **Global options**: KnapSaC's options that every command accepts, such as
+  `--quiet`, `--verbose` and `--color`. They have two dashes, because options
+  with one dash belong to `sac2c`
+  ([command-line interface](design/command-line-interface.md#global-options)).
+- **`knapsac clean`**: the command that removes the project's `target/`
+  ([command-line interface](design/command-line-interface.md#knapsac-clean)).
+- **`knapsac cache list`, `knapsac cache clean`**: the commands that show the
+  entries of the central cache with their last use, and remove them
+  ([command-line interface](design/command-line-interface.md#knapsac-cache-clean)).

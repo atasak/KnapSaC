@@ -519,9 +519,9 @@ Builds one executable, with only what it needs, and runs it.
   left out if the project has exactly one. Otherwise the error lists the names.
 - **The program runs in the current directory,** with the arguments after
   `--`, and the same standard input, output and error as KnapSaC.
-- **KnapSaC exits with the program's exit code.** How a program that is killed
-  by a signal is reported is part of the
-  [command-line interface](command-line-interface.md).
+- **KnapSaC exits with the program's exit code.** A program that is killed by
+  a signal gives `128 + n` (see
+  [exit codes](command-line-interface.md#exit-codes)).
 - **The use of the build entries** is recorded in their `.ran` files (see
   [the central cache](central-cache.md#layout)).
 

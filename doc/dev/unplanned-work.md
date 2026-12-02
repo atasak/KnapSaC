@@ -94,6 +94,11 @@ phases, and in what order:
   find their module libraries in the cache through the `rpath`. Like
   `knapsac build` and `knapsac run`, it must download and build whatever is
   missing from the [cache](../design/central-cache.md#everything-that-is-missing-is-made-again).
+- **More commands**, as in Cargo: `add` and `remove` to change the
+  dependencies in `KnapSaC.toml`, `tree` to show the dependencies, `fetch` to
+  download them without building, `test`, `search` in the package index, and
+  `--offline`. The first version has the commands on the
+  [command-line page](../design/command-line-interface.md#commands).
 - **Submodules and Git LFS** in packages. The
   [cache](../design/central-cache.md#downloading-a-version) downloads neither.
 

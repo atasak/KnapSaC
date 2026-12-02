@@ -217,7 +217,7 @@ it affects, including their *Done when*.
   location of its repository. Revise
   phase 16. *Done when:* the design describes the index with an example, and
   phase 16 matches it.
-- [ ] 10D8: **The commands** (10D3, 10D4, 10D5, 10D6, 10D7, 10D9). The steps before
+- [x] 10D8: **The commands** (10D3, 10D4, 10D5, 10D6, 10D7, 10D9). The steps before
   design their own commands. This step designs the commands that manage the
   cache, and the rules for all commands: the list of commands in the first
   version, global options, output, errors and exit codes. Check that no command

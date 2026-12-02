@@ -51,12 +51,22 @@ repositories, also as remotes, and a cache in a temporary directory.
   a directory listed in `[packages]`, a package that moved between two
   versions, a listed directory whose `KnapSaC.toml` has another name, and the
   errors for a path dependency and a branch dependency of a Git package.
-- [ ] 13I5: **Managing the cache** (10D4, 10D8; after 13I3). The commands that
-  show and remove entries, with the exclusive lock on `cache.lock`, renaming an
-  entry into `tmp/` before deleting it. They use the recorded use and the last
-  access of module libraries. First check on macOS whether APFS updates the
-  time of last access when a program loads a library, and record the result on
-  the cache page.
+- [ ] 13I5: **Managing the cache** (10D4, 10D8; after 13I3, 12I4).
+  Implement `knapsac cache list` and `knapsac cache clean` as the
+  [design](../../design/command-line-interface.md#knapsac-cache-list)
+  describes: the last use of each entry from the recorded use and the last
+  access of module libraries, `--unused-days`, `--all` and `--dry-run`, the
+  shared and the exclusive lock on `cache.lock`, and renaming an entry into
+  `tmp/` before deleting it. First check on macOS whether APFS updates the time
+  of last access when a program loads a library, and record the result on the
+  cache page. *Done when:* tests in a temporary cache show the list with the
+  last use of each kind of entry, that `--unused-days` removes only older
+  source and build entries with their use files, that `--all` removes every
+  entry but keeps `cache.lock`, `version` and `locks/`, that `--dry-run`
+  removes nothing, that the warning about build entries comes before anything is
+  removed, that `cache clean` without `--unused-days` or `--all` exits with 2,
+  that it waits for a process that holds the shared lock, and that a missing
+  cache is not created.
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
 

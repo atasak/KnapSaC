@@ -106,12 +106,21 @@ installed.
   executable needs, with its profile unless `--profile` is given, and run it in
   the current directory with the arguments after `--`. Choose the executable by
   name, or the only one. Exit with the program's
-  exit code, and record use in `.ran`. *Done when:* tests show that an unneeded
+  exit code, or `128 + n` with a message for a signal, as the
+  [command-line page](../../design/command-line-interface.md#exit-codes)
+  describes, and record use in `.ran`. *Done when:* tests show that an unneeded
   executable is not built, the error that lists the names when there are
-  several, the arguments, the exit code, and that the executable's profile is
-  used; and with the real `sac2c`, that the
+  several, the arguments, the exit code, a program killed by a signal, and
+  that the executable's profile is used; and with the real `sac2c`, that the
   program finds the module libraries of its dependencies in the cache and in
   `target/`.
+
+- [ ] 15I9: **`knapsac clean`** (10D8; after 15I2). Remove everything in the
+  project's `target/` except `target/build.lock`, while holding that lock, as
+  the [design](../../design/command-line-interface.md#knapsac-clean) describes.
+  *Done when:* tests show that `target/` is emptied but `build.lock` stays, that
+  the cache does not change, that `clean` waits for a build of the project, and
+  that a project without `target/` succeeds.
 
 - [ ] 15I8: **`knapsac debug`** (10D9; after 15I3). Build what one unit uses,
   and make one call of `sac2c` on it in `target/<target>/<profile>/debug/<unit>/`,

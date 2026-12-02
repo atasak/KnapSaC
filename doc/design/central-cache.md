@@ -306,9 +306,11 @@ libraries into `target/` (see
 
 ## Removing entries
 
-KnapSaC never removes entries by itself, except the leftovers in `tmp/`. The
-commands that show and remove entries are designed on the
-[command-line page](command-line-interface.md). They:
+KnapSaC never removes entries by itself, except the leftovers in `tmp/`.
+[`knapsac cache list`](command-line-interface.md#knapsac-cache-list) shows the
+entries with their last use, and
+[`knapsac cache clean`](command-line-interface.md#knapsac-cache-clean) removes
+them. They:
 
 - hold the exclusive lock on `cache.lock`, and so wait until no other KnapSaC
   process uses the cache;

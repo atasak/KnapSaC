@@ -24,7 +24,20 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   written back unchanged, that the same packages in another order give the same
   file, that a lock file with another `version` or one that cannot be read gives
   the errors of the design, and that an interrupted write leaves the old file.
-- [ ] 12I3: **`knapsac init`** (10D3; after 12I1, 3I7). Make a directory into
+- [ ] 12I4: **The rules of every command** (10D8; after 3I4). Set up the
+  program's commands and the rules of the
+  [command-line page](../../design/command-line-interface.md): the global
+  options `--quiet`, `--verbose`, `--color` and `--version`, finding the project
+  in the current or a parent directory, status lines and the form of errors and
+  warnings on standard error, and the exit codes 0, 1, 2 and 130. The commands
+  themselves come in their own steps. *Done when:* tests show the output of
+  `--version`, that `--quiet` hides status lines but not warnings, that
+  `--quiet` with `--verbose` is an error, that `--color never` and `NO_COLOR`
+  give no colours, that the nearest `KnapSaC.toml` is found from a
+  subdirectory and its absence gives the error that suggests `knapsac init`,
+  that `knapsac` without a command and an unknown option exit with 2, and that
+  an error exits with 1.
+- [ ] 12I3: **`knapsac init`** (10D3; after 12I1, 12I4, 3I7). Make a directory into
   a new project, as the
   [design](../../design/configuration-file.md#knapsac-init) describes: its
   options, the files with and without `--lib`, `git init` and `.gitignore`, the
