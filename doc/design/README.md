@@ -17,7 +17,7 @@ sections of the thesis.
 
 ## The design in brief
 
-A developer describes a package in `KnapSaC.toml`: its name, its libraries and
+A developer describes a package in `KnapSaC.toml`: its name, its library and
 executables, and its dependencies. `knapsac build` chooses a version of each
 dependency, records the choice in `KnapSaC.lock`, downloads and builds what is
 missing, and then calls `sac2c` with the locations of the builds.
@@ -79,10 +79,11 @@ The main ideas are:
 - **Program**: a SaC file that is not a module. It is built into an executable.
 - **Package**: a directory with a `KnapSaC.toml`, in a Git repository or on
   this machine. One repository can hold several packages. A package contains
-  libraries, executables or both, and depends on other packages. See
+  a library, executables or both, and depends on other packages. See
   [the configuration file](configuration-file.md).
-- **Library**: a group of modules in one directory of a package. A dependency
-  on a package gives all its libraries.
+- **Library**: the modules of a package, from the files and directories that
+  it lists. A package has at most one. A dependency on a package gives its
+  library.
 - **Executable**: a program of a package, which KnapSaC builds and runs.
 - **Project**: the package that a developer works on, in its own directory.
   Every project is a package.

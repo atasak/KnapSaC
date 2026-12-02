@@ -33,7 +33,7 @@ compiles anything.
 KnapSaC builds **modules, not whole packages**. The modules that are needed
 are:
 
-- every module of the project's libraries;
+- every module of the project's library;
 - for `knapsac build`, every executable of the project, and for `knapsac run`,
   only the executable that is run;
 - every module that one of these uses, directly or indirectly.
@@ -71,7 +71,7 @@ module of another variant.
 
 **A build** is everything that one command builds for one target with one
 [profile](sac2c-options.md#profiles). `knapsac build` makes one build for each
-target, and for each profile that its libraries and executables get: with
+target, and for each profile that its library and executables get: with
 `-t seq -t mt_pth` and an executable with the profile `release`, it makes four
 builds.
 
@@ -203,7 +203,7 @@ fingerprint is the SHA-256 of:
 symbolic link counts with its path and the path that it points to, so changing
 the link changes the fingerprint, but what it points to does not. Files that are
 neither regular files, directories nor links, such as FIFOs and sockets, are
-left out. Links in libraries are errors (see
+left out. Links in a library are errors (see
 [the configuration file](configuration-file.md#library)).
 
 The fingerprint of an executable is made in the same way, from its `main`
@@ -217,7 +217,7 @@ did not change, KnapSaC reuses that result without calling `sac2c -M`.
 ## The module graph
 
 KnapSaC knows which file holds which module from the file's name: module `X`
-is in `X.sac` in a library's directory (see
+is in `X.sac` in the library of its package (see
 [the configuration file](configuration-file.md#library)). It finds the modules
 that a file uses with:
 
@@ -378,9 +378,8 @@ The project `matrix` is in `/home/me/matrix`, and the cache in
 [package]
 name = "matrix"
 
-[[library]]
-name = "linalg"
-dir = "src/linalg"           # Matrix.sac and Solve.sac
+[library]
+dirs = "src/linalg"           # Matrix.sac and Solve.sac
 
 [[executable]]
 name = "bench"
@@ -505,7 +504,7 @@ the cache, and directories in `target/` (see
 knapsac build [-t <name>]… [<sac2c option>…] [--profile <name>] [--debug] [--jobs <n>] [--locked]
 ```
 
-Builds every module of the project's libraries and every executable, with what
+Builds every module of the project's library and every executable, with what
 they need, as described above. The options may be given in any order (see
 [the command line](sac2c-options.md#the-command-line)).
 
@@ -513,7 +512,7 @@ they need, as described above. The options may be given in any order (see
 |---|---|
 | `-t <name>` | A [target](#targets). It can be given several times, to build several targets at once. `-target <name>` is the same. |
 | Other options with one dash | [Options for `sac2c`](sac2c-options.md). |
-| `--profile <name>` | The [profile](sac2c-options.md#profiles) for every library and executable. `default` means no profile. |
+| `--profile <name>` | The [profile](sac2c-options.md#profiles) for the library and every executable. `default` means no profile. |
 | `--debug` | Allow `sac2c`'s [debug options](sac2c-options.md#classes-of-options), `-d` and `-#`. |
 | `--jobs <n>` | Run up to `n` calls of `sac2c` [at once](#in-parallel). The default is 1. |
 | `--locked` | Fail instead of changing the lock file (see [versions](versions-and-lock-file.md#when-the-lock-file-changes)). |

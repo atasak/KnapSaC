@@ -4,10 +4,10 @@ This phase reads and writes `KnapSaC.toml` and `KnapSaC.lock`. It has no design
 steps or design check, because [phase 10](phase-10.md) designs it. The steps are a
 starting point, which phase 10 revises. It adds a *Done when* to each step.
 
-- [ ] 12I1: **The configuration file** (10D3, 10D5, 10D9, 10D10, 3D8; after 3I4, 3I8,
+- [ ] 12I1: **The configuration file** (10D3, 10D5, 10D9, 10D10, 10D18, 3D8; after 3I4, 3I8,
   3I7).
   Read `KnapSaC.toml` into a data model, with `[package]`, `[packages]`,
-  `[[library]]`, `[[executable]]` with its `profile`, `[profile.<name>]` and the
+  `[library]` with `dirs` as a string or a list, `[[executable]]` with its `profile`, `[profile.<name>]` and the
   three kinds of dependencies,
   including `branch` and `rev`, and check the rules of
   the [design](../../design/configuration-file.md#general-rules). Return clear
@@ -15,14 +15,19 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   Test each example in the design, and add a property test that checks that
   reading any input never panics. Check each `git` against the allowed
   [URLs](../../design/central-cache.md#urls), and that `rev` is a full commit.
-  Finding a library's modules on disk is part of this step, without following
-  symbolic links, with the rule for module names. *Done when:* every example
+  Finding the library's modules on disk is part of this step: the files of
+  each directory in `dirs`, also in subdirectories, and the listed `.sac`
+  files, in one flat set, without following symbolic links, with the rule for
+  module names. *Done when:* every example
   and rule in the design has a test that passes, including a file for each
   error, among them a `git` that starts with `-`, one with `ext::`, an `http`
   URL, an scp-like URL whose host starts with `-`, a relative path, a `rev`
   that is not 40 or 64 hexadecimal digits, a `.sac` file whose name is not a
-  module name, a symbolic link and a FIFO in a library's directory, and a
-  library `dir` and a `main` that are symbolic links.
+  module name, a symbolic link and a FIFO in the library's directories, an
+  entry of `dirs` and a `main` that are symbolic links, entries of `dirs`
+  that overlap, an empty list, an entry that is a file without `.sac`, a
+  `main` in the library, and a `[package]` without a library or an
+  executable.
 - [ ] 12I2: **The lock file** (10D5, 10D10, 3D8; after 12I1). Read and write
   `KnapSaC.lock` with the
   [fields](../../design/versions-and-lock-file.md#fields) of the design, for the
@@ -53,10 +58,11 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   subdirectory and its absence gives the error that suggests `knapsac init`,
   that `knapsac` without a command and an unknown option exit with 2, and that
   an error exits with 1.
-- [ ] 12I3: **`knapsac init`** (10D3, 3D11; after 12I1, 12I4, 3I7). Make a directory into
+- [ ] 12I3: **`knapsac init`** (10D3, 10D18, 3D11; after 12I1, 12I4, 3I7). Make a directory into
   a new project, as the
   [design](../../design/configuration-file.md#knapsac-init) describes: its
-  options, the files with and without `--lib`, `git init` and `.gitignore`, the
+  options, the files with and without `--lib`, with `[library]` and
+  `dirs = "src"` for `--lib`, `git init` and `.gitignore`, the
   question for a directory that is not empty, and the clean-up after a failure.
   Test it in a temporary directory: a new directory with missing parents, an
   empty and a non-empty directory,

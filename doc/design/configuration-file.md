@@ -1,6 +1,6 @@
 # The configuration file
 
-`KnapSaC.toml` describes a package: its name, its libraries, its executables and
+`KnapSaC.toml` describes a package: its name, its library, its executables and
 its dependencies. People write it, and it is in Git. KnapSaC changes it only
 when asked to, and keeps everything else in it. The versions that are actually
 used are in the [lock file](versions-and-lock-file.md).
@@ -14,13 +14,8 @@ directory. `knapsac init` [creates one](#knapsac-init).
 [package]
 name = "matrix"
 
-[[library]]
-name = "linalg"
-dir = "src/linalg"
-
-[[library]]
-name = "solvers"
-dir = "src/solvers"
+[library]
+dirs = ["src/linalg", "src/solvers"]
 
 [[executable]]
 name = "bench"
@@ -32,7 +27,8 @@ blas = { git = "https://gitlab.com/sac/numerics.git", version = "1.2" }
 utils = { relative-path = "../utils" }
 ```
 
-This package has two libraries and one executable. It depends on `fft` from the
+This package has a library with the modules of two directories, and one
+executable. It depends on `fft` from the
 [package index](package-index.md), on `blas` from a Git repository that holds
 several packages, and on `utils`, which is next to the project on this machine.
 
@@ -44,7 +40,7 @@ several packages, and on `utils`, which is next to the project on this machine.
 - **Paths** in the file use `/`, and are relative to the directory of the
   `KnapSaC.toml` that contains them, except `absolute-path`. A relative path
   must stay inside the package (no `..`), except `relative-path`.
-- **Names** of packages, libraries and executables consist of lowercase ASCII
+- **Names** of packages and executables consist of lowercase ASCII
   letters, digits, `-` and `_`. They start with a letter and are at most 64
   characters long. Names are compared exactly.
 
@@ -100,45 +96,58 @@ root. The directory must be inside the repository, and must not be `.`.
 The [package index](package-index.md) and a Git dependency therefore give only
 a package's repository, not its directory.
 
-## Libraries and executables
+## The library and the executables
 
-A package declares each library and executable that it contains. KnapSaC does
-not guess them from the directory layout, as Cargo does. A package has at least
-one library or executable.
+A package declares its library and each executable that it contains. KnapSaC
+does not guess them from the directory layout, as Cargo does. **A package has a
+library, one or more executables, or both.** A `KnapSaC.toml` with `[package]`
+and neither is an error.
 
-### `[[library]]`
+### `[library]`
 
-A library is a group of modules in one directory.
+A package has at most one library: the modules that a dependency on the package
+gives. The library has no name of its own. Messages call it the library of
+the package, such as "the library of `matrix`".
 
 | Field | Required | Meaning |
 |---|---|---|
-| `name` | yes | The library's name, unique in the package. |
-| `dir` | yes | The directory that holds the library's modules. |
+| `dirs` | yes | Where the library's modules are: a `.sac` file, a directory, or a list of `.sac` files and directories. |
 
 ```toml
-[[library]]
-name = "linalg"
-dir = "src/linalg"
+[library]
+dirs = "src"
 ```
 
-- **Every file `<dir>/**/<Module>.sac` is a module called `<Module>`**, also in
-  subdirectories. A module's name is an ASCII letter followed by letters,
-  digits and `_`, at most 64 characters, because it becomes part of paths in
-  the [cache](central-cache.md#layout) and in `target/`. A `.sac` file whose
-  name does not fit is an error. The subdirectories only organize the files, because module
-  names are global in SaC. `sac2c` warns when module `Foo` is not in a file
+```toml
+[library]
+dirs = ["src/linalg", "src/solvers", "contrib/Blas.sac"]
+```
+
+- **The modules are one flat set.** KnapSaC lists every file in each directory,
+  also in subdirectories, and puts these files and the listed `.sac` files
+  together. The directories only organize the files: SaC knows only module
+  names, without any nesting, and KnapSaC translates a module's name into its
+  location, the package and the file.
+- **Every file `<Module>.sac` in the set is a module called `<Module>`.** A
+  module's name is an ASCII letter followed by letters, digits and `_`, at most
+  64 characters, because it becomes part of paths in the
+  [cache](central-cache.md#layout) and in `target/`. A `.sac` file whose name
+  does not fit is an error, and so is a file in `dirs` that does not end in
+  `.sac`. `sac2c` warns when module `Foo` is not in a file
   called `Foo.sac` (`FMGRsetFileNames` in `global/filemgr.c`), so KnapSaC can
   know the module names before it builds anything. It needs them to detect
   [clashes](versions-and-lock-file.md#a-module-in-two-packages).
-- **A file in a library's directory that is not a module is an error**, which
+- **A file in the set that is not a module is an error**, which
   the build reports when `sac2c` makes no tree for it.
 - **Symbolic links are not followed.** A symbolic link, or any other file that
-  is not a regular file or a directory, in a library's directory is an error
-  that names it. So is a library's `dir` or an executable's `main` that is a
+  is not a regular file or a directory, in one of the library's directories is an error
+  that names it. So is an entry of `dirs` or an executable's `main` that is a
   symbolic link, or that has one on its way from the package's directory. A
   link could otherwise make KnapSaC build a file outside the package.
-- **Module names are unique in the package**, across all its libraries. The
-  directories of two libraries must not overlap.
+- **The entries of `dirs` must not overlap**: no entry is in, or equal to,
+  another entry. A list is not empty; a package without a library leaves out
+  `[library]`.
+- **Module names are unique in the package.**
 
 ### `[[executable]]`
 
@@ -157,8 +166,8 @@ main = "src/bench.sac"
 profile = "release"
 ```
 
-`main` must not be in a library's directory, because every file there is a
-module. A program can use the modules of every library of its own package.
+`main` must not be one of the library's files, because every file there is a
+module. A program can use the modules of its own package's library.
 
 ## Profiles
 
@@ -194,7 +203,10 @@ Each key is the name of a package, and must equal the `name` in that package's
 `[package]` table. A dependency cannot be renamed, because `sac2c` knows modules
 only by their name, so a different name would only hide which package is meant.
 
-A dependency gives **all libraries of the package**, and never its executables.
+A dependency gives **the package's library**, and never its executables. A
+dependency on a package without a library is an error, reported when KnapSaC
+reads that package's `KnapSaC.toml` for the chosen version, with the chain of
+packages that leads to it (`matrix → tool`).
 Which modules a program uses is decided by `use` and `import` in the SaC code.
 [Clashes](versions-and-lock-file.md#a-module-in-two-packages) are checked across all modules of a
 package.
@@ -296,9 +308,8 @@ capital, so `my-matrix` becomes `MyMatrix`.
 [package]
 name = "my-matrix"
 
-[[library]]
-name = "my-matrix"
-dir = "src"
+[library]
+dirs = "src"
 
 [dependencies]
 ```
@@ -352,8 +363,12 @@ a wipe, the deleted files cannot be restored.
 ## Not chosen
 
 - **Modules and programs found from the directory layout**, as Cargo finds
-  `src/lib.rs` and `src/bin/`. A package can hold several libraries and
-  executables, a bit like in Cabal, and declaring them keeps one way to do it.
+  `src/lib.rs` and `src/bin/`. Declaring them keeps one way to do it, and a
+  default directory such as `src/` would make every program in it a module.
+- **Several libraries in one package**, each with its own name, as in Cabal.
+  Module names are global in SaC, and a dependency gives all modules of a
+  package anyway, so several libraries would only group the files, which
+  `dirs` already does.
 - **A `version` field**, which could disagree with the tag.
 - **Renaming a dependency**, as Cargo's `package = "…"` does.
 - **`knapsac new`**, Cargo's command for a new directory. `knapsac init --path`

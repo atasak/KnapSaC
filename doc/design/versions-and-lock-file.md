@@ -322,7 +322,7 @@ error: two sources for package fft
 [the SaC compiler](sac-compiler-integration.md#modules-and-programs)), so two
 packages in one build must not contain a module with the same name. KnapSaC
 knows the modules of a package from its
-[libraries](configuration-file.md#library) when its source code is in the
+[library](configuration-file.md#library) when its source code is in the
 cache, and checks this after choosing the versions.
 
 ```text

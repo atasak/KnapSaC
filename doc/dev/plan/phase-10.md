@@ -264,7 +264,7 @@ it affects, including their *Done when*.
 
   Revise 12I1, 12I2, 13I2, 13I4, 15I4 and 15I2. *Done when:* the design
   describes these checks, and those steps test them.
-- [ ] 10D18: **One library per package** (10D3, 10D9). From the user's review.
+- [x] 10D18: **One library per package** (10D3, 10D9). From the user's review.
   `[[library]]` is taken out of `KnapSaC.toml`: a package has one optional
   library directory, and zero or more executables. Decide how the directory is
   given or found, whether the library still has a name of its own, what

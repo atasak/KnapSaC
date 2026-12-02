@@ -29,11 +29,13 @@ for PubGrub, which 14D1 makes.
   version without a `KnapSaC.toml`, two tags for one version, a source decided
   by the project, and a branch and a `rev` dependency; and property tests check
   that every result fits all requirements.
-- [ ] 14I2: **Module clashes between packages** (10D2, 10D5; after 14I1, 13I3).
-  After choosing the versions, fail if two packages in one build contain a
-  module with the same name, with the chains of dependencies and the
-  suggestions of the design. *Done when:* tests show the design's example of a
-  module in two packages, including the chains.
+- [ ] 14I2: **Module clashes between packages** (10D2, 10D5, 10D18; after 14I1,
+  13I3). After choosing the versions, fail if two packages in one build contain
+  a module with the same name, with the chains of dependencies and the
+  suggestions of the design, and fail if a dependency has no library, with its
+  chain. *Done when:* tests show the design's example of a module in two
+  packages, including the chains, and a dependency on a package with only an
+  executable.
 - [ ] 14I4: **Modules that `sac2c` finds** (10D2, 10D5; after 14I2). Find the
   modules that `sac2c` finds through `sac2crc`, and the compiler's own modules,
   as the design describes, and fail if a package or the project has a module

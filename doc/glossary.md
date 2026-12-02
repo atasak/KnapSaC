@@ -11,10 +11,11 @@ it is defined. A new term goes here when a design brings it.
 - **Program**: a SaC file that is not a module, built into an executable
   ([overview](design/README.md#concepts)).
 - **Package**: a directory with a `KnapSaC.toml`, in a Git repository or on
-  this machine. It contains libraries and executables, and depends on other
+  this machine. It contains a library, executables or both, and depends on other
   packages ([overview](design/README.md#concepts)).
-- **Library**: a group of modules in one directory of a package, declared with
-  `[[library]]`. A dependency gives all libraries of a package
+- **Library**: the modules of a package, from the files and directories listed
+  in `[library]`. A package has at most one. A dependency gives the package's
+  library
   ([the configuration file](design/configuration-file.md#library)).
 - **Executable**: a program of a package, declared with `[[executable]]`
   ([the configuration file](design/configuration-file.md#executable)).

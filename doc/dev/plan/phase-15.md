@@ -55,14 +55,16 @@ installed.
   an empty directory that is removed afterwards, and that a project directory
   with a space is refused, and that a target name such as `../x`, `a/b` or
   one of 65 characters is refused, from `-t` and from the settings file.
-- [ ] 15I5: **The module graph** (10D6; after 15I4, 13I3). Find the modules
+- [ ] 15I5: **The module graph** (10D6, 10D18; after 15I4, 13I3). Find the modules
   that each file uses with `sac2c -t <target> <options> -M`, starting at the
   project's modules and executables, and only for what is needed. Keep the
   results of a package in the cache in a scan entry, and those in `target/` with
   the fingerprints, by the hash of the file's contents. Check that each module
   used is in the file's own package, in a direct dependency, or found through
   `sac2crc`, and report the design's errors for a module that is not declared, a
-  module that no package provides, and a cycle between modules. *Done when:*
+  module that no package provides, and a cycle between modules. A module is
+  found by its name in the library of a package, which gives its file.
+  *Done when:*
   tests show that an unused module of a dependency is not built, that a scan
   entry is reused, that an unchanged file is not scanned again, each error of
   the design, and that packages that depend on each other in a cycle without a
@@ -88,7 +90,7 @@ installed.
   them in `target/<target>/<profile>/modules/`, and the executables in
   `target/<target>/<profile>/bin/`, with fingerprints and `target/build.lock`, as the
   design describes. Make one build for each target and each profile that the
-  libraries and executables get, which share `--jobs`. Print the lines of the
+  library and executables get, which share `--jobs`. Print the lines of the
   design, with `sac2c`'s output other than errors only for the project and its
   path dependencies, and each call's output as one block. *Done when:* tests show the calls of the design's example, that a
   second build compiles nothing, that a change to `Utils.sac` compiles `Utils`,
@@ -101,7 +103,7 @@ installed.
   fingerprint and is compiled again, and that builds for two targets exist side
   by side, also from one command with `-t seq -t mt_pth`, whose calls share
   `--jobs` and stop together on a failure, that an executable with the profile
-  `release` is built in `target/<target>/release/` and the libraries in
+  `release` is built in `target/<target>/release/` and the library in
   `target/<target>/default/`, that a module needed by both with the same
   options is built once in the cache, and that switching between profiles
   compiles nothing, that `--locked` fails instead of changing the lock file,

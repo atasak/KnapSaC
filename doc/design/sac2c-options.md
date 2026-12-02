@@ -147,13 +147,14 @@ main = "src/bench.sac"
 profile = "release"
 ```
 
-- **Each library and executable of the project is built with** the profile of
-  `--profile <name>`, if it is given; else, for an executable, the profile of
-  its `profile` field; else no profile. Libraries have no `profile` field.
+- **The library and each executable of the project are built with** the
+  profile of `--profile <name>`, if it is given; else, for an executable, the
+  profile of its `profile` field; else no profile. The library has no `profile`
+  field.
   `--profile default` means no profile, also for an executable that has one.
 - **The options of the profile come first,** and those on the command line
   after them.
-- **The libraries and executables that get different options are separate
+- **The library and the executables that get different options are separate
   builds,** like [targets](building-and-running.md#targets): each has its own
   module graph, and its own directory in
   [`target/`](building-and-running.md#in-target), named after the profile, or

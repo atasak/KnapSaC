@@ -156,7 +156,7 @@ inside a test directory are allowed (see
 
 The name of a package, a module or a target is checked before it is used in a
 path: see [the configuration file](configuration-file.md#general-rules),
-[`[[library]]`](configuration-file.md#library) and
+[`[library]`](configuration-file.md#library) and
 [targets](building-and-running.md#targets). A commit and a package's `dir` from
 the lock file are checked when it is read (see
 [versions](versions-and-lock-file.md#checks-when-it-is-read)).
@@ -320,7 +320,7 @@ directory or its `KnapSaC.toml` is an error**, both in a source entry and in a
 manifest entry. The error names the repository, the commit and the link. In a
 manifest entry, KnapSaC asks `git ls-tree` for the type of each part of the
 path, and only reads a `KnapSaC.toml` that Git stores as a file, not as a
-link. Inside a package, the rules for [libraries](configuration-file.md#library)
+link. Inside a package, the rules for [the library](configuration-file.md#library)
 and [fingerprints](building-and-running.md#fingerprints-what-changed-in-target)
 apply.
 
