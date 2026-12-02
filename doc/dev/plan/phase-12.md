@@ -69,16 +69,23 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   subdirectory and its absence gives the error that suggests `knapsac init`,
   that `knapsac` without a command and an unknown option exit with 2, and that
   an error exits with 1.
-- [ ] 12I3: **`knapsac init`** (10D3, 10D18, 3D11; after 12I1, 12I4, 3I7). Make a directory into
+- [ ] 12I3: **`knapsac init`** (10D3, 10D16, 10D18, 3D11; after 12I1, 12I4, 3I7). Make a directory into
   a new project, as the
   [design](../../design/configuration-file.md#knapsac-init) describes: its
   options, the files with and without `--lib`, with `[library]` and
   `dirs = "src"` for `--lib`, `git init` and `.gitignore`, the
   question for a directory that is not empty, and the clean-up after a failure.
   Test it in a temporary directory: a new directory with missing parents, an
-  empty and a non-empty directory,
-  each answer and `--existing`, no terminal, an existing `KnapSaC.toml`, a
-  directory inside a Git working tree, an invalid name, the name `exec`, and a failed `git init`.
+  empty and a non-empty directory, both answers and `--existing-project`, no
+  terminal with and without `--existing-project`, an existing `KnapSaC.toml`,
+  an existing `src/main.sac`, an existing `src/` directory, a directory inside
+  a Git working tree, an invalid name, the name `exec`, and a failed
+  `git init`. Test `.gitignore`: a new one only after `git init`, and `/target/`
+  added once to an existing one after `git init`, inside a working tree and
+  with `--no-git`. Test the clean-up after a failed `git init`: files and
+  directories that existed before are unchanged, an existing `.gitignore` has
+  its old contents, and a `.git` that existed before but that `git` did not see
+  as a working tree is kept.
   *Done when:* these tests pass, and `knapsac build` is not needed for them.
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).

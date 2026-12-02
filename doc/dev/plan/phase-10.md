@@ -356,7 +356,7 @@ it affects, including their *Done when*.
   Revise 12I4, 14I4, 15I4, 15I5, 15I7 and 15I8, and add `-trace` and `-tog` to
   15I7's *Done when*. *Done when:* the design describes this, and those steps
   test it.
-- [ ] 10D16: **`knapsac init` without wipe** (10D3). From the design check (R9).
+- [x] 10D16: **`knapsac init` without wipe** (10D3). From the design check (R9).
   Decided by the user: `--existing wipe` is dropped. In a directory that is not
   empty, `init` asks whether to add the project to it, and the flag
   `--existing-project` skips the question. Without a terminal and without the

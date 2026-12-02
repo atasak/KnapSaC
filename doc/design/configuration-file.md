@@ -285,7 +285,7 @@ not declared.
 ## `knapsac init`
 
 ```text
-knapsac init [--path <dir>] [--name <name>] [--lib] [--no-git] [--existing add|wipe]
+knapsac init [--path <dir>] [--name <name>] [--lib] [--no-git] [--existing-project]
 ```
 
 `knapsac init` makes a directory into a new project.
@@ -296,7 +296,7 @@ knapsac init [--path <dir>] [--name <name>] [--lib] [--no-git] [--existing add|w
 | `--name <name>` | The package's name. The default is the base name of the project's directory. If that is not a valid name, the error suggests `--name`. |
 | `--lib` | Create a library instead of an executable. |
 | `--no-git` | Do not run `git init`. |
-| `--existing add` or `--existing wipe` | What to do with a directory that is not empty, without asking. |
+| `--existing-project` | Add the project to a directory that is not empty, without asking. |
 
 ### What it creates
 
@@ -352,36 +352,45 @@ int answer()
 ### Git
 
 Unless `--no-git` is given, KnapSaC runs `git init` in the project's directory,
-unless that directory is already inside a Git working tree. When it ran
-`git init`, it also writes a `.gitignore` with the line `/target/`, the
-project's build directory (see [building](building-and-running.md#in-target)).
+unless that directory is already inside a Git working tree.
+
+The project's build directory, `target/` (see
+[building](building-and-running.md#in-target)), is ignored by Git:
+
+- **An existing `.gitignore`** in the project's directory gets the line
+  `/target/` if it does not have it yet. This also happens with `--no-git`, and
+  when the directory is inside a Git working tree, so that KnapSaC did not run
+  `git init`.
+- **Without a `.gitignore`**, KnapSaC writes one with the line `/target/`, but
+  only when it ran `git init`.
+
 `KnapSaC.lock` is not ignored, because it belongs in Git.
 
 ### A directory that is not empty
 
 An empty directory is used without asking. If the directory is not empty,
-KnapSaC asks what to do:
+KnapSaC asks whether to add the project to it. The default answer is no, which
+cancels `init` without changing anything. `--existing-project` answers yes
+without asking. Without a terminal and without `--existing-project`, `init`
+fails, and the error suggests the option.
 
-1. **Add the project to it.** KnapSaC never overwrites a file. If
-   `KnapSaC.toml` exists, `init` fails, because the directory is already a
-   package. If another file that it would create exists, such as
-   `src/main.sac`, `init` fails before it writes anything. An existing
-   `.gitignore` gets the line `/target/` if it does not have it yet.
-2. **Wipe it and put the project there.** This deletes everything in the
-   directory, including `.git`, and cannot be undone. KnapSaC first shows what
-   it will delete: the number of files and directories, and whether a Git
-   repository with uncommitted changes is among them. It then asks once more.
-3. **Cancel.** Nothing changes.
-
-Without a terminal, KnapSaC does not ask. `init` then fails, unless
-`--existing add` or `--existing wipe` gives the answer.
+KnapSaC never overwrites or deletes a file that existed before. If
+`KnapSaC.toml` exists, `init` fails, because the directory is already a
+package. If another file that it would create exists, such as `src/main.sac`,
+`init` fails before it writes anything. A directory that already exists, such
+as `src/`, is used.
 
 ### Failures
 
-If any part fails, such as `git init`, KnapSaC removes what it created: the
-directories that it created, including missing parents, and otherwise the files
-and the `.git` directory that it wrote. Lines added to an existing `.gitignore` are removed again. After
-a wipe, the deleted files cannot be restored.
+If any part fails, such as `git init`, KnapSaC removes only what did not exist
+before `init` started: the files and directories that it created, including
+missing parents of `--path`. An existing `.gitignore` gets its old contents
+back. A `.git` that existed before is kept, also when `git init`
+reinitialized it, for example because `git` did not see it as a working tree:
+`git init` only adds what is missing there, so KnapSaC cannot tell which of
+its files are new, and the repository may hold the user's work. Before `init`
+starts, KnapSaC records whether `.git` exists, and removes it after a failure
+only if it did not.
 
 ## Not chosen
 
@@ -396,3 +405,7 @@ a wipe, the deleted files cannot be restored.
 - **Renaming a dependency**, as Cargo's `package = "…"` does.
 - **`knapsac new`**, Cargo's command for a new directory. `knapsac init --path`
   does the same.
+- **An answer that wipes a directory that is not empty** before the project is
+  put there. It would delete the user's files, perhaps a whole Git repository,
+  and could not be undone. A user who wants to start again removes the
+  contents first.
