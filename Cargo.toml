@@ -1,3 +1,11 @@
-[workspace]
-members = ["src/tool", "src/lib", "src/test_support"]
-resolver = "2"
+[package]
+name = "knapsac"
+version = "0.1.0"
+edition = "2024"
+# Edition 2024 and `clap` 4.6 both need Rust 1.85.
+rust-version = "1.85"
+description = "A package manager and build system for Single Assignment C (SaC)"
+publish = false
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"] }

@@ -9,6 +9,67 @@ instructions.
 Steps that the user asked to review together: what each one did, what to check,
 any decisions, and anything left undone.
 
+### 3I6: Replace the old code
+
+**What it did:** removed the old library, program and test support crate
+(`src/lib`, `src/tool`, `src/test_support`) with all their tests and
+dependencies, including `git2`. The root `Cargo.toml` is now the one package
+`knapsac`, edition 2024, without a workspace, with `src/lib.rs` (only its crate
+documentation) and `src/main.rs`, whose only dependency is `clap` 4.6.10, the
+newest version. Removed What is implemented, Known problems, The refactor
+branch and their parent page The current code (`doc/dev/README.md`), and the
+links to them. Updated the checks in the procedures, `all_checks.py` and
+`docs.sh` (no `--workspace`, no test support crate), the API reference page, and
+the rule about running the program under *Tests* in the work instructions.
+
+**What to check:**
+
+- `knapsac -h` and `--help` print the help to standard output and exit with 0;
+  `knapsac` without arguments prints it to standard error and exits with 2, as
+  the [design](../design/command-line-interface.md#global-options) says. There is
+  no `--version` yet, because it needs the version of `sac2c`'s options.
+- The new rule under [Tests](claude.md#tests), and that the next bullets now
+  speak of the cache and `KNAPSAC_TEST_DIR` instead of the registry and `-r`.
+- All checks pass, also formatting, Clippy and API documentation, now that the
+  old code is gone. 3I4 still has to remove *Known failures*.
+
+**Small decisions:**
+
+- `rust-version = "1.85"`: edition 2024 and `clap` 4.6.10 both need Rust 1.85.
+  Also `publish = false` and a `description` in `Cargo.toml`.
+- The help's text is the doc comment of `Cli`: "A package manager and build
+  system for Single Assignment C (SaC)". `arg_required_else_help` gives the
+  behaviour without a command.
+- New program test `tests/help.rs` with two tests of the above. It runs without
+  `KNAPSAC_TEST_DIR`, because `TestDir` does not exist yet; its comment says
+  that 3I7 adds it. 3I7 also has to expect the warning line on standard error.
+- Also removed `doc/dev/README.md` (The current code): it only described the
+  audit of the old code, including the workspace, which the *Done when* rules
+  out.
+- Links from the finished phase 2 and from 3I6's own text to the removed pages
+  became plain text. The [rule of the finished phases](done/index.md) only
+  allowed updating links to moved files, so it now also says that a link to a
+  removed page becomes plain text, and the wrap-up says the same.
+- No problem from Known problems was kept: no later step names one.
+- The wrap-up's item "Update the pages about the code" is removed, and so is the
+  tick's line about those pages in finishing a step.
+- Finishing a step now formats with `rustfmt --edition 2024`. The checks for
+  documentation tests are `cargo test --doc`. The row for the test support
+  crate is gone; 3I7 may add one for `knapsac::testing`, which all tests will
+  use.
+- The API reference lists only `knapsac`: `cargo doc` does not document a
+  program with the same name as the library.
+- `all-checks.md` still runs `cargo fmt --all -- --check`; `--all` is harmless
+  without a workspace.
+
+**Left undone:**
+
+- RustRover changed `.idea/knapsac.iml` while the step ran (it added `tests`).
+  The file still lists the old source folders. Not committed: it is the IDE's
+  file. Decide whether to clean it up or leave it to the IDE.
+- I ran the built program for its help without `KNAPSAC_TEST_DIR`; it uses no
+  files yet.
+
 ## Review findings
 
 Findings from the current design check or full review.

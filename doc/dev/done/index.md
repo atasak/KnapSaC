@@ -6,4 +6,5 @@ moves each phase file here in full.
 
 **The text of a finished phase does not change**, and its file is never removed.
 Only links and paths may be updated, when the file they refer to is moved or
-renamed.
+renamed. A link to a removed page becomes plain text, so that only its link text
+is left.

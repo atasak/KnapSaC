@@ -17,10 +17,10 @@ it still runs the others. The output of each check goes to
 | Session start hook | `node --test .claude/helpers/current-step.test.cjs` |
 | Book | `mdbook build doc`, which also needs `mdbook-mermaid` (see [Building the docs](../docs.md#setup)) |
 | Formatting | `cargo fmt --all -- --check` |
-| Clippy | `cargo clippy --workspace --all-targets -- -D warnings` |
-| Build | `cargo build --workspace` |
-| API documentation | `cargo doc --workspace --no-deps`, without warnings |
-| All tests, including documentation tests | `cargo test --workspace` |
+| Clippy | `cargo clippy --all-targets -- -D warnings` |
+| Build | `cargo build` |
+| API documentation | `cargo doc --no-deps`, without warnings |
+| All tests, including documentation tests | `cargo test` |
 
 **A missing tool is shown in one of two ways.** In both cases, the script exits
 with an error:

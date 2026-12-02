@@ -49,15 +49,15 @@ def checks():
         Check("formatting", ["cargo", "fmt", "--all", "--", "--check"]),
         Check(
             "clippy",
-            ["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"],
+            ["cargo", "clippy", "--all-targets", "--", "-D", "warnings"],
         ),
-        Check("build", ["cargo", "build", "--workspace"]),
+        Check("build", ["cargo", "build"]),
         Check(
             "api docs",
-            ["cargo", "doc", "--workspace", "--no-deps"],
+            ["cargo", "doc", "--no-deps"],
             env={"RUSTDOCFLAGS": "-D warnings"},
         ),
-        Check("tests", ["cargo", "test", "--workspace"]),
+        Check("tests", ["cargo", "test"]),
     ]
 
 

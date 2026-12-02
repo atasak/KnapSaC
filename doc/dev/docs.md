@@ -16,7 +16,7 @@ dev/scripts/docs.sh
 ```
 
 This builds the API reference with
-`cargo doc --workspace --no-deps --document-private-items`, links it into the
+`cargo doc --no-deps --document-private-items`, links it into the
 book, and serves the book at <http://localhost:3000>. Extra arguments go to
 `mdbook` instead of `serve --open`: `dev/scripts/docs.sh build` writes the book
 to `target/book/` without a server.

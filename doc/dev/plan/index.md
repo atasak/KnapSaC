@@ -1,9 +1,7 @@
 # Implementation plan
 
 This plan contains the work needed to match the [design](../../design/README.md),
-in small steps. The evidence behind it is in
-[What is implemented](../implemented.md) and [Known problems](../problems.md).
-[The refactor branch](../roadmap.md) explains why the new code starts over.
+in small steps.
 
 KnapSaC is not in use, and is not released until it is ready. It becomes a
 package manager for SaC only, which works like Cargo does for Rust. Phase 10

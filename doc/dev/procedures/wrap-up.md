@@ -17,20 +17,17 @@ This completes a phase after its *All checks* item. In Claude Code: `/wrap-up`.
    - **List the stashes** of [running a phase](implement.md) with
      `git stash list`. Give the user the ones of ticked steps, who drops them.
      Keep a stash of an open step, or one that is not clearly from this phase.
-4. **Update the pages about the code.** Check that
-   [What is implemented](../implemented.md), [Known problems](../problems.md) and
-   [The current code](../README.md) describe the new situation.
-5. **Move the phase file** with
+4. **Move the phase file** with
    `git mv doc/dev/plan/phase-n.md doc/dev/done/phase-n.md`. Update the links to
    and from it. In `doc/SUMMARY.md`, move its line from the implementation plan
    to the finished phases.
-6. **Check the earlier finished phases.** Only links and paths to moved files may
-   have changed. See [their index](../done/index.md).
-7. **Tick *Wrap-up*** in the moved file. Run the documentation and hook checks
+5. **Check the earlier finished phases.** Only links and paths to moved or removed
+   files may have changed. See [their index](../done/index.md).
+6. **Tick *Wrap-up*** in the moved file. Run the documentation and hook checks
    from [finishing a step](finish-step.md#the-checks). The hook must now show the
    next phase.
-8. **Commit** as described in [finishing a step](finish-step.md#the-commit), with
+7. **Commit** as described in [finishing a step](finish-step.md#the-commit), with
    the message `Phase n: wrap-up`. Name both the old and the new path of the
    phase file, so that the commit includes the move.
-9. **Ask the user to push.** The next phase in `doc/SUMMARY.md` is now the
+8. **Ask the user to push.** The next phase in `doc/SUMMARY.md` is now the
    current one.

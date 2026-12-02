@@ -28,8 +28,8 @@ This improvement is agreed, but not planned yet:
     - Keep the current rules, which are described at the start of the script. The
       user has agreed to them. Keep using the script until the new program gives
       the expected results.
-    - Make it a separate package in `dev/`, outside KnapSaC's workspace, so that
-      its dependencies stay out of KnapSaC. Add its formatting and Clippy checks
+    - Make it a separate package in `dev/`, so that its dependencies stay out of
+      KnapSaC. Add its formatting and Clippy checks
       to `all_checks.py`, and change the link check's command there and in the
       procedures.
     - Keep small example projects with their expected results in the repository.
@@ -53,8 +53,8 @@ already decided:
 
 - **Platforms:** Linux x86-64 and macOS on Apple Silicon. Not Windows, because
   SaC does not support it. Windows users can use WSL.
-- **Checks:** `cargo build --workspace --locked` and
-  `cargo test --workspace --locked` on both platforms. Links, the session start
+- **Checks:** `cargo build --locked` and `cargo test --locked` on both
+  platforms. Links, the session start
   hook's tests and the book only on Linux, with a fixed version of `mdbook`. Add
   formatting, Clippy and API documentation once 3I4 is done.
 - **When:** every push to a branch, pull requests from forks, and manual starts.

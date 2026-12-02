@@ -2,7 +2,7 @@
 
 This phase comes directly after the workflow. It makes the tests safe. Later
 phases cannot check their code without this. It does not depend on
-[the decision about the refactor branch](../roadmap.md), and has no design steps
+the decision about the refactor branch, and has no design steps
 or design check.
 
 **It only changes the tests, not what KnapSaC does.** If the tests cannot be made
@@ -12,7 +12,7 @@ phase 3 or later. Formatting, Clippy and API documentation may still have their
 [known failures](../procedures/all-checks.md#known-failures) until 3I4.
 
 - [x] 2I1: **Safe tests** (stands alone). Fix
-  [problem 2](../problems.md#2-the-tests-affect-files-outside-the-project) in the
+  problem 2 in the
   unit tests **and** the documentation tests:
     - Give each test its own new temporary directory. If this needs a new
       dependency, ask the user first.
@@ -34,7 +34,7 @@ phase 3 or later. Formatting, Clippy and API documentation may still have their
 
   *Done when:* no test uses a shared path or the network, each unit test also
   passes on its own, `cargo test --workspace` passes twice in a row, the results
-  are in [What is implemented](../implemented.md), and the ban is removed.
+  are in What is implemented, and the ban is removed.
 
 Steps 2I2 and 2I4 change KnapSaC's code, so they are in [phase 3](../plan/index.md).
 Step 2I3 is now in [unplanned work](../unplanned-work.md#automatic-checks).
@@ -75,13 +75,13 @@ Step 2I3 is now in [unplanned work](../unplanned-work.md#automatic-checks).
       completed step by step.
     - Ask the user to remove "Read it before running any tests." from
       `.claude/skills/all-checks/SKILL.md`, which is read-only in the sandbox.
-    - [README](../README.md#lines-of-code): the library no longer has 940 lines.
+    - README: the library no longer has 940 lines.
       Count it again after 2I5, including its test files. Say that the figure
       leaves out `src/test_support`.
-    - [What is implemented](../implemented.md#commands): the `download` command
+    - What is implemented: the `download` command
       was not run, but a documentation test runs `Package::download` with a local
       repository. Say both.
-    - [Known problems](../problems.md): problem 2 is fixed, but is under
+    - Known problems: problem 2 is fixed, but is under
       *Confirmed defects* "in the current code". Keep its number and make this
       clear. If its heading changes, update the links to it.
     - Call `src/test_support` the "test support crate". "Test package" is the

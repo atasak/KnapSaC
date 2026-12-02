@@ -4,7 +4,7 @@
 # `build`. See doc/dev/docs.md.
 set -e
 cd "$(dirname "$0")/../.."
-cargo doc --workspace --no-deps --document-private-items
+cargo doc --no-deps --document-private-items
 ln -sfn ../target/doc doc/api
 if [ $# -eq 0 ]; then
     set -- serve --open

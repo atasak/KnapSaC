@@ -5,15 +5,15 @@ no design steps or design check, because [phase 10](../done/phase-10.md) designs
 steps are a starting point, which phase 10 revises. It adds a *Done when* where
 one is missing.
 
-- [ ] 3I6: **Replace the old code** (10D1, 3D8; after 2I1). Remove the old library
+- [x] 3I6: **Replace the old code** (10D1, 3D8; after 2I1). Remove the old library
   and program with their tests, the test support crate in `src/test_support`,
   and all dependencies that are no longer used. Set up the one package of the
   [conventions](../conventions.md#the-crate), with its library and program, and
   without a workspace. At first, the program only has its basic help. Use the
   newest suitable `clap`, at least 4.6.10, and check which version of Rust it
   and edition 2024 need. `TestDir` comes back in 3I7.
-    - Remove [What is implemented](../implemented.md),
-      [Known problems](../problems.md) and [The refactor branch](../roadmap.md),
+    - Remove What is implemented (`doc/dev/implemented.md`), Known problems
+      (`doc/dev/problems.md`) and The refactor branch (`doc/dev/roadmap.md`),
       which describe the old code, and the links to them. Keep any problem that a
       later step still needs, in that step.
     - Update the development pages and the procedures, including the

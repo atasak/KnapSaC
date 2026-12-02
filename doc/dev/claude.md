@@ -95,21 +95,19 @@ Working in parallel sessions is **not** part of this workflow yet. See
   brings them, and remove terms that are no longer used.
 - **Draw diagrams with Mermaid**, as described in
   [Building the docs](docs.md#diagrams).
-- **Keep [What is implemented](implemented.md) and
-  [Known problems](problems.md) up to date** in the step that changes them.
 
 ## Tests
 
-- **Only run the program with a temporary registry and temporary packages.**
-  This rule is permanent. It does not end when
-  [problem 1](problems.md#1-add-and-download-overwrite-manifestjson) is fixed,
-  because `initialize` still replaces any registry.
+- **Only run the program when it is built without `real-directories`,** with
+  `KNAPSAC_TEST_DIR` set to a new directory made with `mktemp -d` (see
+  [restricted file access](../design/file-access.md)). This rule is permanent:
+  tests never touch real files. A build with the feature has no checks at all.
 - **Never test Git operations on this repository or a real remote.** Use
   temporary local repositories, also as remotes. Blocking `git push` for the AI
   does not block a push made by KnapSaC itself.
 - **Test the program and Git in a new directory outside every repository.** Make
   it with `mktemp -d "$TMPDIR/knapsac-XXXXXX"`, and keep all files for the test
-  in it, including the registry, packages and remotes. Never put them inside this
+  in it, including the cache, packages and remotes. Never put them inside this
   repository, not even in `target/claude/`. KnapSaC and Git also search parent
   directories for a repository, so after a failed `git init` they could change
   KnapSaC's own files. Automated tests follow the
@@ -121,9 +119,8 @@ Working in parallel sessions is **not** part of this workflow yet. See
       result must be the intended test repository in the new directory. If there
       should be no repository, Git must say that it found none. Otherwise, do not
       run the test. Also do this for the new directory itself, before `git init`.
-    - Set the registry path explicitly, as an absolute path in the new directory.
-      Give it as an argument, such as `-r`. Do not rely on an existing
-      environment variable or a default path.
+    - Set `KNAPSAC_TEST_DIR` explicitly, to the absolute path of the new
+      directory. Do not rely on an existing environment variable.
 
 ## Tools
 

@@ -17,6 +17,4 @@ This book contains:
   [overview](design/README.md) and the
   [reasoning behind it](design/rationale.md).
 - **Development**: the [implementation plan](dev/plan/index.md) and the
-  finished phases, [how we work](dev/claude.md), and
-  [the current code](dev/README.md): what is implemented and which problems are
-  known.
+  finished phases, and [how we work](dev/claude.md).

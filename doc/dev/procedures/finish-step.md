@@ -9,10 +9,9 @@ Run only the checks for what changed:
 
 | Changed | Checks |
 |---|---|
-| Rust code | `cargo build --workspace`, `cargo clippy --workspace --all-targets -- -D warnings` and the tests of the changed modules |
-| The test support crate (`src/test_support`) | Also `cargo test --workspace`, because the library's tests use it |
-| A `Cargo.toml` or `Cargo.lock` | `cargo build --workspace`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` |
-| Documentation comments or the public interface | `cargo doc --workspace --no-deps`, without warnings, and the documentation tests of the changed crate |
+| Rust code | `cargo build`, `cargo clippy --all-targets -- -D warnings` and the tests of the changed modules |
+| `Cargo.toml` or `Cargo.lock` | `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo test` |
+| Documentation comments or the public interface | `cargo doc --no-deps`, without warnings, and the documentation tests (`cargo test --doc`) |
 | Commands or their help | Compare the changed commands with the [design](../../design/command-line-interface.md). |
 | Pages in `doc/`, `CLAUDE.md` or skills | `mdbook build doc` and `python3 dev/scripts/check_links.py` |
 | The scripts in `dev/scripts/` | Run the changed script. Check that it finds a problem that should be found. |
@@ -40,7 +39,7 @@ needed.
 Compare the output with the output from before the step. If you cannot show that
 a failure already existed, treat it as new. A check can stop at existing errors
 and hide new ones. For Clippy, also compare the output of
-`cargo clippy --workspace --all-targets` without `-D warnings`.
+`cargo clippy --all-targets` without `-D warnings`.
 
 These failures are still reported as **FAILED**, never as passed. The cases do
 not apply to a check that did not run, or whose tool is missing
@@ -51,8 +50,6 @@ not apply to a check that did not run, or whose tool is missing
 - Tick an implementation step when its *Done when* is met and its checks pass,
   except for the failures allowed [above](#the-checks). Tick a design step only
   after the user approves it. Remove any note about unfinished work.
-- Update [What is implemented](../implemented.md) and
-  [Known problems](../problems.md) if the step changes what they say.
 - If the user asked for several steps at once, describe each one under *Steps* in
   [To review](../to_review.md): what it did, what to check, any decisions, and
   anything left undone. Always name tests that were changed or removed.
@@ -62,7 +59,7 @@ not apply to a check that did not run, or whose tool is missing
 1. **Check the branch.** If it is `main`, do not commit. Ask the user which
    branch to use.
 2. **Format only the Rust files that the step changed**, with
-   `rustfmt --edition 2021 <files>`. `rustfmt` also formats the modules that a
+   `rustfmt --edition 2024 <files>`. `rustfmt` also formats the modules that a
    file declares. Check `git status` afterwards. If it changed unrelated files,
    ask the user. Do not discard changes.
 3. **Look at `git status` and the diff of each file.** Leave out changes that are
