@@ -373,13 +373,66 @@ it affects, including their *Done when*.
   commits in the examples. Add "unit" and the use files (`.built`, `.compiled`,
   `.ran`) to the glossary, and say that `knapsac clean` keeps `build.lock`.
   *Done when:* these are fixed.
+- [ ] 10D20: **Failures and use in the cache** (10D4, 10D6, 10D11, 10D13). From
+  the repeated design check (R2, R3, R6, R7). Decided by the user:
+    - **A failed `sac2c -M`** is stored in the scan entry only when `sac2c`
+      exits normally with an error code. When a signal stops it, that is an
+      error at once, and no scan entry is made.
+    - **The use file of a source entry** is set whenever a command needs the
+      entry, also for the check of module clashes, as `.compiled` is for build
+      entries. Choose whether it is renamed, such as to `.used`.
+    - **A symbolic link on the way to a `KnapSaC.toml`** in a release skips the
+      version with a warning, like a broken release. Show the `git ls-tree`
+      call for each part of the path, so that a link in a directory on the way
+      is found.
+    - **Wording:** a `KnapSaC.toml` that "is not valid" skips a version; "cannot
+      be read" is kept for failures of the disk or the network, which are
+      errors.
+
+  Revise 13I4, 13I5, 13I6, 15I1 and 15I5, and test a link in a directory on
+  the way and a `sac2c -M` stopped by a signal. *Done when:* the design
+  describes this, and those steps test it.
+- [ ] 10D21: **More checks on input** (10D5, 10D10, 10D15, 3D11). From the
+  repeated design check (R1, R8, R9, R10, R12, R16). Decided by the user:
+    - **Restricted file access** allows KnapSaC, read-only, to look up `sac2c`
+      in `PATH` and to list the directories that `sac2c -C` and
+      `SAC_TREE_PATH` give.
+    - **The lock file's `dir`** is found again from the manifest entry, and a
+      difference makes the lock file one that does not fit. `source`, and which
+      fields an entry of each kind may have, are checked when it is read.
+    - **Module names are compared without case** in the check of clashes
+      between packages and against the modules that `sac2c` finds.
+    - **`branch` in `KnapSaC.toml`** follows the rules of
+      `git check-ref-format`, as in the lock file, and **`rev`** is turned into
+      lowercase when it is read.
+    - **The lock file's temporary file** is `.KnapSaC.lock.tmp` next to it. A
+      leftover is removed before writing, and fingerprints leave it out.
+    - **Git 2.24 or newer** is needed, for `--end-of-options`. KnapSaC checks
+      `git --version` once, with a clear error.
+
+  Revise 3I7, 12I1, 12I2, 13I2, 14I2, 14I3, 14I4 and 15I4. *Done when:* the
+  design describes this, and those steps test it.
+- [ ] 10D22: **Wording, second round** (10D1 to 10D19). From the repeated design
+  check (R4, R5, R13, R14, R15, R17, R18). Add `VARIANT` and `TREE_DLLEXT` to
+  the `sac2c -C` call in the building example. Remove the sentence about *Gaps
+  and contradictions* from the overview. Add `knapsac cache list` (shared
+  `cache.lock`) and `knapsac init` (no lock) to the table of locks. Add the
+  format and the trees to "build identity" in the glossary, and the error for
+  an executable and a module with one name to "unit". In `knapsac clean`, give
+  the reason for keeping `build.lock` directly: removing it while another
+  command waits for it would let two commands build at once. Say on the page
+  about `sac2c`'s options that in `knapsac run -h bench`, `bench` is a help
+  page. Rename the `fft` in `numerics` in the examples, such as to `fft2d`.
+  *Done when:* these are fixed.
 
 - [ ] **Design check** (*Procedures* in doc/dev/claude.md).
   The check found R1 to R22, which the user decided. 10D10 to 10D17 come from
-  it, and 10D18 and 10D19 from the user's review. The check is repeated for
-  them. R21: the first version keeps
+  it, and 10D18 and 10D19 from the user's review. R21: the first version keeps
   `knapsac debug`, several profiles and targets in one command, and the last
-  use from module libraries.
+  use from module libraries. The repeated check found R1 to R18, which the user
+  decided: 10D20 to 10D22 come from it, and R11 (10D18's entry speaks of one
+  library directory, the design allows several) needs no change. The check is
+  repeated for 10D20 to 10D22.
 
 - [ ] **All checks** (*Procedures* in doc/dev/claude.md).
 
