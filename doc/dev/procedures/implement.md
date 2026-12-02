@@ -135,6 +135,7 @@ the same session.
 ## When the user is back
 
 The orchestrator says which steps are done, which the user reviews in
-[To review](../to_review.md), which steps wait and on what, and whether the full
+[To review](../to_review.md) (with [`/review`](review.md)), which steps wait
+and on what, and whether the full
 review's findings are ready. It asks at most 5 decisions at a time, each with a
 recommendation (see [Discussing things](../claude.md#discussing-things)).

@@ -66,6 +66,7 @@ In Claude Code, each procedure is also a skill with the same name.
 | [All checks](procedures/all-checks.md) (`/all-checks`) | During the full review, and at the *All checks* item |
 | [Wrap-up](procedures/wrap-up.md) (`/wrap-up`) | After *All checks* |
 | [Running a phase](procedures/implement.md) (`/implement`) | When I ask for it, once a phase's design check is done |
+| [Reviewing the handed-over steps](procedures/review.md) (`/review`) | When I ask for it |
 
 Working in parallel sessions is **not** part of this workflow yet. See
 [unplanned work](unplanned-work.md#workflow).

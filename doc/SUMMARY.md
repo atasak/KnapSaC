@@ -45,6 +45,7 @@
     - [Full review](dev/procedures/full-review.md)
     - [Wrap-up](dev/procedures/wrap-up.md)
     - [Running a phase](dev/procedures/implement.md)
+    - [Reviewing the handed-over steps](dev/procedures/review.md)
 - [The current code](dev/README.md)
     - [What is implemented](dev/implemented.md)
     - [Known problems](dev/problems.md)
