@@ -135,3 +135,12 @@ it is defined. A new term goes here when a design brings it.
 - **`knapsac cache list`, `knapsac cache clean`**: the commands that show the
   entries of the central cache with their last use, and remove them
   ([command-line interface](design/command-line-interface.md#knapsac-cache-clean)).
+- **Test directory**: a temporary directory that KnapSaC may use. Without
+  `real-directories`, every file that KnapSaC uses must be inside one
+  ([restricted file access](design/file-access.md#the-test-directories)).
+- **`real-directories`**: the Cargo feature that lets KnapSaC use any file. A
+  build for real use needs it; tests and development builds never have it
+  ([restricted file access](design/file-access.md#the-feature-real-directories)).
+- **`KNAPSAC_TEST_DIR`**: the environment variable that gives the program its
+  test directory
+  ([restricted file access](design/file-access.md#the-test-directories)).

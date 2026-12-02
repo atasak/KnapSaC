@@ -11,8 +11,8 @@ a local HTTP server that the test starts.
   most once per command with a conditional request, keep the copy and its `ETag`
   in `<cache>/index/` under its lock, and fall back to the copy with a warning.
   Ignore unknown fields. Define the URL in one place, use `KNAPSAC_INDEX` in the
-  program, and add the fake index `dev/assets/index.toml`, which builds with
-  `debug_assertions` use as their default. *Done when:* tests show the design's
+  program, and add the fake index `dev/assets/index.toml`, which builds without
+  `real-directories` have built in as their default. *Done when:* tests show the design's
   example being read, an unknown field being ignored, an invalid index and one
   with another `version` giving their errors, a missing index without a copy
   giving an error, the copy being used with a warning when the server cannot be

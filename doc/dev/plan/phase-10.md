@@ -224,7 +224,7 @@ it affects, including their *Done when*.
   is missing. Revise 13I5 and 17I1. *Done when:* the command-line page describes
   every command of the first version with its options, output and exit codes, and
   13I5 and 17I1 match it.
-- [ ] 3D11: **Restricted file access** (10D4, 10D6). The user agreed to this. By
+- [x] 3D11: **Restricted file access** (10D4, 10D6). The user agreed to this. By
   default, KnapSaC can only use files in a temporary directory that is given
   explicitly. The Cargo feature `real-directories` turns this off, and cannot be
   combined with `test`, `doctest` or `debug_assertions`. Before each operation,
@@ -236,7 +236,10 @@ it affects, including their *Done when*.
   step that changes how files are written depends on 3I7.
 - [ ] 3D8: **Structure and tests of the new code** (10D1, 10D2, 10D3, 10D4, 10D5,
   10D6, 10D7, 10D8, 10D9, 3D11). How the
-  code is divided into crates, which error types are used, whether the test
+  code is divided into crates (the user decided to merge the three crates into
+  one; [restricted file access](../../design/file-access.md) relies on a global
+  set of test directories that `TestDir` fills, so decide how `TestDir` reaches
+  it and whether documentation tests can use it), which error types are used, whether the test
   support crate stays, and which library is used for property tests. Add a rule
   to the [conventions](../conventions.md): documentation examples that use
   `TestDir` show its import, because the crate is not published. Update the

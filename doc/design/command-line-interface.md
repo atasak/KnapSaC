@@ -61,6 +61,7 @@ These options are accepted by every command, anywhere before `--`:
 | `KNAPSAC_SETTINGS` | The [settings file](building-and-running.md#the-settings-file). |
 | `KNAPSAC_INDEX` | The location of the [package index](package-index.md#its-location). |
 | `NO_COLOR` | No colours with `--color auto`. |
+| `KNAPSAC_TEST_DIR` | The test directory, required by a build without `real-directories` (see [restricted file access](file-access.md#the-test-directories)). |
 
 ## Finding the project
 

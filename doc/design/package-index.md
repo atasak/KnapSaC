@@ -46,8 +46,12 @@ The index is at `https://www.sac-home.org/knapsac/index.toml`.
   with `https`, or an absolute path to a file. A file is read directly, and its
   copy in the cache is not used.
 - **In development a fake index is used**, `dev/assets/index.toml` in KnapSaC's
-  repository. Builds with `debug_assertions` use it as their default instead of
-  the URL, so that a development build never contacts the SaC website.
+  repository. Builds without the feature
+  [`real-directories`](file-access.md#the-feature-real-directories), which
+  include every build with `debug_assertions`, use it as their default instead
+  of the URL, so that a development build never contacts the SaC website. It is
+  built into the program, so it is not read from the repository, which is
+  outside every test directory.
 - **The library takes the location from its caller.** Only the program looks at
   `KNAPSAC_INDEX` and the defaults, so tests always give a local file, and never
   use the network (see [restricted file access](file-access.md)).

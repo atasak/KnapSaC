@@ -179,8 +179,8 @@ contains what `git` wrote.
   settings that would change the downloaded files:
   `-c core.autocrlf=false -c core.eol=lf -c submodule.recurse=false`, and
   `GIT_LFS_SKIP_SMUDGE=1`.
-- **Tests keep the user's configuration out**; see
-  [restricted file access](file-access.md).
+- **Without the feature `real-directories`, the user's configuration is left
+  out**, and remotes must be local; see [restricted file access](file-access.md#git).
 
 ### Listing the versions of a package
 

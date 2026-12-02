@@ -1,17 +1,147 @@
 # Restricted file access
 
-> **Outline.** Step 3D11 designs this page.
+KnapSaC writes to the central cache, to projects and to Git repositories, and a
+mistake in a test could change real files there. So by default KnapSaC can only
+use files in **test directories**: temporary directories that are given
+explicitly. A Cargo feature turns this off for real use.
 
-By default, KnapSaC can only use files in a temporary directory that is given
-explicitly, so that tests never touch real files. A Cargo feature turns this off
-for real use.
+## The feature `real-directories`
 
-## To design
+- **Without the feature, access is restricted.** This is the default, also in
+  release builds. A build for users is made with
+  `cargo build --release --features real-directories`, or the same with
+  `cargo install`.
+- **The feature cannot be combined with `test`, `doctest` or
+  `debug_assertions`.** Compilation then fails with `compile_error!`, so no
+  test and no development build can use real directories by accident.
+- **This does not cover integration tests in release mode**, which have none of
+  the three. Test commands therefore never turn the feature on, and the
+  [checks](../dev/procedures/all-checks.md) do not either.
+- **Without the feature, every call of the program first prints a line** on
+  standard error that says so, before anything else, also for `--help`,
+  `--version` and the error about a missing `KNAPSAC_TEST_DIR`:
 
-- The Cargo feature `real-directories`, and why it cannot be combined with
-  `test`, `doctest` or `debug_assertions`.
-- What the library checks before each operation: the resolved paths, the
-  repository root that Git finds, and that remotes are local and in the
-  directory.
-- How this applies to the [central cache](central-cache.md), the network and
-  `sac2c`, which uses files without these checks.
+  ```text
+  warning: this KnapSaC is built without `real-directories` and only uses files in KNAPSAC_TEST_DIR; see doc/design/file-access.md in KnapSaC's repository
+  ```
+
+  It is a warning, so `--quiet` does not hide it. Someone who built KnapSaC
+  without the feature then knows at once why it refuses their files.
+- **With the feature, there are no checks at all**, and nothing on this page
+  applies.
+
+## The test directories
+
+Without the feature, KnapSaC holds a **set of test directories** for the whole
+process. Every file that it reads, writes, creates or removes must be inside one
+of them.
+
+- **The program** takes one directory from the environment variable
+  `KNAPSAC_TEST_DIR` when it starts, and adds it to the set. Without the
+  variable, it stops with an error that says that this build only works in a
+  test directory, and that a build for real use needs `real-directories`.
+- **Tests** add the directory of each `TestDir` when it is created, and remove
+  it when it is dropped. `cargo test` runs many tests at once in one process,
+  each with its own directory, so the set can hold several. One test could
+  therefore use another test's directory, but every directory in the set is
+  temporary, so no real file is touched.
+- **A directory is only added if** it is absolute and exists, it is inside the
+  system's temporary directory (`std::env::temp_dir`), and no Git repository
+  contains it. Otherwise, the program stops, or the test panics.
+- **The set is global** rather than passed to each function, so that the code
+  for real use and for tests is the same. Threads that KnapSaC starts, such as
+  the [parallel calls of `sac2c`](building-and-running.md#in-parallel), use the
+  same set.
+- **The defaults move into the directory.** The program uses
+  `<dir>/cache` as the [central cache](central-cache.md#location) and
+  `<dir>/settings.toml` as the
+  [settings file](building-and-running.md#the-settings-file), unless
+  `KNAPSAC_HOME` or `KNAPSAC_SETTINGS` gives another location. The default
+  [package index](package-index.md#its-location) is the fake index, which is
+  built into the program.
+
+## The checks
+
+Before each operation on files, KnapSaC checks every path that it uses:
+
+- **The path is resolved first**: `..` and symbolic links are followed, and for
+  a file or directory that does not exist yet, its nearest existing parent is
+  resolved. The result must be inside a test directory.
+- **A path outside is refused, never redirected**, with an error that names the
+  path. The check comes before the operation, so a refused operation changes
+  nothing.
+- **This also applies to paths that KnapSaC searches**, such as the parents of
+  the current directory when it [finds the project](command-line-interface.md#finding-the-project).
+  The search stops at the test directory.
+- **Paths from the environment**, `KNAPSAC_HOME`, `KNAPSAC_SETTINGS` and
+  `KNAPSAC_INDEX`, are checked in the same way when they are used.
+- **The checks protect against mistakes, not attacks.** A file that is replaced
+  by a symbolic link between the check and the operation is not noticed. Tests
+  do not do this.
+
+## Git
+
+KnapSaC [runs the `git` program](central-cache.md#talking-to-git). Without the
+feature:
+
+- **Remotes must be local.** A URL is only used if it is a path or a `file://`
+  URL inside a test directory. Others, such as `https` and `ssh`, are refused
+  before `git` runs, so tests never use the network.
+- **The user's Git configuration is left out**, with `GIT_CONFIG_NOSYSTEM=1` and
+  `GIT_CONFIG_GLOBAL=/dev/null`. Settings such as `insteadOf` could otherwise turn
+  a local URL into another one. `-c protocol.allow=never -c
+  protocol.file.allow=always` also stops any other protocol in `git` itself.
+- **`git` does not search above the test directory.** Most commands get an
+  explicit `--git-dir`. Where `git` searches for a repository, which is in
+  [`knapsac init`](configuration-file.md#git), KnapSaC sets
+  `GIT_CEILING_DIRECTORIES` to the test directory, and checks the root that
+  `git rev-parse --show-toplevel` finds: it must be inside the test directory,
+  or there must be none.
+
+## The network
+
+Without the feature, KnapSaC never uses the network. The
+[package index](package-index.md#its-location) is the fake index that is built
+into the program, or a file inside a test directory, and the code that downloads
+it refuses to run. Git remotes are local,
+as described above.
+
+## `sac2c` and the programs that are run
+
+`sac2c` and the programs that `knapsac run` starts use files without these
+checks. KnapSaC does not restrict them, but:
+
+- **checks every path that it gives `sac2c`**: the source file, the working
+  directory, `-o`, `-T` and `-L`. For
+  [`knapsac debug`](building-and-running.md#knapsac-debug), which passes the
+  user's options, it refuses `-install`, and checks the paths of `-o` and
+  `-olib`;
+- **runs each call in a directory inside the test directory**, as for every
+  call (see [the working directory](building-and-running.md#the-working-directory)),
+  and runs programs in the project's directory, which is inside it too.
+
+What is not checked:
+
+- **`sac2c` reads `sac2crc` and the standard library**, which are outside the
+  test directory. It only reads them.
+- **`sac2c` writes temporary files** in the `TMPDIR` of
+  [`sac2crc`](sac-compiler-integration.md#the-configuration-sac2crc), which it
+  removes afterwards.
+- **A program that `knapsac run` starts** can do anything. Tests only run
+  programs that they wrote.
+
+## Not chosen
+
+- **Passing the test directory to every function.** The functions for real use
+  would need an argument that only tests use. A global set does the same with
+  less code.
+- **One directory per process.** Unit tests and documentation tests run in one
+  process, each with its own directory.
+- **A directory per thread.** The threads that KnapSaC starts would not inherit
+  it.
+- **A command-line option for the directory.** It would appear in the help of
+  every user's KnapSaC.
+- **Setting `HOME` for `sac2c`.** It would then not find `~/.sac2crc` and the
+  standard library.
+- **Redirecting paths into the test directory.** A test could then pass while
+  the real program writes elsewhere.

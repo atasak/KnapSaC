@@ -16,9 +16,12 @@ one is missing.
       later step still needs, in that step.
     - Update the development pages and the procedures.
     - The reason for the permanent rule about a temporary registry, under
-      [Tests](../claude.md#tests), mentions `initialize` and problem 1. Phase 10
-      decides what replaces the registry in this rule. Keep the rule's purpose:
-      tests never touch real files.
+      [Tests](../claude.md#tests), mentions `initialize` and problem 1. Replace
+      the rule: only run the program when it is built without
+      `real-directories`, with `KNAPSAC_TEST_DIR` set to a new directory made
+      with `mktemp -d` (see
+      [restricted file access](../../design/file-access.md)). Keep the rule's
+      purpose: tests never touch real files.
 
   *Done when:* no old code is left, the workspace builds, its tests pass, and the
   program shows its help. Formatting, Clippy and API documentation may still have
@@ -54,10 +57,22 @@ one is missing.
 - [ ] 3I8: **Library for property tests** (3D8; after 3I6). Add the library
   that phase 10 chooses, only as a development dependency. *Done when:* a small
   property test passes, and fails if the rule that it tests is broken on purpose.
-- [ ] 3I7: **Restrict file access** (3D11, 3D8; after 3I6). Implement the design
-  for restricted file access. Test paths with `..`, symbolic links, the parents
-  of new files, and a missing directory. Each refused operation must leave all
-  files unchanged.
+- [ ] 3I7: **Restrict file access** (3D11, 3D8; after 3I6). Implement
+  [restricted file access](../../design/file-access.md): the feature
+  `real-directories` and its `compile_error!`, the warning that every call
+  prints without it, the global set of test
+  directories with `KNAPSAC_TEST_DIR` and `TestDir`, the checks of paths, and
+  the checks and environment for `git`. Every later step that uses files,
+  `git` or `sac2c` goes through these checks. *Done when:* tests show that paths
+  outside a test directory are refused, also with `..`, a symbolic link, the
+  parent of a new file and a missing directory; that each refused operation
+  leaves all files unchanged; that a directory outside the system's temporary
+  directory or inside a Git repository is not added; that a remote with
+  `https`, `ssh` or a path outside is refused before `git` runs; that the
+  program without `KNAPSAC_TEST_DIR` stops with its error; that every call,
+  also with `--quiet`, `--help` and `--version`, starts with the warning; and
+  that the feature
+  with `debug_assertions` does not compile.
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
 
