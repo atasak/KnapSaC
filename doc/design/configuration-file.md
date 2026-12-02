@@ -43,6 +43,11 @@ several packages, and on `utils`, which is next to the project on this machine.
 - **Names** of packages and executables consist of lowercase ASCII
   letters, digits, `-` and `_`. They start with a letter and are at most 64
   characters long. Names are compared exactly.
+- **`exec` is not a package name,** because
+  [`knapsac debug exec/<name>`](building-and-running.md#knapsac-debug) means
+  an executable of the project. This also applies to `knapsac init --name`
+  and to the [package index](package-index.md#the-file), whose names follow
+  these rules. An executable may be called `exec`.
 
 ## `[package]`
 

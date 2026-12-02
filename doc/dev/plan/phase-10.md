@@ -332,7 +332,7 @@ it affects, including their *Done when*.
   dropped: in a build without `real-directories`, a missing `KNAPSAC_INDEX` is
   an error. Revise 16I1 and 3I7. *Done when:* the design describes this, and
   16I1's *Done when* can be met without the network.
-- [ ] 10D15: **Calling `sac2c`** (10D2, 10D6, 10D8, 10D9). From the design check
+- [x] 10D15: **Calling `sac2c`** (10D2, 10D6, 10D8, 10D9). From the design check
   (R6, R7, R10, R14, R15, R20). Decided by the user:
     - **Finding `sac2c`:** the global option `--sac2c <path>`, else the
       environment variable `KNAPSAC_SAC2C`, else `PATH`. If none gives a

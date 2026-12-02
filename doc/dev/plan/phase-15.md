@@ -25,15 +25,21 @@ installed.
   the words of `knapsac build`, `run` and `debug` into KnapSaC's own options,
   the targets, `sac2c`'s options, the command's argument and the program's
   arguments, as the [design](../../design/sac2c-options.md#the-command-line)
-  describes, and check `sac2c`'s options against the table and their class.
+  describes: every word with one dash is first found in the table, and only
+  then handled as `-t`, `-target`, `-h` or `-help`. Check `sac2c`'s options
+  against the table and their class, with the classes *Output only* and
+  *Never*.
   Make the paths of `-E` and `-cppI` absolute. Choose the profile of each
   library and executable, with `--profile` and `default`, and put its options
   before those on the command line. Print the help of `-h`, and run
   `sac2c -h <page>` for `-h <page>`. Warn once when the release of `sac2c -V`
   differs from the table's. *Done when:* tests show that options of both kinds
   may be mixed and keep their order, the prefix rules of `sac2c` (`-O3`,
-  `-tseq`, `-DFOO`, an argument that starts with `-`), each error of the design,
-  an error for each refused class and its message, that `--debug` allows `-d`
+  `-tseq`, `-DFOO`, an argument that starts with `-`), that `-trace a` is
+  `-trace` and not target `race`, and `-tog` is `-tog` and not target `og`,
+  each error of the design,
+  an error for each refused class and its message, that `-install` is refused
+  by every command, that `--debug` allows `-d`
   and `-#`, that relative paths are resolved against the current directory and
   against the project's directory for a profile, that a profile with `-t` is
   an error, that an unused profile is not checked, that profiles of
@@ -45,21 +51,26 @@ installed.
   Find the targets from `-t`, which `knapsac build` accepts several times, or
   else the settings or `default_sbi`, and check each target's name. Compute the build
   identity from the format, the target, the options of the profile and the
-  command line in their order, `sac2c -V`, the hash of
+  command line in their order without those that only change the output,
+  `sac2c -V`, the hash of
   `sac2c -t <target> -prsc`, and the trees that `sac2c` finds through
   `sac2crc`. Run every call of `sac2c` in a new empty directory, with absolute
   paths, and refuse a project directory with the characters that the design
   forbids. *Done when:* tests show the defaults, a missing settings file, an
   unknown field, that `-t` takes precedence over the settings, that a changed
-  `-prsc` output, option or tree gives another identity, that each call runs in
+  `-prsc` output, option or tree gives another identity, but an output-only
+  option such as `-v` and another path to the same `sac2c` do not, that each call runs in
   an empty directory that is removed afterwards, and that a project directory
   with a space is refused, and that a target name such as `../x`, `a/b` or
   one of 65 characters is refused, from `-t` and from the settings file.
 - [ ] 15I5: **The module graph** (10D6, 10D18, 10D19; after 15I4, 13I3). Find the modules
-  that each file uses with `sac2c -t <target> <options> -M`, starting at the
+  that each file uses with `sac2c -t <target> <options> -M`, without the
+  output-only options, starting at the
   project's modules and executables, and only for what is needed. Keep the
   results of a package in the cache in a scan entry, and those in `target/` with
-  the fingerprints, by the hash of the file's contents. Check that each module
+  the fingerprints, by the hash of the file's contents. Record a failed `-M` in
+  the scan entry with its exit code and output, and report it only when the
+  module is used. Check that each module
   used is in the file's own package, in a direct dependency, or found through
   `sac2crc`, and report the design's errors for a module that is not declared, a
   module that no package provides, and a cycle between modules. A module is
@@ -70,7 +81,11 @@ installed.
   fingerprint is `fingerprints/modules/<package>/<Module>.toml`, so that a
   dependency called `bin` with a module named like an executable does not
   clash, that an unused module of a dependency is not built, that a scan
-  entry is reused, that an unchanged file is not scanned again, each error of
+  entry is reused, that an unchanged file is not scanned again, that `-v` is
+  not passed to `-M`, that a failed `-M` of an unused module in a scan entry
+  gives no error, and that of a used one the error with the recorded output,
+  also in a later command without calling `sac2c`, that a failed `-M` in
+  `target/` is an error at once, each error of
   the design, and that packages that depend on each other in a cycle without a
   cycle between their modules are accepted.
 - [ ] 15I1: **Building modules in the cache** (10D4, 10D6; after 15I5). Decide
@@ -114,7 +129,9 @@ installed.
   `target/<target>/default/`, that a module needed by both with the same
   options is built once in the cache, that a file left in
   `target/<target>/<profile>/work/<n>/` is removed before `sac2c` runs there,
-  and that switching between profiles compiles nothing, that `--locked` fails instead of changing the lock file,
+  and that switching between profiles compiles nothing, that `-v` is passed
+  for modules in `target/` but not for those in the cache, and that adding it
+  compiles nothing, that `--locked` fails instead of changing the lock file,
   and that a build with every locked version in the cache does not contact the
   remote, that two builds of one project run one after the other and the
   second waits with the design's message, that a build waits for
@@ -150,14 +167,18 @@ installed.
 
 - [ ] 15I8: **`knapsac debug`** (10D9, 3D11, 10D12; after 15I3). Build what one unit uses,
   and make one call of `sac2c` on it in `target/<target>/<profile>/debug/<unit>/`,
+  with `<unit>` as `<package>/<Module>` or `exec/<name>`,
   with every option of the table, as the
   [design](../../design/building-and-running.md#knapsac-debug) describes, and
   `--command-only`. Hold the
   [project lock](../../design/building-and-running.md#the-project-lock) and
   `cache.lock` until the call of `sac2c` ends. *Done when:* tests show the call for a module of the
-  project, an executable and `<package>/<Module>`, that the options on the
+  project, an executable, `<package>/<Module>` and `exec/<name>`, the error
+  for a name that is both an executable and a module of the project, and that
+  `exec/<name>` and `<package>/<Module>` then give the executable and the
+  module, each in its own directory, that the options on the
   command line are not passed to the dependencies, that `-b` and `-d` are
-  accepted, that KnapSaC passes no `-o` when one is given, that the directory
+  accepted and `-install` is refused, that KnapSaC passes no `-o` when one is given, that the directory
   is emptied before and kept after the call, that `--command-only` prints the
   call without running it, that nothing is recorded as built, that a build of
   the project waits until the call of `sac2c` ends, and that

@@ -10,7 +10,8 @@ A project can also record options in [profiles](#profiles).
 - **The options are part of every build:** an input of the
   [build key](building-and-running.md#build-keys) and of the
   [fingerprint](building-and-running.md#fingerprints-what-changed-in-target), in
-  their order, because `sac2c` reads them in order.
+  their order, because `sac2c` reads them in order. Options that
+  [only change the output](#classes-of-options) are left out.
 - **KnapSaC knows every option of `sac2c`,** from a [table](#the-table) that
   its own build extracts from `sac2c`'s source code. An option that the table
   does not know is an error.
@@ -30,14 +31,18 @@ knapsac build -t seq -O3 --jobs 4 -check c -DFAST --profile release
 KnapSaC goes over the words in order:
 
 - **A word with two dashes** is KnapSaC's own option, such as `--jobs 4`.
+- **A word with one dash** is found in the table by the same rules as
+  `sac2c`: by prefix, with the first match in the order of `sac2c`'s source.
+  The kind of the option says whether the next word is its argument. Only then
+  does KnapSaC look at which option it is, so `-trace a` is `-trace` with the
+  flags `a`, because `-trace` comes before `-t` in `sac2c`'s source, and not
+  `-t` with the target `race`.
 - **`-t` and `-target`** choose the [target](building-and-running.md#targets),
   also joined to the name, as in `-tseq`, as `sac2c` allows.
-- **`-h` without an argument** is KnapSaC's [help](#help), and `-h <page>` or
-  `-h<page>` is a page of `sac2c`'s help. `--help` is KnapSaC's help too.
-- **Any other word with one dash** is an option of `sac2c`. KnapSaC finds it in
-  the table by the same rules as `sac2c`: by prefix, with the first match in
-  the order of `sac2c`'s source. The kind of the option says whether the next
-  word is its argument.
+- **`-h` and `-help` without an argument** are KnapSaC's [help](#help), and
+  `-h <page>` or `-h<page>` is a page of `sac2c`'s help. `--help` is KnapSaC's
+  help too.
+- **Every other option** is an option of `sac2c`.
 - **A word without a dash** that is not the argument of an option is the
   command's own argument, such as the executable of `knapsac run`.
 - **After `--`,** the words are the arguments of the program that
@@ -68,8 +73,10 @@ Each option of the table has a class:
 | Class | In `build` and `run` | In `debug` | Options |
 |---|---|---|---|
 | Allowed | yes | yes | all options that are not listed below |
+| Output only | yes, for `target/` | yes | `-v`, `-colors`, `-cti-message-length`, `-cti-no-color`, `-cti-no-source`, `-cti-no-hint`, `-cti-no-explain`, `-cti-single-line`, `-cti-primary-header-format`, `-cti-continuation-header-format`, `-print`, `-printstart`, `-printstop`, `-printfun`, `-printfunsets` |
 | Debug | with `--debug` | yes | `-d`, `-#` |
-| Passed by KnapSaC | no | yes | `-o`, `-olib`, `-T`, `-L`, `-M`, `-install`, `-notree` |
+| Passed by KnapSaC | no | yes | `-o`, `-olib`, `-T`, `-L`, `-M`, `-notree` |
+| Never | no | no | `-install` |
 | Stops or replaces the build | no | yes | `-b`, `-c`, `-cc`, `-stop`, `-C`, `-prsc`, `-V`, `-VV`, `-libstat`, `-plibsac2c`, `-list-targets`, `-noprelude`, `-nosaclibs` |
 | Internal to `sac2c` | no | yes | `-runtime`, `-rt_old_mod`, `-rt_new_mod`, `-rttypeinfo`, `-rtshapeinfo`, `-rtfunname`, `-rtnewname`, `-on_demand_lib` |
 | No effect | no | no | `-I` |
@@ -80,9 +87,21 @@ KnapSaC, as described [above](#the-command-line).
 - **Allowed** are, for example, `-O`, `-do` and `-no`, `-check`, `-trace`,
   `-profile`, the options of the backends (`-mt_*`, `-cuda_*`, `-gpu_*`,
   `-distmem_*`), `-g`, `-D`, `-cppI`, `-E`, `-Xc` and the other `-X` options,
-  `-v` and the options for messages, and the options that print the program
-  between phases, such as `-printstart`. These add output but do not stop the
-  build.
+  and `-tog`.
+- **Output only** are the options that change only what `sac2c` prints, not
+  what it makes: `-v`, the options for the form of messages, and the options
+  that print the program between phases, such as `-printstart`. They do not
+  stop the build. They are left out of
+  [build keys](building-and-running.md#build-keys), fingerprints and the calls
+  of `sac2c -M`, and passed only for modules and executables in `target/`,
+  because the output of a module in the cache is not shown (see
+  [output and failures](building-and-running.md#output-and-failures)).
+- **`-install`** writes into `sac2c`'s installation, so no command accepts it,
+  also with [`real-directories`](file-access.md#the-feature-real-directories):
+
+  ```text
+  error: -install writes into sac2c's installation, so KnapSaC never passes it
+  ```
 - **Debug options** exist only in a debug build of `sac2c`. KnapSaC does not
   check how `sac2c` was built: a release build rejects them itself.
 - **Each refused class has its own message,** which names the reason. For the

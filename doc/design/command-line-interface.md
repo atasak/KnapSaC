@@ -34,6 +34,7 @@ These options are accepted by every command, anywhere before `--`:
 | `--quiet` | Print no [status lines](#output), only warnings and errors. |
 | `--verbose` | Also print every call of `git` and `sac2c`, with its full command line, as `Running <command line>`. |
 | `--color auto\|always\|never` | Whether messages are coloured. `auto`, the default, colours them when standard error is a terminal and `NO_COLOR` is not set. |
+| `--sac2c <path>` | The `sac2c` to use (see [finding `sac2c`](building-and-running.md#finding-sac2c)). |
 | `-h`, `--help` | The help of `knapsac` or of the command. For `build`, `run` and `debug`, see [help](sac2c-options.md#help). |
 | `--version` | KnapSaC's version, and that of `sac2c` whose options it knows. |
 
@@ -60,6 +61,7 @@ These options are accepted by every command, anywhere before `--`:
 | `KNAPSAC_HOME` | The location of the [central cache](central-cache.md#location). |
 | `KNAPSAC_SETTINGS` | The [settings file](building-and-running.md#the-settings-file). |
 | `KNAPSAC_INDEX` | The location of the [package index](package-index.md#its-location). |
+| `KNAPSAC_SAC2C` | The `sac2c` to use, unless `--sac2c` is given (see [finding `sac2c`](building-and-running.md#finding-sac2c)). |
 | `NO_COLOR` | No colours with `--color auto`. |
 | `KNAPSAC_TEST_DIR` | The test directory, required by a build without `real-directories` (see [restricted file access](file-access.md#the-test-directories)). |
 

@@ -137,7 +137,7 @@ inputs, written in a fixed order:
 | The package key, the commit and the package's directory | The source code. |
 | The module's name | Each module has its own entry. |
 | The target | `-t`. |
-| The [options for `sac2c`](#options-for-sac2c), in their order | They change the code that `sac2c` makes. |
+| The [options for `sac2c`](#options-for-sac2c), in their order, except those that [only change the output](sac2c-options.md#classes-of-options) | They change the code that `sac2c` makes. |
 | The output of `sac2c -V` | The version of `sac2c`. |
 | The SHA-256 of the output of `sac2c -t <target> -prsc` | The configuration for the target, such as the C compiler and its flags, and the search paths. |
 | The name, size and time of change of every tree that `sac2c` finds through `sac2crc` | A standard library that is built again gives new builds. KnapSaC lists these trees anyway, to check [module names](versions-and-lock-file.md#a-module-that-sac2c-finds-itself). |
@@ -164,7 +164,8 @@ target/
         ├── fingerprints/modules/<package>/<Module>.toml
         ├── fingerprints/bin/<executable>.toml
         ├── work/<n>/                       the working directories of sac2c
-        └── debug/<unit>/                   kept by knapsac debug
+        └── debug/<package>/<Module>/,      kept by knapsac debug
+            debug/exec/<executable>/
 ```
 
 - **Each [build](#several-builds-in-one-command) has its own directory,**
@@ -254,10 +255,13 @@ is in `X.sac` in the library of its package (see
 that a file uses with:
 
 ```text
-sac2c -t <target> -M <file>
+sac2c -t <target> <options> -M <file>
 ```
 
-From its output, it takes `lib<X>Tree<variant><ext>` as a use of module `X`.
+`<options>` are the options of the build, without those that
+[only change the output](sac2c-options.md#classes-of-options), so that `-v`
+cannot add lines to the output that KnapSaC reads. From its output, it takes
+`lib<X>Tree<variant><ext>` as a use of module `X`.
 `use` and `import` both count, because both need the module's tree. The objects
 and libraries of `linkobj` and `linkwith` are left to `sac2c`.
 
@@ -269,8 +273,17 @@ and libraries of `linkobj` and `linkwith` are left to `sac2c`.
   once, through `tmp/` like every other entry, and is needed to compute build
   keys even when every module is already built. `sac2c -M` runs in the package's
   source entry, which never changes.
+- **If `sac2c -M` fails for a module in a scan entry,** for example because the
+  preprocessor finds an `#error` for this target, the scan entry is still made.
+  It records for that module that `-M` failed, with `sac2c`'s exit code and
+  output. Only when a build uses that module does KnapSaC stop with an error,
+  which shows the recorded output. A later command gives the same error without
+  calling `sac2c` again, which is right, because the identity covers
+  everything that the result depends on. A module that nothing uses never
+  gives an error.
 - **For a module in `target/`**, the result is kept in its
-  [fingerprint](#fingerprints-what-changed-in-target).
+  [fingerprint](#fingerprints-what-changed-in-target). Such a module is only
+  scanned when it is needed, so a failed `-M` is an error at once.
 
 ### Checks
 
@@ -301,6 +314,39 @@ A cycle between modules is an error that shows the cycle (see
 [versions](versions-and-lock-file.md#cycles)).
 
 ## The calls of `sac2c`
+
+### Finding `sac2c`
+
+KnapSaC uses the `sac2c` of the global option `--sac2c <path>`, else that of
+the environment variable `KNAPSAC_SAC2C`, else the one that `PATH` gives.
+
+- **A value is read as a shell reads a command:** without `/`, such as
+  `sac2c_d`, it is looked up in `PATH`; with `/`, it is a path, and a relative
+  path is relative to the current directory.
+- **Only a command that calls `sac2c` looks for it:** `knapsac build`,
+  `knapsac run`, `knapsac debug`, and `-h <page>`. The other commands work
+  without `sac2c`.
+- **If no `sac2c` is found**, or the given path is not a file that can be run,
+  the command stops with an error that says where KnapSaC looked:
+
+  ```text
+  error: sac2c not found in PATH
+    Give its location with --sac2c <path> or KNAPSAC_SAC2C.
+  ```
+
+  ```text
+  error: sac2c not found: /opt/sac/bin/sac2c (from KNAPSAC_SAC2C)
+  ```
+
+- **The path is not part of the [build identity](#build-keys)**, which already
+  holds the output of `sac2c -V` and of `-prsc`. The same `sac2c` under another
+  path gives the same builds.
+- **Without [`real-directories`](file-access.md#the-feature-real-directories)**
+  the path is not checked against the test directory, because KnapSaC only runs
+  `sac2c`. Tests use a stand-in for `sac2c` in their test directory, or the
+  installed one.
+- **The library takes the path from its caller,** as for the
+  [settings](#the-settings-file).
 
 ### The working directory
 
@@ -342,7 +388,10 @@ sac2c -t <target> <options> -o <out> -T <dir1> -L <dir1> -T <dir2> -L <dir2> …
 
 - **`<options>`** are the [options for `sac2c`](#options-for-sac2c), as given.
   The example below has none. `sac2c -M` gets them too, because `-D` changes
-  what the preprocessor keeps.
+  what the preprocessor keeps. Options that
+  [only change the output](sac2c-options.md#classes-of-options), such as `-v`
+  or `-printstart`, are passed only for modules and executables in `target/`,
+  because the output of a module in the cache is not shown.
 - **`<out>`** is the new entry in `tmp/`, or
   `target/<target>/<profile>/modules/<package>/<M>/`. KnapSaC creates it first, because
   `sac2c` requires that it exists. The tree goes to `<out>/tree/`, and the
@@ -395,6 +444,10 @@ Finished target seq in 48.1s
 - **The output of `sac2c` that is not an error,** such as warnings, or the
   program printed by `-printstart`, is shown for the project and its path
   dependencies, and not for modules in the cache, as in Cargo.
+- **Options that only change the output appear only when a module is
+  compiled.** They are not part of the fingerprint, so adding `-printstart`
+  compiles nothing again. To see the output for a module that is up to date,
+  use [`knapsac debug`](#knapsac-debug), or `knapsac clean` first.
 - **When a call fails**, KnapSaC starts no new calls, and waits for the calls
   that are running. It then prints the failed call, with its full command line
   and output, and stops with an error. The failed module's entry is not created
@@ -593,18 +646,32 @@ Makes one call of `sac2c` on one module or program, with any option that
 - **`<unit>`** is a module of the project, an executable of the project, or a
   module of any package of the build, written `<package>/<Module>`, such as
   `fft/Twiddle`. It may be left out if the project has exactly one executable.
+  `<package>/<Module>` always means a module, also for the project's own
+  package, and `exec/<name>` always means an executable of the project. `exec`
+  is [not a package name](configuration-file.md#general-rules), so the two
+  never clash. A name without `/` that is both an executable and a module of
+  the project is an error:
+
+  ```text
+  error: bench is both an executable and a module of matrix
+    For the executable, use `knapsac debug exec/bench`.
+    For the module, use `knapsac debug matrix/bench`.
+  ```
 - **First, everything that `<unit>` uses is built,** as by `knapsac build`, with
   the profile of `--profile`, or else that of the executable, or else none.
   The options of `sac2c` on the command line are not used for this.
 - **Then KnapSaC calls `sac2c` on `<unit>`'s file** with `-t <target>`, the
   `-T` and `-L` of the modules that it uses, the profile's options, and then
-  the options on the command line. Every option of the table is allowed,
+  the options on the command line. Every option of the table is allowed except
+  `-install` and `-I` (see [the classes](sac2c-options.md#classes-of-options)),
   including those that `knapsac build` refuses, and the debug options without
   `--debug`. KnapSaC passes `-o` only if the command line has none, because
   `sac2c` stops when `-o` is given twice. `-T` and `-L` on the command line
   come after KnapSaC's.
-- **The call runs in `target/<target>/<profile>/debug/<unit>/`,** which KnapSaC
-  empties before the call and keeps afterwards. The default `-o` also points
+- **The call runs in `target/<target>/<profile>/debug/<unit>/`,** with
+  `<unit>` in its full form, `<package>/<Module>` or `exec/<name>`, so that a
+  module and an executable with the same name get different directories. KnapSaC
+  empties it before the call and keeps it afterwards. The default `-o` also points
   there, so the C files of `-c`, the files that `-d nocleanup` keeps, and the
   output can be looked at. KnapSaC prints the full command line and the
   directory.

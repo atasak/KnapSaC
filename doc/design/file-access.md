@@ -118,8 +118,9 @@ checks. KnapSaC does not restrict them, but:
 - **checks every path that it gives `sac2c`**: the source file, the working
   directory, `-o`, `-T` and `-L`. For
   [`knapsac debug`](building-and-running.md#knapsac-debug), which passes the
-  user's options, it refuses `-install`, and checks the paths of `-o` and
-  `-olib`;
+  user's options, it checks the paths of `-o` and `-olib`. `-install` is
+  [never accepted](sac2c-options.md#classes-of-options), also with the
+  feature;
 - **runs each call in a directory inside the test directory**, as for every
   call (see [the working directory](building-and-running.md#the-working-directory)),
   and runs programs in the current directory, which is inside it too: KnapSaC

@@ -410,11 +410,14 @@ through `sac2crc`, because the result would then depend on the
 [search order](sac-compiler-integration.md#the-search-order). When it builds,
 KnapSaC:
 
-1. asks `sac2c -C` for `TREE_OUTPUTDIR`, `TREEPATH`, `TARGET_ENV` and `SBI`, and
-   reads the environment variable `SAC_TREE_PATH`;
+1. asks `sac2c -t <target> -C` for `TREE_OUTPUTDIR`, `TREEPATH`, `TARGET_ENV`,
+   `SBI`, `VARIANT` and `TREE_DLLEXT`, and reads the environment variable
+   `SAC_TREE_PATH`;
 2. lists the trees, `tree/<TARGET_ENV>/<SBI>/lib<module>Tree<variant><ext>`, in
    these directories, except `.`, which
-   [building](building-and-running.md) keeps empty;
+   [building](building-and-running.md) keeps empty. `<variant>` is `VARIANT`
+   and `<ext>` is `TREE_DLLEXT`. Trees without the variant are listed too,
+   because `sac2c` [falls back](sac-compiler-integration.md#targets) to them;
 3. adds the [compiler's own modules](sac-compiler-integration.md#the-compilers-own-modules),
    `sacprelude` and `rterror`, and their forms with `_d`.
 

@@ -23,7 +23,8 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   error, among them a `git` that starts with `-`, one with `ext::`, an `http`
   URL, an scp-like URL whose host starts with `-`, a relative path, a `rev`
   that is not 40 or 64 hexadecimal digits, a `.sac` file whose name is not a
-  module name, a symbolic link and a FIFO in the library's directories, an
+  module name, a package and a dependency called `exec` (while an executable
+  called `exec` is accepted), a symbolic link and a FIFO in the library's directories, an
   entry of `dirs` and a `main` that are symbolic links, entries of `dirs`
   that overlap, an empty list, an entry that is a file without `.sac`, an
   entry with `..`, a directory in `dirs` that is or contains `target/` or
@@ -52,11 +53,17 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
 - [ ] 12I4: **The rules of every command** (10D8, 3D8; after 3I4, 3I7). Set up the
   program's commands and the rules of the
   [command-line page](../../design/command-line-interface.md): the global
-  options `--quiet`, `--verbose`, `--color` and `--version`, finding the project
+  options `--quiet`, `--verbose`, `--color`, `--sac2c` and `--version`,
+  [finding `sac2c`](../../design/building-and-running.md#finding-sac2c) through
+  `--sac2c`, `KNAPSAC_SAC2C` and `PATH` only for a command that calls it, finding the project
   in the current or a parent directory, status lines and the form of errors and
   warnings on standard error, and the exit codes 0, 1, 2 and 130. The commands
   themselves come in their own steps. *Done when:* tests show the output of
-  `--version`, without the version of `sac2c`'s table, which 15I6 adds, that `--quiet` hides status lines but not warnings, that
+  `--version`, without the version of `sac2c`'s table, which 15I6 adds, that
+  `--sac2c` takes precedence over `KNAPSAC_SAC2C` and that over `PATH`, that a
+  name without `/` is looked up in `PATH` and a relative path is relative to
+  the current directory, the design's two errors for a `sac2c` that is not
+  found, and that a command that does not call `sac2c` works without one, that `--quiet` hides status lines but not warnings, that
   `--quiet` with `--verbose` is an error, that `--color never` and `NO_COLOR`
   give no colours, that the nearest `KnapSaC.toml` is found from a
   subdirectory and its absence gives the error that suggests `knapsac init`,
@@ -71,7 +78,7 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   Test it in a temporary directory: a new directory with missing parents, an
   empty and a non-empty directory,
   each answer and `--existing`, no terminal, an existing `KnapSaC.toml`, a
-  directory inside a Git working tree, an invalid name, and a failed `git init`.
+  directory inside a Git working tree, an invalid name, the name `exec`, and a failed `git init`.
   *Done when:* these tests pass, and `knapsac build` is not needed for them.
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).

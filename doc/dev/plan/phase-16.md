@@ -29,7 +29,8 @@ network: they give the library a local file, or a fake of the download (10D14).
   without `real-directories` it must be a file, and a missing one or a URL is
   an error when a command needs the index. *Done when:* tests, all without the
   network, show the design's
-  example being read, an unknown field being ignored, an invalid index and one
+  example being read, an unknown field being ignored, an entry called `exec`
+  being invalid like any invalid name, an invalid index and one
   with another `version` giving their errors, a missing index without a copy
   giving an error, the copy being used with a warning when the server cannot be
   reached, an unchanged index not being downloaded again because the fake got

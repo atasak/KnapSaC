@@ -44,8 +44,11 @@ for PubGrub, which 14D1 makes.
 - [ ] 14I4: **Modules that `sac2c` finds** (10D2, 10D5; after 14I2). Find the
   modules that `sac2c` finds through `sac2crc`, and the compiler's own modules,
   as the design describes, and fail if a package or the project has a module
-  with one of their names. *Done when:* tests show the error with the file that
-  `sac2c` would load, with a stand-in for `sac2c` that prints given settings;
+  with one of their names. Ask `sac2c -C` also for `VARIANT` and `TREE_DLLEXT`,
+  and list trees with and without the variant. *Done when:* tests show the
+  error with the file that `sac2c` would load, with a stand-in for `sac2c` that
+  prints given settings, also for a tree with the variant, a tree without it,
+  and an extension other than `.so`;
   and a test that uses the real `sac2c` finds its own modules, or is skipped
   with a clear message if it is not installed.
 - [ ] 14I3: **The lock file in practice** (10D5, 10D12; after 14I1, 12I4). Check whether the

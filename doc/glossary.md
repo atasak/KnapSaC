@@ -112,6 +112,10 @@ it is defined. A new term goes here when a design brings it.
 - **Debug option**: an option of `sac2c` that exists only in a debug build of
   `sac2c`, `-d` and `-#`, allowed with `--debug`
   ([options for `sac2c`](design/sac2c-options.md#classes-of-options)).
+- **Output-only option**: an option of `sac2c` that changes only what it
+  prints, such as `-v` or `-printstart`. It is left out of build keys and
+  fingerprints, and passed only for modules in `target/`
+  ([options for `sac2c`](design/sac2c-options.md#classes-of-options)).
 - **`knapsac debug`**: the command that makes one call of `sac2c` with any of its
   options, to debug `sac2c`
   ([building](design/building-and-running.md#knapsac-debug)).
@@ -123,6 +127,9 @@ it is defined. A new term goes here when a design brings it.
   the package index, a URL or a file. Without `real-directories` it is
   required by commands that need the index, and must be a file
   ([the package index](design/package-index.md#its-location)).
+- **`KNAPSAC_SAC2C`**: the environment variable that gives the `sac2c` to use,
+  unless the global option `--sac2c` is given
+  ([building and running](design/building-and-running.md#finding-sac2c)).
 - **Git and path dependencies**: dependencies given with `git = "…"`, or with
   `relative-path = "…"` or `absolute-path = "…"`, instead of through the
   package index. A Git dependency gives a version, a `branch` or a `rev`
