@@ -54,6 +54,12 @@ it is defined. A new term goes here when a design brings it.
 - **Central cache**: one place on the machine that holds the source code and
   the builds of dependencies, so that every project can reuse them
   ([the central cache](design/central-cache.md)).
+- **`KNAPSAC_HOME`**: the environment variable that gives the location of the
+  central cache ([the central cache](design/central-cache.md#location)).
+- **Source entry, build entry**: the two kinds of entries in the central cache.
+  A source entry holds the files of a repository at one commit, and a build
+  entry one build of one package. An entry is only visible when it is complete
+  ([the central cache](design/central-cache.md#layout)).
 - **Package index**: one file on the SaC website that lists packages and the
   locations of their Git repositories
   ([the package index](design/package-index.md)).

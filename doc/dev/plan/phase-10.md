@@ -140,7 +140,7 @@ it affects, including their *Done when*.
   to be a package, and how a workspace with several packages works, if at all.
   Design `knapsac new`. Revise 12I1 and 12I3. *Done when:* the design describes
   each field with examples, and `knapsac new`, and 12I1 and 12I3 match it.
-- [ ] 10D4: **The central cache** (10D2). Its location, and its layout for the
+- [x] 10D4: **The central cache** (10D2). Its location, and its layout for the
   source code of several versions, with room for several builds of each version.
   10D6 decides what identifies a build. How KnapSaC lists the versions of a
   package, for example with `git ls-remote --tags`, and downloads one version,

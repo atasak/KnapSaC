@@ -92,7 +92,11 @@ phases, and in what order:
   Until then, packages that are developed together use path dependencies.
 - **A command that bundles an executable** with all the dynamically linked
   libraries that it uses, so that it can be distributed easily. Programs now
-  find their module libraries in the cache through the `rpath`.
+  find their module libraries in the cache through the `rpath`. Like
+  `knapsac build` and `knapsac run`, it must download and build whatever is
+  missing from the [cache](../design/central-cache.md#everything-that-is-missing-is-made-again).
+- **Submodules and Git LFS** in packages. The
+  [cache](../design/central-cache.md#downloading-a-version) downloads neither.
 
 Aliases are not possible without large changes to `sac2c`, because it knows
 modules only by their name (see [phase 10](plan/phase-10.md)).

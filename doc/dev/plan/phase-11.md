@@ -30,7 +30,8 @@ one is missing.
   procedure, and the references to it. *Done when:* formatting, Clippy and API
   documentation pass, and all tests pass.
 - [ ] 3I5: **Update `git2`** (after 2I1, 3I4). Only if phase 10 keeps the test
-  support crate or uses `git2`. Update it from 0.14.4 to the newest version. Read
+  support crate or uses `git2`. KnapSaC itself runs the `git` program instead
+  (10D4), so only the test support crate can still need it. Update it from 0.14.4 to the newest version. Read
   the release notes first: in 0.21.0, many functions that return text now return
   a `Result`. Do not hide these errors. Read the advisories for CVE-2024-24575 and
   CVE-2024-24577, and record whether they affect KnapSaC. Since 0.21.0, HTTPS and

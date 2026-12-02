@@ -1,22 +1,268 @@
 # The central cache
 
-> **Outline.** Step 10D4 designs this page.
-
 One cache on the machine holds the source code and the builds of dependencies,
 so that every project can reuse them. It can hold several versions of each
-package, and several builds of each version.
+package, and several builds of each version. Everything in it can be made again,
+by downloading or building, so removing an entry or the whole cache never loses
+work.
 
-## To design
+## Location
 
-- Its location, and its layout for the source code of several versions, with
-  room for several builds of each version.
-  [Building and running](building-and-running.md) decides what identifies a
-  build.
-- How KnapSaC lists the versions of a package, for example with
-  `git ls-remote --tags`, and downloads one version, for example with a shallow
-  fetch of one tag. It must work at least with GitHub and GitLab.
-- Whether KnapSaC runs `git` or uses a library.
-- How processes that use the cache at the same time are kept apart, and how a
-  failed download or build is cleaned up.
-- How old entries are removed, and how a changed tag is detected (see
-  [versions](versions-and-lock-file.md)).
+| Platform | Default |
+|---|---|
+| Linux | `$XDG_CACHE_HOME/knapsac`, or `~/.cache/knapsac` if `XDG_CACHE_HOME` is not set or not absolute |
+| macOS | `~/Library/Caches/knapsac` |
+
+- **The environment variable `KNAPSAC_HOME`** gives another location. It must be
+  an absolute path.
+- **The library takes the location from its caller.** Only the program looks at
+  `KNAPSAC_HOME` and the defaults, so that tests always pass a temporary
+  directory (see [restricted file access](file-access.md)).
+- **The path must not contain whitespace or any of the characters**
+  `` " ' ` \ $ ; & | < > ( ) * ? [ ] { } ! # ~ ``. KnapSaC refuses such a path
+  with an error that names the character and suggests `KNAPSAC_HOME`. `sac2c`
+  passes the directories of module libraries to the linker as
+  `-L<dir> -Wl,-rpath,<dir>` without quotes (`AddModLibPath` in
+  `modules/cctools.c`, see [the SaC compiler](sac-compiler-integration.md#how-sac2c-links)),
+  so such a path would break linking.
+- **KnapSaC creates the cache when it first needs it**, with any missing parent
+  directories.
+
+## Layout
+
+```text
+<cache>/
+├── version                              the format of the cache: 1
+├── cache.lock                           held by every command that uses the cache
+├── src/<repo-key>/<commit>/             the files of a repository at one commit
+├── src/<repo-key>/<commit>.built        when it was last built
+├── build/<package-key>/<build-key>/     one build of one package
+├── build/<package-key>/<build-key>.compiled   when something that needs it was last built
+├── build/<package-key>/<build-key>.ran        when knapsac run last ran a program that uses it
+├── index/                               the copy of the package index
+├── locks/<entry>.lock                   one lock per entry
+└── tmp/<entry>/                         an entry while it is being made
+```
+
+`<entry>` is the path of an entry relative to the cache, such as
+`src/numerics-3f9a0c1d2b4e5f60/3147391d946bb4b6c68edd901f2add6ac1f31f8c`.
+
+- **`version`** holds the format of the layout. If it holds another number,
+  KnapSaC stops with an error that says that another version of KnapSaC made the
+  cache, and that removing it is safe. Until the first release, the format can
+  change without converting older caches (see
+  [unplanned work](../dev/unplanned-work.md#before-the-first-release)).
+- **A source entry**, `src/<repo-key>/<commit>/`, holds all files of a
+  repository at one commit, without `.git`. It is stored by commit, not by tag,
+  so that all packages in one repository share it, and a moved tag never changes
+  an existing entry. A package's source code is
+  `src/<repo-key>/<commit>/<git-path>/`.
+- **A build entry**, `build/<package-key>/<build-key>/`, holds one build of one
+  package. [Building and running](building-and-running.md) decides what
+  `<build-key>` contains and what is in the entry. Path dependencies are not in
+  the cache; they are used where they are.
+- **Use is recorded** for the commands that
+  [remove entries](#removing-entries), with empty files next to each entry.
+  KnapSaC sets a file's time of change to record a use, and creates the files
+  together with the entry. They are outside the entry, so that using an entry
+  never changes its contents.
+
+  | File | Set when |
+  |---|---|
+  | `src/…/<commit>.built` | a build entry is built from this source code |
+  | `build/…/<build-key>.compiled` | a package or project that needs this build is built, also when it is up to date and nothing is compiled |
+  | `build/…/<build-key>.ran` | `knapsac run` runs a program that uses this build |
+
+  A program that is run directly, without `knapsac run`, does not tell KnapSaC.
+  For these, the commands that remove entries also read the **time of last
+  access of the module libraries** in a build entry, which the system's loader
+  reads when a program starts. On Linux, the default `relatime` updates it at
+  most once a day, and `noatime` not at all. On macOS it is not known yet
+  whether APFS updates it. Where the system does not record it, an entry only
+  looks older than it is, and is built again when it is needed.
+- **`index/`** belongs to [the package index](package-index.md).
+
+### Keys
+
+- **The normalized URL** of a repository is its URL with the scheme and host in
+  lowercase, and without a trailing `/` or `.git`. So
+  `https://GitLab.com/sac/numerics.git/` and `https://gitlab.com/sac/numerics`
+  are the same repository. Other differences, such as `https` and `ssh` URLs of
+  one repository, give different keys.
+- **`<repo-key>`** is the last part of the normalized URL's path, followed by `-`
+  and the first 16 hexadecimal digits of the SHA-256 of the normalized URL. In
+  the readable part, letters become lowercase, and characters other than
+  letters, digits, `-` and `_` become `_`. Example:
+  `numerics-3f9a0c1d2b4e5f60`.
+- **`<package-key>`** is the package's name, followed by `-` and the first 16
+  hexadecimal digits of the SHA-256 of the normalized URL, a newline and the
+  `git-path`. A package from the [index](package-index.md) and a Git dependency
+  on the same repository and path have the same key.
+- **`<commit>`** is the full hexadecimal name of the commit: 40 digits, or 64
+  for a repository that uses SHA-256.
+
+## Using the cache at the same time
+
+Several KnapSaC processes can use the cache at the same time, for example two
+projects that are built at once. They are kept apart by locks on files, with
+`File::lock` and `File::lock_shared` from Rust's standard library.
+
+- **A command that cannot get a lock waits for it, and never fails because of
+  it.** When it has to wait, it prints once what it waits for, such as
+  `Waiting for another KnapSaC process that downloads numerics 3147391d…`. It
+  waits without a time limit; the user can stop it with Ctrl-C.
+- **Every command that uses the cache holds a shared lock on `cache.lock`** for
+  as long as it runs. The commands that [remove entries](#removing-entries) take
+  an exclusive lock instead, so that they never remove an entry that another
+  process uses.
+- **Each entry has its own lock**, `locks/<entry>.lock`, which the process that
+  makes the entry holds. Lock files are never removed, because removing one
+  while another process waits for it would let two processes make the same
+  entry.
+- **The locks only work on a local file system.** On a network file system such
+  as NFS, locks may not work. The cache is then not safe for processes on
+  several machines at once.
+
+### Making an entry
+
+An entry is only visible when it is complete:
+
+1. If the entry exists, use it.
+2. Take the entry's lock, and wait if needed.
+3. If the entry exists now, another process made it. Release the lock and use
+   it.
+4. If `tmp/<entry>/` exists, a process that made it was interrupted. Remove it.
+5. Download or build into `tmp/<entry>/`.
+6. Rename `tmp/<entry>/` to the entry, and release the lock.
+
+`tmp/` is inside the cache, so the rename is on one file system and is atomic.
+
+- **If a download or build fails**, KnapSaC removes `tmp/<entry>/`, releases the
+  lock and reports the error. No entry is left behind.
+- **If KnapSaC is interrupted or killed**, `tmp/<entry>/` stays. The system
+  releases the lock, and step 4 removes the directory the next time.
+
+## Talking to Git
+
+KnapSaC **runs the `git` program**. If `git` is not installed, KnapSaC stops with
+an error that says that it needs `git`. When a `git` command fails, the error
+contains what `git` wrote.
+
+- **Every command gets an explicit `--git-dir`**, so that `git` never looks for a
+  repository in a parent directory.
+- **Without a terminal**, `GIT_TERMINAL_PROMPT=0` makes `git` fail instead of
+  asking for a password.
+- **The user's Git configuration is used**, so that credentials, SSH settings,
+  proxies and `insteadOf` work as they do for the user. KnapSaC overrides the
+  settings that would change the downloaded files:
+  `-c core.autocrlf=false -c core.eol=lf -c submodule.recurse=false`, and
+  `GIT_LFS_SKIP_SMUDGE=1`.
+- **Tests keep the user's configuration out**; see
+  [restricted file access](file-access.md).
+
+### Listing the versions of a package
+
+```text
+git ls-remote --tags <url>
+```
+
+This asks the remote for its tags without downloading anything. Each line is a
+commit and a tag. An annotated tag appears twice: once as `refs/tags/<tag>`, with
+the tag object, and once as `refs/tags/<tag>^{}`, with the commit that it points
+to. A lightweight tag appears once, with its commit. KnapSaC takes the commit
+from the line with `^{}` if there is one. The result is each tag with its
+commit. Which tags are versions is decided in
+[versions and the lock file](versions-and-lock-file.md).
+
+### Downloading a version
+
+To make `src/<repo-key>/<commit>/` for a tag that should point to `<commit>`,
+with `<g>` = `tmp/<entry>.git` and `<t>` = `tmp/<entry>`:
+
+```text
+git init --bare --quiet <g>
+git --git-dir=<g> fetch --depth 1 --no-tags --quiet <url> refs/tags/<tag>
+git --git-dir=<g> rev-parse FETCH_HEAD^{commit}
+git --git-dir=<g> --work-tree=<t> checkout --force --quiet <commit> -- .
+```
+
+1. Create an empty bare repository, which is removed afterwards.
+2. Fetch only the tag, with only the commit that it points to and no history.
+3. Check that the commit is `<commit>`. If not, the tag has
+   [moved](#a-moved-tag).
+4. Write the commit's files to `<t>`.
+
+KnapSaC then removes `<g>`, and renames `<t>` to the entry. Submodules and files
+in Git LFS are not downloaded (see
+[unplanned work](../dev/unplanned-work.md#later-features)).
+
+**Checked with GitHub and GitLab**, with Git 2.56.1: `git ls-remote --tags`, a
+fetch of one tag with `--depth 1`, and a fetch of one commit with `--depth 1`
+work on `github.com/BurntSushi/ripgrep` (tag `14.1.0`, 610 KiB) and
+`gitlab.com/libeigen/eigen` (tag `3.4.0`, 3.1 MiB). Annotated tags gave a line
+with `^{}`. Fetching a commit instead of a tag also works on both, which
+[versions](versions-and-lock-file.md) may use for dependencies on a commit.
+
+### A moved tag
+
+A tag can be moved to another commit after a version was recorded in the lock
+file. KnapSaC notices this whenever it contacts the remote:
+
+- when it lists the tags, and the commit of a locked tag is not the one in the
+  lock file;
+- when it downloads a version, and the fetched commit differs, for example
+  because the tag moved between listing and fetching.
+
+It then stops with an error that names the repository, the tag, the commit in
+the lock file and the commit that the tag now points to. It never uses the other
+commit by itself. What the developer can do about it is decided in
+[versions and the lock file](versions-and-lock-file.md).
+
+If the entry for the locked commit is already in the cache, KnapSaC uses it and
+does not contact the remote, so a build also works without the network.
+
+## Everything that is missing is made again
+
+`knapsac build` and `knapsac run` make sure that every source entry and build
+entry that the project needs exists, and download or build what is missing (see
+[building and running](building-and-running.md)). So removing entries, or the
+whole cache, is always safe for KnapSaC.
+
+A program that was built earlier finds its module libraries in build entries
+through the `rpath` (see
+[the SaC compiler](sac-compiler-integration.md#how-sac2c-links)). If such an entry
+was removed, the program does not start when it is run directly, until
+`knapsac build` or `knapsac run` builds it again.
+[Building and running](building-and-running.md) may reduce this, for example by
+copying the libraries into `target/`.
+
+## Removing entries
+
+KnapSaC never removes entries by itself, except the leftovers in `tmp/`. The
+commands that show and remove entries are designed on the
+[command-line page](command-line-interface.md). They:
+
+- hold the exclusive lock on `cache.lock`, and so wait until no other KnapSaC
+  process uses the cache;
+- can remove entries that were not used for some time, according to the
+  [recorded use](#layout), or all entries. A build entry's last use is the
+  latest of `.compiled`, `.ran` and the last access of its module libraries;
+- first rename an entry into `tmp/`, and only then delete it. An interrupted
+  removal therefore never leaves an entry that looks complete.
+
+## Not chosen
+
+- **A Rust library for Git**, `git2` (libgit2) or `gix` (gitoxide). The `git`
+  program uses the user's credential helpers, SSH configuration, proxies and
+  `insteadOf` exactly as `git` in a terminal does. `git2` does not, and Cargo
+  advises `net.git-fetch-with-cli` for this reason. `gix` supports fewer ways to
+  log in. Go, pip and uv also run `git`. SaC developers have `git` anyway, and
+  KnapSaC already depends on another program, `sac2c`.
+- **A Git repository per package in the cache**, as Cargo's `git/db`. With
+  `--depth 1`, it would save little between versions.
+- **Source entries stored by tag.** A moved tag would then change an entry that
+  builds were made from.
+- **One lock for the whole cache.** A long build of one project would block every
+  other project.
+- **`~/.knapsac` as the default.** Everything in the cache can be made again, so
+  it belongs in the system's directory for caches.

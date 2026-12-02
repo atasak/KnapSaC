@@ -22,6 +22,10 @@ such as `-T`, `-L`, `-o` and `-olib`. How `sac2c` uses these is on
   in its own directory, in which order, and with which options for `sac2c`.
 - What identifies a build, such as the commit, the builds of its dependencies,
   the version of `sac2c`, the target and the options.
-- How programs find their libraries at run time.
+- How programs find their libraries at run time. Build entries in the
+  [cache](central-cache.md#everything-that-is-missing-is-made-again) can be
+  removed, so perhaps by copying the libraries into `target/`.
+- What `<build-key>` contains and what is in a
+  [build entry](central-cache.md#layout).
 - `knapsac build` and `knapsac run`, with the exact calls of `sac2c` for an
   example project.

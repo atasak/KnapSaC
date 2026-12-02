@@ -1,27 +1,48 @@
 # Phase 13: the central cache
 
-This phase downloads versions of packages into the central cache. It has no
-design steps or design check, because [phase 10](phase-10.md) designs it. The
-steps are a starting point, which phase 10 revises. It adds a *Done when* to each
-step. Tests only use temporary local repositories, also as remotes.
+This phase downloads versions of packages into the
+[central cache](../../design/central-cache.md). It has no design steps or design
+check, because [phase 10](phase-10.md) designs it. Tests only use temporary local
+repositories, also as remotes, and a cache in a temporary directory.
 
-- [ ] 13I1: **Layout and locking** (10D4, 3D11; after 3I7). Create the cache at a
-  path given by the caller, and keep processes that use it at the same time apart.
-  An entry is only visible when it is complete. Test simultaneous use and an
-  interrupted write.
-- [ ] 13I2: **Listing versions** (10D4; after 13I1). Get the versions of a
-  package from the tags of its Git repository, without downloading the
-  repository. Test tags that are not versions.
-- [ ] 13I3: **Downloading a version** (10D4; after 13I2). Download the source
-  code of one version into the cache, and check its commit. Test a version that is
-  already in the cache, a missing tag, a tag that was moved, and a failed
-  download, which must leave no entry behind.
+- [ ] 13I1: **Layout and locking** (10D4, 3D11; after 3I7). Create the cache at
+  a path given by the caller, with its `version` file, and refuse a path with
+  the characters that the design forbids. Make entries as described in
+  *Making an entry*: the shared lock on `cache.lock`, a lock per entry, writing
+  into `tmp/` and renaming, and removing a leftover from an interrupted run. A
+  process that cannot get a lock waits and says once what it waits for. Create
+  the files that record use with each entry, and set them as the design
+  describes. Compute `<repo-key>` and
+  `<package-key>`. Also the default location and `KNAPSAC_HOME`, which only the
+  program reads. *Done when:* tests show that two processes making the same
+  entry at once make it once and both use it, that a leftover in `tmp/` is
+  removed, that a failed write leaves no entry, that a cache with another
+  `version` and a path with a space are refused, and that two spellings of one
+  URL give the same key.
+- [ ] 13I2: **Listing versions** (10D4; after 13I1). Run `git` as described in
+  *Talking to Git*, with an error if it is not installed. List the tags of a
+  repository and their commits with `git ls-remote --tags`, without downloading
+  it. *Done when:* tests show the commits of lightweight and annotated tags, a
+  repository without tags, a remote that does not exist, and a missing `git`.
+- [ ] 13I3: **Downloading a version** (10D4; after 13I2). Make a source entry
+  for a tag and its expected commit, as described in *Downloading a version*,
+  and detect a moved tag. *Done when:* tests show that a version already in the
+  cache is used without contacting the remote, that a missing tag and a moved
+  tag give errors that name the tag and the commits, that a failed download
+  leaves no entry and no `tmp/` directory, and that the entry has no `.git`.
 - [ ] 13I4: **Dependencies from Git and from a path** (10D3, 10D4; after
-  13I3, 12I1). Support `git`, `git-path`, `relative-path` and `absolute-path` in the
-  configuration file, and the rule that only the project and its path
-  dependencies may have path dependencies.
-- [ ] 13I5: **Managing the cache** (10D4, 10D8; after 13I3). The commands that show
-  and remove entries in the cache.
+  13I3, 12I1). Support `git`, `git-path`, `relative-path` and `absolute-path` in
+  the configuration file, and the rule that only the project and its path
+  dependencies may have path dependencies. A Git dependency's source code is
+  `src/<repo-key>/<commit>/<git-path>/`, and a path dependency is used where it
+  is. *Done when:* tests show each kind of dependency, a `git-path` without a
+  `KnapSaC.toml`, and the error for a path dependency of a Git package.
+- [ ] 13I5: **Managing the cache** (10D4, 10D8; after 13I3). The commands that
+  show and remove entries, with the exclusive lock on `cache.lock`, renaming an
+  entry into `tmp/` before deleting it. They use the recorded use and the last
+  access of module libraries. First check on macOS whether APFS updates the
+  time of last access when a program loads a library, and record the result on
+  the cache page.
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
 
