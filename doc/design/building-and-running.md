@@ -29,3 +29,9 @@ such as `-T`, `-L`, `-o` and `-olib`. How `sac2c` uses these is on
   [build entry](central-cache.md#layout).
 - `knapsac build` and `knapsac run`, with the exact calls of `sac2c` for an
   example project.
+- The order of the modules, from the modules that
+  [`sac2c -M`](sac-compiler-integration.md#listing-a-files-dependencies) lists
+  for each file. This needs a rule for which file holds which module, such as
+  module `X` in `X.sac`, the rule that SaC's CMake files use. The same graph
+  shows cycles between modules, and modules that no package, dependency or
+  `sac2crc` provides, which KnapSaC can report before it calls `sac2c`.

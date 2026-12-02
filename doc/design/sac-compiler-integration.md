@@ -142,6 +142,66 @@ suffix `_d` for a debug build of `sac2c`. They are installed in
 dependencies are built. KnapSaC can use it to find the modules that a package
 uses.
 
+`parse_for_dependencies` in `scanparse/parser.c` does this:
+
+- **The C preprocessor runs first,** with the target's macros, such as
+  `SAC_TARGET_seq`, and the `-D` options. The result can therefore differ per
+  target and per option. `#include` is followed, so a `use` in a header counts,
+  but the headers themselves are not listed.
+- **It scans tokens and does not parse.** `use X:` and a qualified name `X::`
+  give the tree and the module library of `X`, and `import X:` only the tree.
+  A file with a syntax error is not reported: `sac2c` still exits with 0.
+- **The output is one name per line,** sorted and without duplicates:
+  `lib<module>Tree<variant><ext>` and `lib<module>Mod<variant><ext>` for
+  modules, the string of each `linkobj` as written, and `-l<name>` for each
+  `linkwith`. `<ext>` is `TREE_DLLEXT`, also for the module library.
+- **The file's own module is left out,** and nothing says whether the file is a
+  module or a program, or what its module is called.
+- **It needs a working configuration,** because it creates a temporary directory
+  in the `TMPDIR` of `sac2crc`, like any other call.
+
+For example, for this module (with `-t seq`):
+
+```sac
+module A;
+use B: all;
+import C: {f};
+export all;
+#ifdef SAC_TARGET_seq
+use SeqOnly: all;
+#endif
+int g() { return D::h(); }
+#pragma linkobj "x.o"
+#pragma linkwith "m"
+```
+
+```text
+-lm
+libBMod.so
+libBTree.so
+libCTree.so
+libDMod.so
+libDTree.so
+libSeqOnlyMod.so
+libSeqOnlyTree.so
+x.o
+```
+
+Without `-t seq`, the two lines of `SeqOnly` are missing.
+
+## How `sac2c` finds objects
+
+An object from `linkobj` with a relative path is looked up in this order
+(`AddObjDependency` in `modules/cctools.c`), and the first one that exists is
+linked:
+
+1. the current directory;
+2. the directory of `-o`;
+3. the directory of the module library;
+4. the directory of the source file.
+
+If none exists, `sac2c` reports an error.
+
 ## What this means for KnapSaC
 
 - **One version of each package per build,** and no two packages with a module
@@ -159,7 +219,12 @@ uses.
   them, because of the `rpath`. Otherwise the program does not start.
 - **The current directory is in the search paths,** after KnapSaC's
   directories. A `tree/` directory in the directory where `sac2c` runs could
-  supply a module that no package declares.
+  supply a module that no package declares. For objects of `linkobj`, the
+  current directory even comes first, before the source file's directory.
+- **The dependencies from `sac2c -M` depend on the target and the options,**
+  and must be found again when a file changes. They do not list the headers
+  that a file includes, so they are not enough to tell which files a build
+  used.
 
 ## Later change: link by absolute path
 
