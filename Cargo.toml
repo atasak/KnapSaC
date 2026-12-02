@@ -9,6 +9,12 @@ publish = false
 
 [dependencies]
 clap = { version = "4.6.10", features = ["derive"] }
+thiserror = "2.0.21"
 
 [dev-dependencies]
 proptest = "1.11.0"
+
+[features]
+# Turns off restricted file access, for a build for real use. It cannot be
+# combined with tests or a development build (see doc/design/file-access.md).
+real-directories = []

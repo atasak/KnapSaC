@@ -45,7 +45,7 @@ one is missing.
   its regression files, as the [conventions](../conventions.md#tests) describe.
   *Done when:* a small property test passes, fails if the rule that it tests is
   broken on purpose, and leaves no `proptest-regressions/` directory.
-- [ ] 3I7: **Restrict file access** (3D11, 3D8, 10D21; after 3I6). Implement
+- [x] 3I7: **Restrict file access** (3D11, 3D8, 10D21; after 3I6). Implement
   [restricted file access](../../design/file-access.md): the feature
   `real-directories` and its `compile_error!`, the warning that every call
   prints without it, the global set of test

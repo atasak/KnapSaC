@@ -1,0 +1,219 @@
+//! Help for tests: [`TestDir`].
+//!
+//! This module only exists without the feature `real-directories`, so builds
+//! for real use do not contain it. Unit tests, documentation tests and the
+//! tests of the program in `tests/` can all use it. A failed step of the setup
+//! panics, so that the test stops before it can do anything else.
+
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::{env, process};
+
+use crate::file_access::{self, git_command, run_git};
+
+/// The name and e-mail address of the commits that [`TestDir`] makes.
+const AUTHOR: [&str; 4] = [
+    "-c",
+    "user.name=KnapSaC test",
+    "-c",
+    "user.email=test@knapsac.invalid",
+];
+
+/// A new temporary directory for one test, in the
+/// [set of test directories](crate::file_access).
+///
+/// The directory is inside the system's temporary directory and outside every
+/// Git repository. It is removed from the set, and from the disk, when this
+/// value is dropped, so keep it until the end of the test.
+///
+/// ```
+/// use knapsac::testing::TestDir;
+///
+/// let dir = TestDir::new();
+/// let repository = dir.repository("package", &[("README", "A package\n")]);
+/// let root = knapsac::file_access::repository_root(&repository).unwrap();
+/// assert_eq!(root, Some(repository));
+/// ```
+#[derive(Debug)]
+pub struct TestDir {
+    path: PathBuf,
+}
+
+impl TestDir {
+    /// Creates the directory and adds it to the set of test directories.
+    pub fn new() -> Self {
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let temp_dir = env::temp_dir();
+        let path = loop {
+            let number = COUNTER.fetch_add(1, Ordering::Relaxed);
+            let path = temp_dir.join(format!("knapsac-test-{}-{number}", process::id()));
+            match fs::create_dir(&path) {
+                Ok(()) => break path,
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(error) => panic!("test setup: cannot create `{}`: {error}", path.display()),
+            }
+        };
+        match file_access::add_test_dir(&path) {
+            Ok(path) => TestDir { path },
+            Err(error) => {
+                let _ = fs::remove_dir(&path);
+                panic!("test setup: {error}");
+            }
+        }
+    }
+
+    /// The absolute path of the directory, without symbolic links.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// The path of `name` in the directory. This does not create anything.
+    ///
+    /// `name` must be a single file or directory name.
+    pub fn join(&self, name: &str) -> PathBuf {
+        let mut components = Path::new(name).components();
+        let is_single_name = matches!(
+            (components.next(), components.next()),
+            (Some(Component::Normal(part)), None) if part == name
+        );
+        assert!(is_single_name, "test setup: `{name}` is not a single name");
+        self.path.join(name)
+    }
+
+    /// Creates a file and returns its path. The file must not exist yet.
+    pub fn file(&self, name: &str, contents: &str) -> PathBuf {
+        let path = self.join(name);
+        assert!(
+            !expect(file_access::exists(&path)),
+            "test setup: `{name}` already exists"
+        );
+        expect(file_access::write(&path, contents));
+        path
+    }
+
+    /// Creates an empty directory and returns its path.
+    pub fn dir(&self, name: &str) -> PathBuf {
+        let path = self.join(name);
+        expect(file_access::create_dir(&path));
+        path
+    }
+
+    /// Creates a repository with one commit on the branch `main`, which
+    /// contains `files`, and returns its root.
+    ///
+    /// Each file is a relative path and its contents. The commit may be
+    /// empty.
+    pub fn repository(&self, name: &str, files: &[(&str, &str)]) -> PathBuf {
+        let path = self.dir(name);
+        init(&path, false);
+        assert_eq!(
+            expect(file_access::repository_root(&path)),
+            Some(path.clone()),
+            "test setup: Git finds another repository root"
+        );
+        commit(&path.join(".git"), &path, files);
+        path
+    }
+
+    /// Creates a bare repository with one commit on the branch `main`, which
+    /// contains `files`, to use as a remote. Returns its path.
+    pub fn bare_remote(&self, name: &str, files: &[(&str, &str)]) -> PathBuf {
+        let path = self.dir(name);
+        init(&path, true);
+        let git_dir = expect(run_git(
+            git_command()
+                .arg("--git-dir")
+                .arg(&path)
+                .args(["rev-parse", "--absolute-git-dir"]),
+        ));
+        assert_eq!(
+            Path::new(git_dir.trim_end_matches('\n')),
+            path,
+            "test setup: Git finds another repository"
+        );
+        // The files are committed from a separate work tree, which is removed
+        // afterwards with the index.
+        let work_tree = self.path.join(format!(".{name}.files"));
+        expect(file_access::create_dir(&work_tree));
+        commit(&path, &work_tree, files);
+        expect(file_access::remove_dir_all(&work_tree));
+        expect(file_access::remove_file(&path.join("index")));
+        path
+    }
+}
+
+impl Default for TestDir {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Drop for TestDir {
+    fn drop(&mut self) {
+        // Only the directory that `new` created is removed.
+        let _ = fs::remove_dir_all(&self.path);
+        file_access::remove_test_dir(&self.path);
+    }
+}
+
+fn expect<T>(result: Result<T, file_access::FileAccessError>) -> T {
+    result.unwrap_or_else(|error| panic!("test setup: {error}"))
+}
+
+/// Creates a repository in an empty directory, without the user's template.
+fn init(path: &Path, bare: bool) {
+    expect(file_access::check_path(path));
+    let mut command = git_command();
+    command.args([
+        "-c",
+        "init.defaultBranch=main",
+        "init",
+        "--quiet",
+        "--template=",
+    ]);
+    if bare {
+        command.arg("--bare");
+    }
+    expect(run_git(command.arg("--end-of-options").arg(path)));
+}
+
+/// Writes `files` in `work_tree` and commits all of it.
+fn commit(git_dir: &Path, work_tree: &Path, files: &[(&str, &str)]) {
+    for (name, contents) in files {
+        let relative = Path::new(name);
+        assert!(
+            relative
+                .components()
+                .all(|component| matches!(component, Component::Normal(_))),
+            "test setup: `{name}` is not a relative path without `.` or `..`"
+        );
+        let path = work_tree.join(relative);
+        if let Some(parent) = path.parent() {
+            expect(file_access::create_dir_all(parent));
+        }
+        expect(file_access::write(&path, contents));
+    }
+    expect(file_access::check_path(git_dir));
+    expect(file_access::check_path(work_tree));
+    let git = |arguments: &[&str]| {
+        let mut command = git_command();
+        command
+            .arg("--git-dir")
+            .arg(git_dir)
+            .arg("--work-tree")
+            .arg(work_tree)
+            .args(AUTHOR)
+            .args(arguments);
+        expect(run_git(&mut command));
+    };
+    git(&["add", "--all"]);
+    git(&[
+        "commit",
+        "--quiet",
+        "--allow-empty",
+        "--no-verify",
+        "--message",
+        "Test commit",
+    ]);
+}

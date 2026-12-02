@@ -1,33 +1,45 @@
 //! Tests of the program's help.
-//!
-//! These run the program without `KNAPSAC_TEST_DIR`, because it does not use
-//! any files yet. 3I7 runs them with `KNAPSAC_TEST_DIR` set to a `TestDir`.
 
 use std::process::{Command, Output};
 
-fn knapsac(args: &[&str]) -> Output {
+use knapsac::file_access::WARNING;
+use knapsac::testing::TestDir;
+
+fn knapsac(dir: &TestDir, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_knapsac"))
         .args(args)
+        .current_dir(dir.path())
+        .env("KNAPSAC_TEST_DIR", dir.path())
         .output()
         .expect("the program starts")
 }
 
 #[test]
 fn help_goes_to_standard_output() {
+    let dir = TestDir::new();
     for option in ["-h", "--help"] {
-        let output = knapsac(&[option]);
+        let output = knapsac(&dir, &[option]);
         assert_eq!(output.status.code(), Some(0), "{option}");
         let help = String::from_utf8(output.stdout).unwrap();
         assert!(help.contains("Usage: knapsac"), "{option}: {help}");
-        assert!(output.stderr.is_empty(), "{option}");
+        // Only the warning of a build without `real-directories`.
+        assert_eq!(
+            String::from_utf8(output.stderr).unwrap(),
+            format!("{WARNING}\n"),
+            "{option}"
+        );
     }
 }
 
 #[test]
 fn without_a_command_the_help_goes_to_standard_error() {
-    let output = knapsac(&[]);
+    let dir = TestDir::new();
+    let output = knapsac(&dir, &[]);
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());
     let help = String::from_utf8(output.stderr).unwrap();
+    let help = help
+        .strip_prefix(&format!("{WARNING}\n"))
+        .unwrap_or_else(|| panic!("no warning first: {help}"));
     assert!(help.contains("Usage: knapsac"), "{help}");
 }

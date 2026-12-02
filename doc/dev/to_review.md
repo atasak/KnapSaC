@@ -130,6 +130,105 @@ configuration.
 
 **Left undone:** nothing. No tests changed or removed.
 
+### 3I7: Restrict file access
+
+**What it did:** implemented [restricted file access](../design/file-access.md).
+
+- `Cargo.toml` has the feature `real-directories`. Its `compile_error!` is in
+  `src/real_directories_guard.rs`, a file without dependencies, so that a test
+  can compile it on its own with `rustc`.
+- New public module `knapsac::file_access` (`src/file_access.rs`): the global
+  set of test directories with `add_test_dir`, the checks (`check_path`), the
+  checked operations (`read`, `read_to_string`, `write`, `create_dir`,
+  `create_dir_all`, `remove_file`, `remove_dir`, `remove_dir_all`, `rename`,
+  `read_dir`, `metadata`, `symlink_metadata`, `exists`), the read-only
+  `find_program` and `list_dir`, and for Git `check_remote`, `git_command`,
+  `run_git` and `repository_root`. Its errors are `FileAccessError` (with
+  `NotATestDir` as the reason a directory is refused), contained in the new
+  `knapsac::Error`.
+- New module `knapsac::testing` (`src/testing.rs`) with `TestDir`: `new`,
+  `path`, `join` (the check for a single name, from the old test support
+  crate), `file`, `dir`, `repository` and `bare_remote`, both with one commit
+  on `main` of the files that the test gives. It has a documentation example
+  that shows its import.
+- The program prints the warning first on every call, then adds
+  `KNAPSAC_TEST_DIR` or stops with its error (exit code 1), then parses the
+  command line. With the feature, neither happens.
+- `tests/help.rs` now runs the program in a `TestDir` with `KNAPSAC_TEST_DIR`,
+  and expects the warning. New `tests/file_access.rs` tests the program's
+  warning and errors, and the feature's guard.
+
+**What to check:**
+
+- `cargo test`: 29 unit tests, 6 program tests and the documentation example
+  pass. With the check of `checked` broken on purpose (every path accepted),
+  8 tests of `file_access_test.rs` fail.
+- `cargo check --features real-directories` stops with the `compile_error!`;
+  `cargo build --release --features real-directories` and Clippy with
+  `--release --features real-directories -- -D warnings` pass. I did not run
+  that program.
+- The error without `KNAPSAC_TEST_DIR`, in `tests/file_access.rs`:
+  `error: KNAPSAC_TEST_DIR is not set, and this KnapSaC only works in a test directory; a build for real use needs the feature `real-directories``.
+
+**Small decisions:**
+
+- **`thiserror` 2.0.21 as a dependency.** The step does not name it, but the
+  [conventions](conventions.md#errors) say that each area's error enum is
+  written with `thiserror`, and that `knapsac::Error` contains them all. Check
+  that this is what you want; it is the first dependency besides `clap`.
+- The program checks `KNAPSAC_TEST_DIR` before it parses the command line
+  ("when it starts"), so `--help` also needs it. The warning still comes first.
+- There is no `--quiet` or `--version` yet. The test of the warning runs them
+  anyway: clap then reports an unknown option after the warning.
+- The checked operations act on the given path, not on the resolved one, so
+  that `remove_file` on a symbolic link removes the link. A link whose target
+  is outside is refused, also for removing the link itself.
+- `..` after a part that does not exist removes that part again, as text. A
+  loop of symbolic links is an error after 40 links, like Linux.
+- "No Git repository contains it" is checked by looking for `.git` (a
+  directory or a file) in the directory and each parent, without running
+  `git`. A bare repository above the directory is not noticed.
+- `git_command` also removes `GIT_DIR`, `GIT_WORK_TREE`, `GIT_CONFIG_PARAMETERS`
+  and similar variables (list `GIT_VARIABLES`) without the feature, because
+  they would make `git` use another repository or settings.
+- `repository_root` sets `GIT_CEILING_DIRECTORIES` to the test directories
+  that contain the directory, and `LC_ALL=C`, because it recognizes "not a git
+  repository" by its text.
+- `check_remote` refuses `file://host/…`, an empty URL, every `…://` other than
+  `file://`, and `host:path` without a `/` before the `:`, as `git` reads that
+  as SSH.
+- `find_program` takes the value of `PATH` as an argument, because only the
+  program reads the environment. Empty parts of it are skipped.
+- `list_dir` follows a symbolic link, and gives the link itself if its target
+  is missing.
+- `TestDir` names its directory `knapsac-test-<pid>-<n>` and makes it with
+  `std::fs::create_dir`. `bare_remote` commits from a temporary work tree
+  `.<name>.files` next to it, which it removes with the index. The commits
+  use `--template=`, `init.defaultBranch=main`, a fixed author and
+  `--no-verify`.
+- The test of the feature compiles only the guard file with `rustc`, with
+  `--cfg feature="real-directories"`: it compiles with
+  `-C debug-assertions=off`, and not with `debug-assertions=on`, `--test` or
+  `--cfg doctest`. A nested `cargo` would write Cargo's own files outside the
+  test directory. It uses `rustc` from `PATH`.
+- Program tests of file access are in `tests/file_access.rs`, which is not a
+  command.
+- `report` in `main.rs` prints `error:` and each cause indented. With the
+  feature, nothing uses it yet, so it has an `expect(dead_code)` there.
+
+**Changed tests:** `tests/help.rs` runs with `KNAPSAC_TEST_DIR` set to a
+`TestDir` and in it, as its comment from 3I6 announced, and expects exactly the
+warning on standard error where it expected nothing.
+
+**Left undone:**
+
+- "A remote is refused before `git` runs" is tested on `check_remote` only,
+  because no code runs `git` with a remote yet. The steps that do must call it.
+- The defaults inside the test directory (`<dir>/cache`, `<dir>/settings.toml`)
+  and the checks of `KNAPSAC_HOME`, `KNAPSAC_SETTINGS` and `KNAPSAC_INDEX`
+  come with the steps that use them.
+- The check of `git --version` (2.24 or newer) is not part of this step.
+
 ## Review findings
 
 Findings from the current design check or full review.
