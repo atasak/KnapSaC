@@ -159,6 +159,68 @@ step could not look at it, see below); the error texts in `sac2c.rs` and
   directories need approval). The tests run the program instead. The empty
   directory `/tmp/claude-1000/knapsac-nFN30T` is left over.
 
+### 12I2: the lock file
+
+**What it did.** New library module `knapsac::lock_file`:
+`LockFile::read` (gives `None` without a file), `::parse`, `::to_text` and
+`::write`, the data model (`LockFile` with `LockedPackage`s by name,
+`PackageKind`: `Project`, `Repository`, `RelativePath`, `AbsolutePath`;
+`Repository` with `Source` and `Reference`: `Version`, `Branch`, `Rev`), and
+`LockFileError` (`Syntax`, `Format`, `Invalid` with path, line, package, field
+and a boxed `Problem`), plus `FILE_NAME`, `TEMPORARY_FILE_NAME` and `FORMAT`.
+`knapsac::Error` has a new variant `LockFile`. New dependency `semver` 1.0.28,
+which the design names for versions.
+
+Tests: `src/lock_file_test.rs`, with the design's example read and written
+back unchanged, a test for each check of the *Done when*, the writes through
+`.KnapSaC.lock.tmp` (also a leftover that is a symbolic link, which is removed
+and not followed), and property tests that writing and reading any lock file
+changes nothing, that another order of packages and of `dependencies` gives
+the same file, and that reading any text never panics. No existing test was
+changed or removed.
+
+**What to check.** `cargo test`; the error texts, for example:
+
+```text
+error: `/p/KnapSaC.lock`, line 10: invalid `commit` of package `p`
+  Remove `KnapSaC.lock` to choose every version again.
+  `3147…` is not in lowercase, as a commit in `KnapSaC.lock` is
+```
+
+and `` `/p/KnapSaC.lock` has format 2, so another version of KnapSaC wrote
+it; this version reads format 1 `` (no suggestion).
+
+**Small decisions.**
+
+- **The design's table and example disagreed on the order of the fields**:
+  the table had `dependencies` second, the example last. The *Done when*
+  requires the example to be written back unchanged, so the `dependencies` row
+  moved to the end of the table in `versions-and-lock-file.md`. Please confirm.
+- The file is written as plain text, in the example's layout; `toml_edit` only
+  writes each string (quoted and escaped, sometimes as `'…'`). Reading uses
+  `toml_edit` as for `KnapSaC.toml`. Added one sentence to the conventions.
+- Checks that the design implies but does not list, please confirm: two
+  `[[package]]` with one name, and a name twice in `dependencies`, are errors
+  (the lock file refers to packages by name); a `version` with build metadata
+  is an error (no tag gives one); a tag `v<version>` is only accepted for a
+  package whose `dir` is `.` (a `v` tag is for the package in the root).
+- An entry without `source`, `relative-path` and `absolute-path` is read as
+  the project, so a repository entry that lacks `source` gets "`git` is not a
+  field of the project; …" (the message explains the rule). An entry from the
+  index without `version` and `tag` is reported on `version` with the line of
+  its `[[package]]`.
+- The top-level `version` is checked first: another integer is the format
+  error even if the rest would not be valid; a non-integer is an invalid field.
+  A file without `[[package]]` is valid. `package = [{ … }]` is accepted too.
+- Paths are kept as `String` (they come from TOML strings and are written
+  back as such), not `PathBuf`.
+- The suggestion to remove the file is given for a syntax error and an
+  invalid field, not for the format error or a failure to read the file.
+- The model is not checked again when it is written: code that builds a
+  `LockFile` must follow the checks (documented on `LockFile`).
+- An interrupted write is tested by stopping after the crate-private first
+  half, `LockFile::write_temporary`.
+
 ## Review findings
 
 Findings from the current design check or full review.

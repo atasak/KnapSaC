@@ -26,6 +26,8 @@ Reviews check new and changed code against this page.
   has KnapSaC's own wording, with the line and the field. The same crate keeps
   comments and layout when a file is changed, which commands such as `add` and
   `remove` need (see [unplanned work](unplanned-work.md#later-features)).
+  `KnapSaC.lock` has a fixed layout, so it is written as plain text, in which
+  `toml_edit` only writes each string, quoted and escaped.
 - **`knapsac::testing` adds no dependencies.** `TestDir` makes its directory
   with `std`, and runs `git` with the same code as the rest of KnapSaC. A
   library that only tests use, such as `proptest`, is a development dependency.

@@ -36,7 +36,7 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   module in a nested subdirectory is named after its file alone, and that a
   `README.md` and a header in a library directory are left out, and that a
   `rev` with capital letters is read as the same commit in lowercase.
-- [ ] 12I2: **The lock file** (10D5, 10D10, 10D21, 3D8; after 12I1). Read and write
+- [x] 12I2: **The lock file** (10D5, 10D10, 10D21, 3D8; after 12I1). Read and write
   `KnapSaC.lock` with the
   [fields](../../design/versions-and-lock-file.md#fields) of the design, for the
   project, packages from the index and from Git with a version, a branch or a

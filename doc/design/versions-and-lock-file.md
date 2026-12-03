@@ -201,7 +201,6 @@ Each `[[package]]` is one package in the build, including the project itself:
 | Field | For | Meaning |
 |---|---|---|
 | `name` | all | The package's name. |
-| `dependencies` | all | The names of the packages that it depends on. |
 | `source` | index, Git | `"index"` or `"git"`: how the project's `KnapSaC.toml` or a dependency declared it. |
 | `git` | index, Git | The URL of the repository. For a package from the index, the URL that the index gave, which changes when the [repository moves](package-index.md#identity-and-location). |
 | `dir` | index, Git | The package's directory in the repository at the locked commit, found through the root `KnapSaC.toml`. `.` is the root. |
@@ -209,6 +208,7 @@ Each `[[package]]` is one package in the build, including the project itself:
 | `branch` | branches | The branch of a dependency with `branch`. |
 | `commit` | index, Git | The full commit. A dependency with `rev` has only this field besides `source`, `git` and `dir`. |
 | `relative-path`, `absolute-path` | paths | The package's directory. A relative path is relative to the project's directory. |
+| `dependencies` | all | The names of the packages that it depends on. |
 
 The project itself has only `name` and `dependencies`.
 

@@ -9,6 +9,9 @@ publish = false
 
 [dependencies]
 clap = { version = "4.6.10", features = ["derive"] }
+# Versions and version requirements, with Cargo's meaning (see
+# doc/design/versions-and-lock-file.md).
+semver = "1.0.28"
 thiserror = "2.0.21"
 toml_edit = "0.25.15"
 

@@ -23,6 +23,9 @@ mod identifiers_test;
 pub mod library;
 #[cfg(test)]
 mod library_test;
+pub mod lock_file;
+#[cfg(test)]
+mod lock_file_test;
 pub mod output;
 #[cfg(test)]
 mod output_test;
@@ -56,6 +59,9 @@ pub enum Error {
     /// An error of finding a package's modules.
     #[error(transparent)]
     Library(#[from] library::LibraryError),
+    /// An error of reading or writing `KnapSaC.lock`.
+    #[error(transparent)]
+    LockFile(#[from] lock_file::LockFileError),
     /// An error of finding the project.
     #[error(transparent)]
     Project(#[from] project::ProjectError),
@@ -73,6 +79,7 @@ impl Error {
             | Error::Library(library::LibraryError::FileAccess(error))
             | Error::FileAccess(error) => error.details(),
             Error::Configuration(_) | Error::Library(_) => Vec::new(),
+            Error::LockFile(error) => error.details(),
             Error::Project(error) => error.details(),
             Error::Sac2c(error) => error.details(),
         }
