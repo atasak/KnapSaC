@@ -181,8 +181,13 @@ Total: 6 entries, 9.3 MiB
 - **`--unused-days <n>`** shows only the entries that
   `knapsac cache clean --unused-days <n>` would remove.
 - **It holds the shared lock on `cache.lock`**, as every command that uses the
-  cache. Without a cache, it says that the cache is empty, and does not create
-  it.
+  cache.
+- **Only a directory with `version` is a cache** (see
+  [the central cache](central-cache.md#only-a-cache-is-used)). If the location
+  is missing, or a directory that may become a cache, such as an empty one,
+  it shows `Total: 0 entries, 0 B`, and creates nothing. Any other directory
+  without `version` is an error that says it is not a KnapSaC cache, and so is
+  a `version` of another format.
 
 ## `knapsac cache clean`
 
@@ -223,8 +228,12 @@ a default that the user did not choose.
   process can hold or wait for one while it holds the exclusive lock (see
   [the central cache](central-cache.md#using-the-cache-at-the-same-time)).
   `cache.lock`, `version` and the directory `locks/` stay.
-- **It prints what it removed**, as `Removed 37 entries, 1.2 GiB`. Without a
-  cache, it does nothing and succeeds.
+- **It prints what it removed**, as `Removed 37 entries, 1.2 GiB`.
+- **Only a directory with `version` is a cache**, as for
+  [`knapsac cache list`](#knapsac-cache-list). If the location is missing, or
+  a directory that may become a cache, it removes and creates nothing, and
+  succeeds. Any other directory without `version`, or a `version` of another
+  format, is an error, and nothing is removed.
 
 ## Not chosen
 

@@ -26,7 +26,41 @@ work.
   `modules/cctools.c`, see [the SaC compiler](sac-compiler-integration.md#how-sac2c-links)),
   so such a path would break linking.
 - **KnapSaC creates the cache when it first needs it**, with any missing parent
-  directories.
+  directories, but only in a directory that may become a cache (see
+  [below](#only-a-cache-is-used)).
+
+### Only a cache is used
+
+A mistaken location, such as `KNAPSAC_HOME=$HOME`, must never make KnapSaC
+write into the user's files, or let
+[`knapsac cache clean`](#removing-entries) remove `~/tmp`, the files in
+`~/locks/` or directories in `~/src/`. So **only a directory with the file
+`version` is a cache.** The location is one of these:
+
+| The location | Every command that uses the cache | `knapsac cache list` and `clean` |
+|---|---|---|
+| A directory with `version` | uses it; another format in `version` is [an error](#layout) | use it; another format in `version` is an error |
+| Missing, or a directory that may become a cache | creates the cache | treat it as an empty cache, and create nothing |
+| Any other directory | stops with the error below | stop with the error below |
+
+- **A directory may become a cache** if it is empty, or holds only what
+  creating a cache makes before `version` exists: `cache.lock`, `locks/`
+  with only `version.lock`, and `tmp/` with only `version`. These are there
+  while another process creates the cache, or after it was interrupted. So a
+  directory that the user made for `KNAPSAC_HOME` before the first run is
+  fine.
+- **KnapSaC looks before it creates anything**, also `cache.lock`. A
+  directory that may become a cache is not locked by `knapsac cache list` and
+  `clean`: there is nothing in it to list or remove.
+- **The error** names the location, and creates and removes nothing:
+
+  ```text
+  error: /home/me is not a KnapSaC cache: it has no file `version` and holds other files; set KNAPSAC_HOME to a new or empty directory
+  ```
+
+Treating such a directory as an empty cache in `knapsac cache list` and
+`clean` was not chosen: `list` would show `Total: 0 entries` for the wrong
+directory, and hide the mistake that every other command reports.
 
 ## Layout
 
@@ -443,6 +477,8 @@ entries with their last use, and
 [`knapsac cache clean`](command-line-interface.md#knapsac-cache-clean) removes
 them. They:
 
+- only use a directory that is a cache, and create nothing in one that may
+  become a cache (see [only a cache is used](#only-a-cache-is-used));
 - hold the exclusive lock on `cache.lock`, and so wait until no other KnapSaC
   process uses the cache;
 - can remove entries that were not used for some time, according to the

@@ -175,7 +175,7 @@ repositories, also as remotes, and a cache in a temporary directory.
 
 - [x] **Full review** (*Procedures* in doc/dev/claude.md).
 
-- [ ] 13D2: **Only a cache is managed** (10D4, 10D8; review finding R2).
+- [x] 13D2: **Only a cache is managed** (10D4, 10D8; review finding R2).
   `knapsac cache list` and `clean` use any existing directory as the cache,
   also one without `version`, and create `cache.lock` in it, so that a
   mistaken `KNAPSAC_HOME=$HOME` with `clean --all` would delete `~/tmp`,
@@ -190,12 +190,17 @@ repositories, also as remotes, and a cache in a temporary directory.
   only removes empty directories above the entries (`src/<repo-key>/`,
   `manifest/<repo-key>/`, `scan/<package-key>/<commit>/`, `scan/<package-key>/`,
   `build/<package-key>/<module>/`, `build/<package-key>/` and the top-level
-  directories), never inside a kept entry. Apply 13D2 to
-  `Cache::open_without_creating` and `cache.lock`. *Done when:* tests show that
-  `clean --unused-days` keeps a source entry with a submodule's empty
-  directory and a build entry with an empty directory unchanged, and that
-  `list` and `clean` on a directory without `version` behave as 13D2 says and
-  create and remove nothing in it.
+  directories), never inside a kept entry. Apply 13D2 (*Only a cache is
+  used* on [the central cache](../../design/central-cache.md)) to
+  `Cache::open_without_creating`, `Cache::open` and `cache.lock`, with a
+  `CacheError` for a directory that is not a KnapSaC cache. *Done when:* tests
+  show that `clean --unused-days` keeps a source entry with a submodule's
+  empty directory and a build entry with an empty directory unchanged; that
+  `list`, `clean` and `Cache::open` on a directory without `version` that
+  holds another file give that error and create and remove nothing in it;
+  that `list` and `clean` on an empty directory, and on one with only
+  `cache.lock`, `locks/version.lock` and `tmp/version`, create nothing; and
+  that `Cache::open` creates the cache in both.
 - [ ] 13I13: **Less repetition in the cache** (stands alone; after 13I12).
   Review finding R3, with no change in behaviour: one table of entry kinds and
   their uses, which `manage` uses too, instead of `manage::Kind`; one
