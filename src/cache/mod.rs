@@ -9,7 +9,8 @@
 //! source entry by downloading a version with `git`. [`Cache::manifest_tag`]
 //! and [`Cache::manifest_commit`] read the `KnapSaC.toml` files of a version
 //! through a manifest entry, as a [`manifest::Manifest`]. [`keys`] computes
-//! `<repo-key>` and `<package-key>`.
+//! `<repo-key>` and `<package-key>`. [`manage`] lists and removes entries,
+//! for `knapsac cache list` and `knapsac cache clean`.
 //!
 //! The library takes the cache's location from its caller. Only the program
 //! reads `KNAPSAC_HOME` and the defaults, with [`location`].
@@ -20,6 +21,9 @@ mod download_test;
 pub mod keys;
 #[cfg(test)]
 mod keys_test;
+pub mod manage;
+#[cfg(test)]
+mod manage_test;
 pub mod manifest;
 #[cfg(test)]
 mod manifest_test;
@@ -389,6 +393,8 @@ impl TmpPaths {
 #[derive(Debug)]
 pub struct Cache {
     root: PathBuf,
+    /// How `cache.lock` is held: exclusively only to remove entries.
+    mode: Mode,
     _lock: File,
 }
 
@@ -420,6 +426,7 @@ impl Cache {
         )?;
         let cache = Cache {
             root: root.to_path_buf(),
+            mode: Mode::Shared,
             _lock: lock,
         };
         cache.check_format(output)?;

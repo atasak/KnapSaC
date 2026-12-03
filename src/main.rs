@@ -7,7 +7,8 @@ use std::io::{IsTerminal, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
+use clap::{ArgGroup, Args, CommandFactory, Parser, Subcommand, ValueEnum};
+use knapsac::commands::cache::Selection;
 use knapsac::commands::init::{Ask, InitOptions, init};
 use knapsac::manifest::identifiers::PackageName;
 use knapsac::output::{ColorChoice, Output, Verbosity};
@@ -53,6 +54,46 @@ enum Color {
 enum Command {
     /// Make a directory into a new project
     Init(InitArgs),
+    /// Show or remove the entries of the central cache
+    #[command(subcommand)]
+    Cache(CacheCommand),
+}
+
+/// The commands of `knapsac cache` (see
+/// `doc/design/command-line-interface.md`).
+#[derive(Subcommand)]
+enum CacheCommand {
+    /// Show the entries of the central cache
+    List(CacheListArgs),
+    /// Remove entries from the central cache
+    Clean(CacheCleanArgs),
+}
+
+/// The options of `knapsac cache list`.
+#[derive(Args)]
+struct CacheListArgs {
+    /// Show only the entries that `knapsac cache clean --unused-days <N>`
+    /// would remove
+    #[arg(long, value_name = "N")]
+    unused_days: Option<u64>,
+}
+
+/// The options of `knapsac cache clean`. One of `--unused-days` and `--all`
+/// must be given.
+#[derive(Args)]
+#[command(group(ArgGroup::new("which").required(true).args(["unused_days", "all"])))]
+struct CacheCleanArgs {
+    /// Remove the source entries and build entries whose last use is more
+    /// than N days ago
+    #[arg(long, value_name = "N")]
+    unused_days: Option<u64>,
+    /// Remove every entry, including manifest entries, scan entries and the
+    /// copy of the index
+    #[arg(long)]
+    all: bool,
+    /// Show what would be removed, and remove nothing
+    #[arg(long)]
+    dry_run: bool,
 }
 
 /// The options of `knapsac init` (see `doc/design/configuration-file.md`).
@@ -176,10 +217,6 @@ impl Context {
     /// The location of the central cache: `KNAPSAC_HOME`, or the default.
     /// Without the feature `real-directories`, the default is `cache` in the
     /// test directory.
-    #[expect(
-        dead_code,
-        reason = "`update`, `build`, `run` and `cache` use it, which come in phases 13 to 15"
-    )]
     fn cache() -> Result<PathBuf, knapsac::Error> {
         #[cfg(not(feature = "real-directories"))]
         let default = TEST_DIR.get().map(|dir| dir.join("cache"));
@@ -231,7 +268,38 @@ fn run(command: Command, context: &Context) -> Result<(), knapsac::Error> {
             init(&options, ask, &context.output)?;
             Ok(())
         }
+        Command::Cache(CacheCommand::List(args)) => {
+            let root = Context::cache()?;
+            let listing = knapsac::commands::cache::list(&root, args.unused_days, &context.output)?;
+            print_result(&listing)
+        }
+        Command::Cache(CacheCommand::Clean(args)) => {
+            let root = Context::cache()?;
+            let selection = match args.unused_days {
+                Some(days) => Selection::UnusedDays(days),
+                None => Selection::All,
+            };
+            let listing =
+                knapsac::commands::cache::clean(&root, selection, args.dry_run, &context.output)?;
+            print_result(&listing)
+        }
     }
+}
+
+/// Prints a result on standard output.
+fn print_result(text: &str) -> Result<(), knapsac::Error> {
+    let mut stdout = std::io::stdout().lock();
+    stdout
+        .write_all(text.as_bytes())
+        .and_then(|()| stdout.flush())
+        .map_err(|source| {
+            knapsac::file_access::FileAccessError::Io {
+                operation: "write to",
+                path: PathBuf::from("standard output"),
+                source,
+            }
+            .into()
+        })
 }
 
 /// Asks on the terminal whether to add the project to a directory that is not

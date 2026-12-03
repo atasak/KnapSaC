@@ -91,6 +91,14 @@ impl Output {
         }
     }
 
+    /// A line without a verb, such as `Cache: /home/me/.cache/knapsac` of
+    /// `knapsac cache list`. `--quiet` leaves it out, as a status line.
+    pub fn note(&self, text: impl Display) {
+        if self.verbosity != Verbosity::Quiet {
+            self.write(&format!("{text}\n"));
+        }
+    }
+
     /// With `--verbose`, the status line `Running <command line>` for a call
     /// of `git` or `sac2c`.
     pub fn running(&self, command: &Command) {

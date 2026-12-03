@@ -90,16 +90,16 @@ repositories, also as remotes, and a cache in a temporary directory.
   design says that a manifest entry records nothing for a `KnapSaC.toml`
   behind a symbolic link or of another type, so that a later read of the entry
   finds it missing, and the warning that skips the release can only name the
-  link the first time. The user decided that the entry records it. Describe in
+  link the first time. The user decided to make it simpler: such a file is
+  always an error, also in a release, and no entry is made. Describe this in
   [the central cache](../../design/central-cache.md), under *Reading the
-  configuration of a version* and *Symbolic links in downloaded code*, how the
-  entry records such a file (the link, or the part of another type), and that
-  reading the entry again gives the same warning or error as the first time.
+  configuration of a version* and *Symbolic links in downloaded code*, and in
+  [versions and the lock file](../../design/versions-and-lock-file.md#versions-are-tags).
 - [ ] 13I4: **Dependencies from Git and from a path** (13D1, 10D3, 10D4, 10D5,
-  10D10, 10D20; after 13I6). First make the manifest entry record a
-  `KnapSaC.toml` behind a symbolic link or of another type, as 13D1 describes,
-  so that `Cache::manifest_tag` and `Cache::manifest_commit` give the same
-  `ManifestFile` from an existing entry as when they make it. Use the dependencies with `git`, `relative-path` and `absolute-path`
+  10D10, 10D20; after 13I6). First make a `KnapSaC.toml` behind a symbolic
+  link or of another type an error, as 13D1 describes: `Cache::manifest_tag`,
+  `Cache::manifest_commit` and the reading of a source entry return it, no
+  entry is made, and `ManifestFile` loses `SymbolicLink` and `WrongType`. Use the dependencies with `git`, `relative-path` and `absolute-path`
   that 12I1 reads, and apply the rule that only the project and its path dependencies may have
   path dependencies or dependencies on a branch or `rev`. A Git dependency's
   source code is `src/<repo-key>/<commit>/<dir>/`, where `<dir>` comes from the
@@ -108,10 +108,10 @@ repositories, also as remotes, and a cache in a temporary directory.
   a directory listed in `[packages]`, a package that moved between two
   versions, a listed directory whose `KnapSaC.toml` has another name, and the
   errors for a path dependency and a branch dependency of a Git package, and
-  that a symbolic link on the way to a package's `KnapSaC.toml`, also in a
-  directory on the way, in Git and in a source entry, skips a release with a
-  warning that names the tag and the link, and is an error that names the
-  repository, the commit and the link for a dependency on a branch. Also that
+  that a symbolic link or a submodule on the way to a `KnapSaC.toml`, also in a
+  directory on the way, in Git and in a source entry, is an error that names
+  the repository, the tag or commit and the path, for a release and for a
+  dependency on a branch, and leaves no manifest entry. Also that
   a `KnapSaC.toml` that is not valid skips the release, but one that cannot be
   read because of a failure of the disk or the network is an error.
   Record use in `.used` whenever a command reads a source entry.
@@ -133,6 +133,16 @@ repositories, also as remotes, and a cache in a temporary directory.
   removed, that `cache clean` without `--unused-days` or `--all` exits with 2,
   that it waits for a process that holds the shared lock, and that a missing
   cache is not created.
+  - [x] 13I10: **The commands** (after 13I3, 12I4). Everything of 13I5 but
+    the check on macOS. *Done when:* the tests of 13I5's *Done when* pass.
+  - [ ] 13I11: **The last access on macOS** (stands alone). Check on macOS
+    whether APFS updates the time of last access when a program loads a
+    library, and record the result on the
+    [cache page](../../design/central-cache.md#layout). It needs a Mac, which
+    the sessions that ran 13I5 did not have. Nothing in the code depends on
+    the result: where the time is not updated, a build entry only looks older.
+    *Done when:* the cache page says whether APFS updates it, with the version
+    of macOS and how it was checked.
 - [x] 13I7: **The link check in Rust** (stands alone). Replace
   `dev/scripts/check_links.py`, which contains its own partial Markdown parser,
   with a Rust program that uses `pulldown-cmark`. First check whether the

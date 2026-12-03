@@ -17,9 +17,17 @@ fn a_status_line_starts_with_its_verb() {
 }
 
 #[test]
+fn a_note_is_a_line_without_a_verb_or_colours() {
+    let (output, buffer) = output(Verbosity::Normal, true);
+    output.note("Cache: /home/me/.cache/knapsac");
+    assert_eq!(buffer.text(), "Cache: /home/me/.cache/knapsac\n");
+}
+
+#[test]
 fn quiet_hides_status_lines_but_not_warnings_and_errors() {
     let (output, buffer) = output(Verbosity::Quiet, false);
     output.status("Compiling", "fft");
+    output.note("Cache: /c");
     output.running(&Command::new("sac2c"));
     output.warning("removing 12 builds of modules", &["Programs …"]);
     output.error("it failed", &[]);

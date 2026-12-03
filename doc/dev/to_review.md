@@ -209,13 +209,6 @@ instructions.
   `read_file` (`cat-file -p`). Check: `src/cache/manifest.rs`,
   `src/cache/manifest_test.rs` (17 tests), the new methods in `src/git.rs`.
   Small decisions:
-    - *A symbolic link is only known when the entry is made.* The design says
-      that the entry records nothing for such a file, so a later read of the
-      entry gives `Missing` instead of `SymbolicLink`. A release is skipped
-      either way, but the warning of 13I4 can only name the link the first
-      time. **Finding for the user:** keep this, or record the link in the
-      entry (a change of the cache's format, so a design decision), or have
-      13I4 tell the two apart otherwise.
     - *A root `KnapSaC.toml` that is not valid* (not UTF-8, or rejected by
       `Configuration::parse`) is stored as it is, and no package files are
       read, since `[packages]` is unknown; 13I4 skips such a version anyway.
@@ -243,6 +236,71 @@ instructions.
       that removes the remote before `cat-file`; this also shows that the
       fetch had no contents. The test of an unreadable file in a source
       entry (mode 000) returns early when it runs as root.
+- **13I5, managing the cache (done as 13I10; 13I11 is open).** New public
+  module `cache::manage` (`src/cache/manage.rs`): `Cache::open_existing`
+  (shared lock) and `Cache::open_for_removal` (exclusive lock), which return
+  `None` for a missing cache and never create it; `Cache::entries()`, a
+  `Vec<Listed>` (`kind: Kind`, `path`, `last_use: Option<SystemTime>`,
+  `size`) in the order of the list; `Cache::remove(entries)`; `day(time)`
+  and `Listed::unused_for(days, now)`. New command module `commands::cache`
+  (`src/commands/cache.rs`) with `list(root, unused_days, output)` and
+  `clean(root, Selection, dry_run, output)`, which return the text for
+  standard output, and `format_size` and `format_date`. `main.rs` gets
+  `knapsac cache list` and `knapsac cache clean`, with an `ArgGroup` that
+  needs exactly one of `--unused-days` and `--all` (exit 2 otherwise), and
+  `Context::cache()` is now used. `Output` gets `note(text)`, a line without a
+  verb that `--quiet` leaves out, for `Cache: <path>`. Check:
+  `src/cache/manage_test.rs` (11 tests), `src/commands/cache_test.rs`
+  (9 tests), `tests/cache.rs` (5 tests), `knapsac cache clean --help`.
+  Small decisions:
+    - *Split:* the check of APFS on macOS needs a Mac, which this session did
+      not have, so 13I5 is split into 13I10 (everything else, ticked) and
+      13I11 (the check, open, for the user). The design page still says that
+      it is not known.
+    - *Days are in UTC*, without a dependency for the local time zone: the
+      date in the list, and `--unused-days <n>`, which removes an entry when
+      today's day minus the day of its last use is more than `n`, so
+      `--unused-days 0` removes everything not used today.
+    - *The module libraries* of a build entry are the files at any depth
+      whose names start with `lib<module>Mod`; the tree and `build.toml` do
+      not count.
+    - *Fallback:* a source or build entry without any of its use files (only
+      if they were removed by hand) has the time of change of the entry
+      itself as its last use.
+    - *Size* is the sum of the lengths of the files, without directories and
+      without following links. Below 1 KiB it is shown as `<n> B`, else with
+      one decimal in KiB, MiB, GiB, ….
+    - *Order:* entries with a use by time, oldest first, then manifest, scan
+      and the index; ties by path. `1 entry` but `2 entries`, and `1 build of
+      modules` in the warning.
+    - *An empty or missing cache* is listed as `Total: 0 entries, 0 B`, after
+      `Cache: <path>`. `cache clean` without a cache prints
+      `Removed 0 entries, 0 B`.
+    - *`--dry-run`* prints `Cache: <path>` first, then the warning, then the
+      list on standard output. It still takes the exclusive lock, as the
+      design says for `cache clean`.
+    - *Opening without creating* checks the location's characters and
+      `version` as `Cache::open` does, but a cache without `version` is used
+      and `version` is not written.
+    - *Removal:* `tmp/` is removed first and at the end (the directory too),
+      and so are the directories in `src/`, `manifest/`, `scan/` and `build/`
+      that are empty afterwards, so `--all` leaves only `cache.lock`,
+      `version` and `locks/`. Use files whose entry is missing, which an
+      interrupted removal leaves, are removed too, also with
+      `--unused-days`. Everything inside `locks/` goes, also its
+      subdirectories.
+    - *Standard output* is written by `main.rs`'s `print_result`; a failed
+      write is a `FileAccessError::Io` on `standard output`, instead of the
+      panic of `print!` on a closed pipe.
+    - *Tests:* times are set with `File::set_modified` and `set_times`. The
+      tests of `clean` ignore a first line `Waiting for another KnapSaC
+      process that uses the cache`: a `git` that a parallel test starts gets
+      a copy of every open file until it runs, also of a `cache.lock` that
+      the test has just closed, so the exclusive lock can wait for a moment.
+      **Finding for the user:** the same can happen in KnapSaC itself later,
+      when one thread starts `git` or `sac2c` while another closes a lock,
+      such as an entry's lock during a parallel build; it only delays, but
+      prints `Waiting`.
 
 ## Review findings
 
