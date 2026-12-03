@@ -118,12 +118,15 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   directory and the default name agree. `git_command` removes `GIT_DIR`,
   `GIT_WORK_TREE` and the other variables that point `git` at a repository in
   every build, as the [design](../../design/central-cache.md#talking-to-git)
-  says.
+  says. `--verbose` also shows the `git rev-parse --show-toplevel` that
+  `file_access::repository_root` runs, as the design says for every call of
+  `git`, so that function gets the `Output`.
   *Done when:* tests show that a `KnapSaC.toml`, a source file or a change to
   `.gitignore` made in the `Ask` callback is kept, and the undo removes nothing
   that `init` did not create; that `--path new/.` and `--path new/..` work with
-  a missing `new`; and that `git` started by KnapSaC does not see a `GIT_DIR`
-  or `GIT_WORK_TREE` from the environment.
+  a missing `new`; that `git` started by KnapSaC does not see a `GIT_DIR`
+  or `GIT_WORK_TREE` from the environment; and that `init --verbose` prints
+  the `git rev-parse` line.
 
 - [ ] 12I7: **Fixes to reading both files** (after 12I1, 12I2, 12I5).
   Findings R4, R5, R6, R8 and R9.

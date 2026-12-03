@@ -355,7 +355,10 @@ int answer()
 ### Git
 
 Unless `--no-git` is given, KnapSaC runs `git init` in the project's directory,
-unless that directory is already inside a Git working tree.
+unless that directory is already inside a Git working tree. If `git` cannot
+tell whether it is, for example because of a `.git` file that points nowhere
+or a bare repository, `init` stops with the error of `git` before it changes
+anything.
 
 The project's build directory, `target/` (see
 [building](building-and-running.md#in-target)), is ignored by Git:
