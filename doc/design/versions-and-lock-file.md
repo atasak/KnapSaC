@@ -241,15 +241,17 @@ and the field:
 - **`source`** is `"index"` or `"git"`, and a package from the index has a
   version, because the index only gives versions.
 - **`name` and each name in `dependencies`** follow the
-  [rules for names](configuration-file.md#general-rules).
+  [rules for names](configuration-file.md#general-rules). Two packages with the
+  same name, and a name that is twice in one `dependencies`, are errors.
 - **`git`** is a URL that KnapSaC [allows](central-cache.md#urls).
 - **`commit`** is 40 or 64 lowercase hexadecimal digits.
   [`rev`](configuration-file.md#dependencies) is made lowercase when
   `KnapSaC.toml` is read, so the two compare exactly.
 - **`dir`** is `.` or a relative path with `/`, without `..`, `.` or empty
   parts, and without a `/` at the start or the end.
-- **`version`** is a valid version, and `tag` gives that version for the
-  package (see [versions are tags](#versions-are-tags)).
+- **`version`** is a valid version without build metadata, and `tag` gives
+  that version for the package (see [versions are tags](#versions-are-tags)).
+  So a `v<version>` tag is only accepted when `dir` is `.`.
 - **`tag` and `branch`** are valid Git ref names, by the rules of
   `git check-ref-format`, which KnapSaC checks itself. They are used in
   `refs/tags/<tag>` and `refs/heads/<branch>`. A `branch` in `KnapSaC.toml`
