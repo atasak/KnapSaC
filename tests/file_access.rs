@@ -88,6 +88,36 @@ fn a_test_directory_that_is_refused_stops_the_program() {
     );
 }
 
+#[test]
+fn an_unsafe_tmpdir_stops_the_program() {
+    let dir = TestDir::new();
+    let home = dir.dir("home");
+    for (tmpdir, shown) in [
+        (Path::new("/"), "/".to_string()),
+        (Path::new("."), ".".to_string()),
+        (home.as_path(), home.display().to_string()),
+        (dir.path(), dir.path().display().to_string()),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_knapsac"))
+            .arg("--help")
+            .current_dir(dir.path())
+            .env("KNAPSAC_TEST_DIR", dir.path())
+            .env("TMPDIR", tmpdir)
+            .env("HOME", &home)
+            .output()
+            .expect("the program starts");
+        assert_eq!(output.status.code(), Some(1), "TMPDIR={shown}");
+        assert_eq!(
+            stderr(&output),
+            format!(
+                "{WARNING}\nerror: `{}` cannot be a test directory\n  the system's temporary directory `{shown}` is `/`, relative, or the home directory or one of its parents; check `TMPDIR`\n",
+                dir.path().display()
+            ),
+            "TMPDIR={shown}"
+        );
+    }
+}
+
 /// Compiles the guard of `src/real_directories_guard.rs` on its own with
 /// `rustc`, with the feature turned on, and returns whether it compiles.
 fn guard_compiles(dir: &TestDir, options: &[&str]) -> bool {

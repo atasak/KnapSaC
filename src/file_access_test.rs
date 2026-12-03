@@ -396,10 +396,74 @@ fn a_failed_git_command_is_an_error_with_its_output() {
             .arg(dir.join("missing"))
             .args(["rev-parse", "HEAD"]),
     );
-    match result {
-        Err(FileAccessError::GitFailed { stderr, .. }) => assert!(!stderr.is_empty()),
+    let error = result.unwrap_err();
+    let message = error.to_string();
+    assert!(!message.contains('\n'), "{message}");
+    match &error {
+        FileAccessError::GitFailed { stderr, .. } => {
+            assert!(!stderr.is_empty());
+            assert!(
+                !message.contains(stderr.lines().next().unwrap()),
+                "{message}"
+            );
+            assert_eq!(error.details(), stderr.lines().collect::<Vec<_>>());
+        }
         other => panic!("{other:?}"),
     }
+}
+
+#[test]
+fn a_failed_rename_names_both_paths() {
+    let dir = TestDir::new();
+    let from = dir.join("missing");
+    let to = dir.join("new");
+    let error = rename(&from, &to).unwrap_err();
+    match &error {
+        FileAccessError::Rename { from: f, to: t, .. } => {
+            assert_eq!(f, &from);
+            assert_eq!(t, &to);
+        }
+        other => panic!("{other:?}"),
+    }
+    let message = error.to_string();
+    assert!(message.contains(&from.display().to_string()), "{message}");
+    assert!(message.contains(&to.display().to_string()), "{message}");
+}
+
+#[test]
+fn an_unsafe_temporary_directory_is_refused() {
+    let dir = TestDir::new();
+    let home = dir.dir("home");
+    for (temp_dir, home) in [
+        (Path::new("/"), None),
+        (Path::new("/"), Some(home.as_path())),
+        (Path::new("."), None),
+        (Path::new("tmp"), Some(home.as_path())),
+        (home.as_path(), Some(home.as_path())),
+        (dir.path(), Some(home.as_path())),
+    ] {
+        assert!(
+            matches!(
+                check_temp_dir(temp_dir, home),
+                Err(NotATestDir::UnsafeTempDir { .. })
+            ),
+            "`{}` with home {home:?} was accepted",
+            temp_dir.display()
+        );
+    }
+}
+
+#[test]
+fn a_temporary_directory_beside_the_home_directory_is_accepted() {
+    let dir = TestDir::new();
+    let home = dir.dir("home");
+    let temp_dir = dir.dir("tmp");
+    assert_eq!(check_temp_dir(&temp_dir, Some(&home)).unwrap(), temp_dir);
+    assert_eq!(check_temp_dir(&temp_dir, None).unwrap(), temp_dir);
+    // Inside the home directory is allowed, as with `TMPDIR=~/tmp`.
+    let inner = home.join("tmp");
+    create_dir(&inner).unwrap();
+    assert_eq!(check_temp_dir(&inner, Some(&home)).unwrap(), inner);
 }
 
 #[test]

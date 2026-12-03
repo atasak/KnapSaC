@@ -1,8 +1,25 @@
-use std::panic::catch_unwind;
+use std::panic::{UnwindSafe, catch_unwind};
 use std::path::Path;
 
 use crate::file_access::{git_command, is_test_dir, read_to_string, repository_root, run_git};
 use crate::testing::TestDir;
+
+/// Runs `f`, which must panic with a message that contains `expected`.
+fn assert_panics_with<T>(f: impl FnOnce() -> T + UnwindSafe, expected: &str) {
+    let payload = match catch_unwind(f) {
+        Ok(_) => panic!("no panic, expected one with `{expected}`"),
+        Err(payload) => payload,
+    };
+    let message = payload
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| payload.downcast_ref::<&str>().copied())
+        .unwrap_or_default();
+    assert!(
+        message.contains(expected),
+        "the panic `{message}` does not contain `{expected}`"
+    );
+}
 
 #[test]
 fn a_test_dir_is_in_the_set_while_it_exists() {
@@ -28,8 +45,7 @@ fn each_test_dir_is_new() {
 fn a_name_that_is_not_a_single_name_is_refused() {
     let dir = TestDir::new();
     for name in ["", ".", "..", "a/b", "../a", "/a", "a/", "./a"] {
-        let result = catch_unwind(|| dir.join(name));
-        assert!(result.is_err(), "`{name}` was accepted");
+        assert_panics_with(|| dir.join(name), &format!("`{name}` is not a single name"));
     }
     assert_eq!(dir.join("a"), dir.path().join("a"));
 }
@@ -42,7 +58,7 @@ fn files_and_directories_are_made_inside() {
     assert_eq!(read_to_string(&file).unwrap(), "contents\n");
     let sub = dir.dir("sub");
     assert!(sub.is_dir());
-    assert!(catch_unwind(|| dir.file("file", "again")).is_err());
+    assert_panics_with(|| dir.file("file", "again"), "`file` already exists");
 }
 
 fn git_output(git_dir: &Path, arguments: &[&str]) -> String {
@@ -124,7 +140,10 @@ fn an_empty_repository_commit_is_allowed() {
 #[test]
 fn a_file_path_with_dot_dot_is_refused_in_a_commit() {
     let dir = TestDir::new();
-    let result = catch_unwind(|| dir.repository("repository", &[("../escape", "x")]));
-    assert!(result.is_err());
-    assert!(!dir.path().parent().unwrap().join("escape").exists());
+    assert_panics_with(
+        || dir.repository("repository", &[("../escape", "x")]),
+        "`../escape` is not a relative path",
+    );
+    // The file would be beside the repository, in the test directory.
+    assert!(!dir.path().join("escape").exists());
 }

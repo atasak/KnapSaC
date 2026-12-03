@@ -33,8 +33,7 @@ fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Prints an error in the form of the design: the `error:` line, followed by
-/// its causes, indented.
+/// Prints an error in the form of the design.
 #[cfg_attr(
     feature = "real-directories",
     expect(
@@ -43,10 +42,30 @@ fn main() -> ExitCode {
     )
 )]
 fn report(error: &knapsac::Error) {
-    eprintln!("error: {error}");
+    eprint!("{}", error_text(error));
+}
+
+/// An error in the form of the design: the `error:` line, followed by its
+/// details and its causes, indented.
+#[cfg_attr(
+    feature = "real-directories",
+    expect(
+        dead_code,
+        reason = "only the check of KNAPSAC_TEST_DIR reports errors yet"
+    )
+)]
+fn error_text(error: &knapsac::Error) -> String {
+    let mut text = format!("error: {error}\n");
+    for line in error.details() {
+        text += &format!("  {line}\n");
+    }
     let mut cause = error.source();
     while let Some(error) = cause {
-        eprintln!("  {error}");
+        text += &format!("  {error}\n");
         cause = error.source();
     }
+    text
 }
+
+#[cfg(test)]
+mod main_test;

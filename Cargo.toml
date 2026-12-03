@@ -12,7 +12,9 @@ clap = { version = "4.6.10", features = ["derive"] }
 thiserror = "2.0.21"
 
 [dev-dependencies]
-proptest = "1.11.0"
+# Without the default features, which pull in `rusty-fork`, `tempfile` and
+# `wait-timeout` for forking and timeouts that KnapSaC does not use.
+proptest = { version = "1.11.0", default-features = false, features = ["std", "bit-set"] }
 
 [features]
 # Turns off restricted file access, for a build for real use. It cannot be

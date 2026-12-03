@@ -16,7 +16,7 @@ it still runs the others. The output of each check goes to
 | Links | `python3 dev/scripts/check_links.py`: the links and their `#section` parts in `doc/`, `CLAUDE.md` and the skills, and the paths in backticks in `CLAUDE.md` and the skills. It reports links with a title, links in angle brackets and reference links as unsupported. Every page must be in `doc/SUMMARY.md`, and each procedure must have its own skill that names the correct page. The start of the script describes the exact rules |
 | Session start hook | `node --test .claude/helpers/current-step.test.cjs` |
 | Book | `mdbook build doc`, which also needs `mdbook-mermaid` (see [Building the docs](../docs.md#setup)) |
-| Formatting | `cargo fmt --all -- --check` |
+| Formatting | `cargo fmt -- --check` |
 | Clippy | `cargo clippy --all-targets -- -D warnings` |
 | Build | `cargo build` |
 | API documentation | `cargo doc --no-deps`, without warnings |

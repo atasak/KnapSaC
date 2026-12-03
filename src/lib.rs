@@ -30,3 +30,13 @@ pub enum Error {
     #[error(transparent)]
     FileAccess(#[from] file_access::FileAccessError),
 }
+
+impl Error {
+    /// The lines that the program prints below the `error:` line, before the
+    /// causes, such as the output of a failed command.
+    pub fn details(&self) -> Vec<&str> {
+        match self {
+            Error::FileAccess(error) => error.details(),
+        }
+    }
+}

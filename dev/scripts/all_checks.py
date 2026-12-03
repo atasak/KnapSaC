@@ -46,7 +46,7 @@ def checks():
         Check("links", [python, "dev/scripts/check_links.py"]),
         Check("hook tests", ["node", "--test", ".claude/helpers/current-step.test.cjs"]),
         Check("book", ["mdbook", "build", "doc"]),
-        Check("formatting", ["cargo", "fmt", "--all", "--", "--check"]),
+        Check("formatting", ["cargo", "fmt", "--", "--check"]),
         Check(
             "clippy",
             ["cargo", "clippy", "--all-targets", "--", "-D", "warnings"],

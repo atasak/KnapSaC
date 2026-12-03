@@ -6,6 +6,7 @@
       <sourceFolder url="file://$MODULE_DIR$/src/lib/src" isTestSource="false" />
       <sourceFolder url="file://$MODULE_DIR$/src/tool/src" isTestSource="false" />
       <sourceFolder url="file://$MODULE_DIR$/src/test_support/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/tests" isTestSource="true" />
       <sourceFolder url="file://$MODULE_DIR$/src" isTestSource="false" />
       <sourceFolder url="file://$MODULE_DIR$/src" isTestSource="false" />
       <sourceFolder url="file://$MODULE_DIR$/src" isTestSource="false" />

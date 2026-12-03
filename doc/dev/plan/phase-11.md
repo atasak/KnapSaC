@@ -81,7 +81,7 @@ one is missing.
 
 - [x] **Full review** (*Procedures* in doc/dev/claude.md).
 
-- [ ] 11I1: **Fixes from the full review** (3D11; after 3I7). The fixes R5, R6,
+- [x] 11I1: **Fixes from the full review** (3D11; after 3I7). The fixes R5, R6,
   R8 and R9 of the full review, and the files around the checks:
     - `FileAccessError::GitFailed` gets a message without `git`'s output, and
       keeps the standard error as details that `report` in `main.rs` prints

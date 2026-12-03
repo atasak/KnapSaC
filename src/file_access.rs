@@ -85,8 +85,9 @@ pub enum FileAccessError {
     /// The `git` program cannot be started.
     #[error("cannot run `git`, which KnapSaC needs")]
     GitMissing(#[source] io::Error),
-    /// A `git` command failed.
-    #[error("`{command}` failed ({status}): {stderr}")]
+    /// A `git` command failed. Its standard error is not in the message, but
+    /// in the [details](FileAccessError::details).
+    #[error("`{command}` failed ({status})")]
     GitFailed {
         /// The command with its arguments.
         command: String,
@@ -95,6 +96,29 @@ pub enum FileAccessError {
         /// What `git` wrote on standard error.
         stderr: String,
     },
+    /// Renaming a file or directory failed.
+    #[error("cannot rename `{}` to `{}`", from.display(), to.display())]
+    Rename {
+        /// The path as it was given.
+        from: PathBuf,
+        /// The new path as it was given.
+        to: PathBuf,
+        /// The error of the operation.
+        #[source]
+        source: io::Error,
+    },
+}
+
+impl FileAccessError {
+    /// The lines that the program prints below the `error:` line, before the
+    /// causes: the standard error of a failed `git` command, and nothing for
+    /// the other errors.
+    pub fn details(&self) -> Vec<&str> {
+        match self {
+            FileAccessError::GitFailed { stderr, .. } => stderr.lines().collect(),
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// Why a directory cannot be a test directory.
@@ -109,6 +133,16 @@ pub enum NotATestDir {
     /// The path is not a directory.
     #[error("it is not a directory")]
     NotADirectory,
+    /// The system's temporary directory cannot hold test directories,
+    /// because real directories would then count as temporary.
+    #[error(
+        "the system's temporary directory `{}` is `/`, relative, or the home directory or one of its parents; check `TMPDIR`",
+        temp_dir.display()
+    )]
+    UnsafeTempDir {
+        /// The temporary directory, resolved if it is absolute.
+        temp_dir: PathBuf,
+    },
     /// The directory is not inside the system's temporary directory.
     #[error("it is not inside the system's temporary directory `{}`", temp_dir.display())]
     OutsideTempDir {
@@ -137,8 +171,9 @@ fn test_dirs() -> MutexGuard<'static, Vec<PathBuf>> {
 /// Adds a directory to the set of test directories, and returns it resolved.
 ///
 /// The directory must be an absolute path to an existing directory, inside the
-/// system's temporary directory ([`std::env::temp_dir`]), and no Git
-/// repository may contain it.
+/// system's temporary directory ([`std::env::temp_dir`], from `TMPDIR`), and
+/// no Git repository may contain it. The temporary directory itself must be
+/// absolute, and must not be `/`, the home directory or one of its parents.
 #[cfg(not(feature = "real-directories"))]
 pub fn add_test_dir(path: &Path) -> Result<PathBuf, FileAccessError> {
     let refuse = |reason| FileAccessError::NotATestDir {
@@ -152,7 +187,7 @@ pub fn add_test_dir(path: &Path) -> Result<PathBuf, FileAccessError> {
     if !resolved.is_dir() {
         return Err(refuse(NotATestDir::NotADirectory));
     }
-    let temp_dir = fs::canonicalize(env::temp_dir()).unwrap_or_else(|_| env::temp_dir());
+    let temp_dir = check_temp_dir(&env::temp_dir(), env::home_dir().as_deref()).map_err(refuse)?;
     if resolved == temp_dir || !resolved.starts_with(&temp_dir) {
         return Err(refuse(NotATestDir::OutsideTempDir { temp_dir }));
     }
@@ -167,6 +202,25 @@ pub fn add_test_dir(path: &Path) -> Result<PathBuf, FileAccessError> {
         }));
     }
     test_dirs().push(resolved.clone());
+    Ok(resolved)
+}
+
+/// Checks the system's temporary directory, and returns it resolved: it must
+/// be absolute, and must not be `/`, the home directory `home` or one of its
+/// parents. Otherwise a wrong `TMPDIR` would let real directories count as
+/// temporary.
+#[cfg(not(feature = "real-directories"))]
+pub(crate) fn check_temp_dir(temp_dir: &Path, home: Option<&Path>) -> Result<PathBuf, NotATestDir> {
+    if !temp_dir.is_absolute() {
+        return Err(NotATestDir::UnsafeTempDir {
+            temp_dir: temp_dir.to_path_buf(),
+        });
+    }
+    let resolved = fs::canonicalize(temp_dir).unwrap_or_else(|_| temp_dir.to_path_buf());
+    let home = home.map(|home| fs::canonicalize(home).unwrap_or_else(|_| home.to_path_buf()));
+    if resolved.parent().is_none() || home.is_some_and(|home| home.starts_with(&resolved)) {
+        return Err(NotATestDir::UnsafeTempDir { temp_dir: resolved });
+    }
     Ok(resolved)
 }
 
@@ -335,7 +389,11 @@ pub fn remove_dir_all(path: &Path) -> Result<(), FileAccessError> {
 pub fn rename(from: &Path, to: &Path) -> Result<(), FileAccessError> {
     check_path(from)?;
     check_path(to)?;
-    fs::rename(from, to).map_err(io_error("rename", from))
+    fs::rename(from, to).map_err(|source| FileAccessError::Rename {
+        from: from.to_path_buf(),
+        to: to.to_path_buf(),
+        source,
+    })
 }
 
 /// The entries of a directory, sorted, after the check.
