@@ -54,7 +54,6 @@
       "Bash(git switch * --discard-changes *)",
       "Bash(git stash)",
       "Bash(git stash -*)",
-      "Bash(git stash push *)",
       "Bash(git stash save *)",
       "Bash(git stash pop *)",
       "Bash(git stash drop:*)",
