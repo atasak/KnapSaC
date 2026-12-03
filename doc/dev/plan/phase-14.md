@@ -12,7 +12,7 @@ for PubGrub, which 14D1 makes.
   turns its reports into them. Record the choice in the
   [conventions](../conventions.md). *Done when:* the conventions name the crate
   and why, and 14I1 matches it.
-- [ ] 14D2: **Findings of the design check** (10D5, 14D1). Settle in the
+- [x] 14D2: **Findings of the design check** (10D5, 14D1). Settle in the
   design and the [conventions](../conventions.md#the-crate) what the design
   check found:
   a release with a path, `branch` or `rev` dependency is not valid and is
@@ -59,7 +59,8 @@ for PubGrub, which 14D1 makes.
   yet. *Done when:* tests with local repositories show each
   example of a conflict in the design except module clashes, with two Git URLs
   instead of the index in the first example of another source (16I2 tests the
-  index), a requirement that no known version fits, a choice that needs
+  index), a requirement that no known version fits, also with every fitting
+  version skipped, a choice that needs
   backtracking, a pre-release that is chosen only when required, a skipped
   version without a `KnapSaC.toml` with its warning, a `v<version>` tag of
   another root package skipped without a warning, a `<name>-v<version>` tag
@@ -68,9 +69,12 @@ for PubGrub, which 14D1 makes.
   forms on one commit locked with the `<name>-v<version>` tag, a source decided
   by the project, two path dependencies with different `branch` values giving
   the error for another source, a branch and a `rev` dependency, a release with
-  a path dependency skipped with its warning, a skipped tag warned about once
-  when the choice backtracks, and a dependency of a Git package back on the
-  project; and
+  a path dependency skipped with its warning, a branch dependency whose
+  `KnapSaC.toml` has a path dependency giving its error, a skipped tag warned
+  about once when the choice backtracks, a skipped version left out of a
+  printed range, the warning for an unchecked requirement only for a version
+  in the result, and a dependency of a Git package back on the project with
+  its warning; and
   property tests check that every result fits all requirements.
 - [ ] 14I2: **Module clashes between packages** (10D2, 10D5, 10D18, 10D21, 14D2; after 14I1,
   13I3). On every build, after choosing the versions or finding that the lock
@@ -95,8 +99,9 @@ for PubGrub, which 14D1 makes.
   prints given settings, also for a tree with the variant, a tree without it,
   and an extension other than `.so`, a module `array` against a tree of
   `Array`, and a module `SacPrelude`; that a missing tree directory and empty
-  and relative entries in the paths are skipped; that a `-C` value with `/` or
-  `..` and a target name such as `../x` are refused; that the call runs in an
+  and relative entries in the paths are skipped; that a `-C` value with `/`,
+  `..` or, except for `VARIANT`, an empty one, and a target name such as `../x`
+  are refused; that the call runs in an
   empty directory that is removed afterwards;
   and a test that uses the real `sac2c` finds its own modules, or is skipped
   with a clear message if it is not installed.
@@ -125,7 +130,8 @@ for PubGrub, which 14D1 makes.
   and is accepted by `knapsac update <name>`, that a locked tag that is gone
   while its commit is in the cache gives the error when choosing again, that
   `knapsac update <name>` gives the error with the packages that would also
-  have to change, that a `dependencies` list changed by hand makes the lock
+  have to change and the command that changes them, that naming the project
+  or a path dependency changes nothing, that a `dependencies` list changed by hand makes the lock
   file not fit, and that checking the lock file
   with every locked version in the cache does not contact the remote, that
   `knapsac update` waits for another process that holds `target/build.lock`

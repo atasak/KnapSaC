@@ -263,9 +263,11 @@ A dependency comes from one of three places:
 - **A path dependency** is used as it is on disk, with no version. It must have
   its own `KnapSaC.toml`.
 - **Only the project and its path dependencies may have path dependencies, or
-  Git dependencies with `branch` or `rev`.** A package from the index or from
-  Git with one of these is an error: a path would not exist on another machine,
-  and a released package must give its users versions. Packages in one
+  Git dependencies with `branch` or `rev`.** A version of a package from the
+  index or from Git with one of these is not a valid release, and is
+  [skipped with a warning](versions-and-lock-file.md#versions-are-tags); a Git
+  dependency on a branch or commit with one is an error: a path would not exist
+  on another machine, and a released package must give its users versions. Packages in one
   repository that depend on each other do so through the index or through Git,
   with a version.
 - **Exactly one of** `git`, `relative-path` and `absolute-path` may be given,

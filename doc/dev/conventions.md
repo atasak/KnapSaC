@@ -42,6 +42,17 @@ Reviews check new and changed code against this page.
   form, which is harder to turn into the design's. It is used like this:
     - **A package is its name and its source.** Versions are
       `semver::Version`, and sets of versions are `Ranges<semver::Version>`.
+    - **A package without versions has one, `0.0.0`,** which is never
+      printed: the project, a path dependency and a Git dependency with
+      `branch` or `rev`. Every requirement on such a package is the full set.
+    - **`get_dependencies` applies the project's sources.** A dependency on a
+      name that the project declares becomes a dependency on the project's
+      package for that name, and one on the project's own name a dependency on
+      the project. The requirement is converted with the versions of that
+      source; for a source without versions, it is the full set, and
+      `get_dependencies` records the unchecked requirement with the depending
+      package and version. After a successful choice, KnapSaC prints the
+      warnings of the records whose package and version are in the result.
     - **A requirement becomes the set of the package's known versions that
       `VersionReq::matches` accepts**, so that pre-releases follow `semver`'s
       rule exactly, which intervals cannot express. So the versions of a
@@ -50,7 +61,16 @@ Reviews check new and changed code against this page.
       locked version first if it is in the set, then from the highest down. It
       reads the manifest entry of each one, skips a version that is not valid
       with its warning, and returns an error for two tags of one version on
-      different commits. `pubgrub` never sees a skipped version.
+      different commits. `pubgrub` never sees a skipped version. Skipped
+      versions are remembered for the whole command, so that each tag is
+      warned about once, and so that printed ranges leave them out. With
+      `knapsac update <name>`, the set of every other locked package is only
+      its locked version.
+    - **An empty set** after converting a requirement, or one whose versions
+      were all skipped, gives the error for a requirement that
+      [no known version fits](../design/versions-and-lock-file.md#no-known-version-fits),
+      which the walk of the tree recognizes as a requirement on a set without
+      versions that `pubgrub` could try.
     - **KnapSaC writes the reports itself.** It calls `collapse_no_versions`
       and walks the tree, instead of using `DefaultStringReporter`. The text of
       each requirement comes from a table that `get_dependencies` fills, and a

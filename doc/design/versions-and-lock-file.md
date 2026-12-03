@@ -42,6 +42,10 @@ of [Semantic Versioning 2.0](https://semver.org/):
     - **A `KnapSaC.toml` that cannot be read**, because of a failure of the
       disk or the network, is an error, not a reason to skip the version. The
       error says nothing about the release, which may be fine.
+    - **A package with a path dependency, or a Git dependency with `branch` or
+      `rev`,** is not a valid release (see
+      [the configuration file](configuration-file.md#dependencies)), so the
+      version is skipped with a warning too.
 
   The warning names the tag and the reason. A maintainer's broken release
   therefore does not block every developer:
@@ -49,10 +53,14 @@ of [Semantic Versioning 2.0](https://semver.org/):
   ```text
   warning: skipping fft2d-v0.3.3 of https://gitlab.com/sac/numerics.git: the root KnapSaC.toml does not list fft2d
   warning: skipping v0.3.4 of https://gitlab.com/sac/fft.git: the root has no KnapSaC.toml
+  warning: skipping v0.3.5 of https://gitlab.com/sac/fft.git: its KnapSaC.toml has a path dependency on utils
   ```
 
-  KnapSaC only reads the `KnapSaC.toml` of the versions that it
-  [tries](#choosing-versions), so it only warns about those.
+  The last form says "a dependency on a branch" or "a dependency on a commit"
+  for `branch` and `rev`. KnapSaC only reads the `KnapSaC.toml` of the versions
+  that it [tries](#choosing-versions), so it only warns about those. It warns
+  about each tag at most once per command, also when it tries a version again
+  after backtracking.
 - **Two tags for one version of one package on different commits are an
   error**, such as `v1.2.3` and `fft-v1.2.3` when `fft` is in the root. The
   error names both tags and their commits. KnapSaC only checks this for a
@@ -106,6 +114,11 @@ blas = { git = "https://gitlab.com/sac/numerics.git", rev = "3147391d946bb4b6c68
 - **Such a package has no version.** Requirements of other packages on it are
   not checked, and KnapSaC prints a warning that names them (see
   [where a package comes from](#where-a-package-comes-from)).
+- **Its own dependencies follow the rules for releases.** It is a package from
+  Git, so a path dependency or a Git dependency with `branch` or `rev` in its
+  `KnapSaC.toml` is an error. It has only one commit, so unlike a version from a
+  tag it cannot be skipped. The error names the package, its commit and the
+  dependency.
 
 ## Where a package comes from
 
@@ -119,6 +132,19 @@ name: the index, one Git repository, or one path.
   For those, the requirements of other packages are not checked, and KnapSaC
   prints a warning that names them. So a developer can replace a package deep
   in the tree with a local copy that has a fix, as Cargo's `[patch]` does.
+- **A dependency on the project's own name is the project**, whatever source
+  it declares. The project has no version, so its requirement is not checked
+  either, with the same warning.
+- **The warning** names the package that has the requirement, with its
+  version, and the source that the project uses. KnapSaC prints it after the
+  versions are chosen, only for packages in the result, so a version that was
+  tried and then left does not cause it:
+
+  ```text
+  warning: solvers 1.0.0 requires fft ^0.3, which is not checked: matrix uses fft from ../fft
+  warning: viewer 0.2.0 requires plot ^1.0, which is not checked: matrix uses plot from https://github.com/someone/plot.git, branch main
+  warning: solvers 1.0.0 requires matrix ^2.0, which is not checked: matrix is the project
+  ```
 - **Otherwise, all declarations of a name must agree.** Two path dependencies
   of the project that give different sources, or two packages from the index or
   Git that do, are an [error](#another-source). KnapSaC finds it after
@@ -277,7 +303,9 @@ or through other packages:
   [conventions](../dev/conventions.md#the-crate) name the crate.
 - **A version that is not valid is skipped before it is tried**, with its
   warning, such as a tag whose commit has no `KnapSaC.toml` or does not
-  contain the package. It never appears in a conflict report.
+  contain the package. It never appears in a conflict report, also not in a
+  range of versions such as `1.2.0 to 1.4.1`, which only counts the versions
+  that were not found to be skipped.
 - **Two tags of one version on different commits** are an
   [error](#versions-are-tags) only when KnapSaC tries that version.
 - **Locked versions are preferred.** A package that is in the lock file keeps
@@ -307,6 +335,9 @@ or through other packages:
 - the `dir` of every package from the index or Git is the directory that the
   root `KnapSaC.toml` at its commit gives for its name, read from the
   [manifest entry](central-cache.md#reading-the-configuration-of-a-version);
+- the `dependencies` of every package in the lock file are the names that its
+  `KnapSaC.toml` declares, at the locked commit or on disk for a path
+  dependency;
 - every package in the lock file is still needed.
 
 The `dir` is found again rather than trusted, because the lock file can change
@@ -359,6 +390,30 @@ knapsac update [<name>...] [--dry-run]
 | `knapsac update <name>...` | Choose these packages again, and add packages that they now need. Every other package keeps its locked version. If that is not possible, the error names the packages that would also have to change. |
 | `--dry-run` | Show the changes, but do not write the lock file. |
 
+- **With names, every other locked package is offered only its locked
+  version.** Packages that are not in the lock file are offered all their
+  versions. If no choice fits, the error is the [conflict](#conflicts) report,
+  followed by the command that would also choose the locked packages in it
+  again:
+
+  ```text
+  error: no version of fft fits all requirements
+    matrix depends on fft ^0.3
+    blas 1.5.0 depends on fft ^0.4
+    So matrix cannot use blas 1.5.0 together with fft ^0.3.
+    To change these too, run `knapsac update blas fft`.
+  ```
+
+- **Each name must be a package in the build:** in the lock file, or, without
+  one, in the result. Otherwise it is an error before anything is written:
+
+  ```text
+  error: fftw is not a package in the build of matrix
+  ```
+
+  Naming the project or a path dependency is allowed, and changes nothing,
+  because they have no version.
+
 - **It prints each change:**
 
   ```text
@@ -389,6 +444,12 @@ contacting the remote, and notices nothing.
 If a locked tag no longer exists and the version is not in the cache, the error
 says so and suggests `knapsac update <name>` too.
 
+**Choosing again** after the lock file no longer fits lists the tags of every
+locked package that it keeps. A locked tag that moved or is gone then gives the
+same errors, also when the locked commit is in the cache. Only `knapsac update`
+without names, or `knapsac update` with the package's name, accepts it: it then
+uses the new commit of the tag, or chooses another version.
+
 ## Conflicts
 
 Every conflict is an error that stops the command before anything is built.
@@ -402,6 +463,24 @@ error: no version of fft fits all requirements
   matrix depends on blas ^1.2
   blas 1.2.0 to 1.4.1 depend on fft ^0.4
   So matrix cannot use blas ^1.2 together with fft ^0.3.
+```
+
+### No known version fits
+
+A requirement that none of the package's known versions fits is an error with
+the versions that exist, as a count and a range:
+
+```text
+error: no version of fft fits ^0.5
+  matrix → solvers depends on fft ^0.5
+  https://gitlab.com/sac/fft.git has 12 versions, 0.1.0 to 0.3.4
+```
+
+A repository without versions gives `has no versions`. If versions fit, but
+all of them were [skipped](#versions-are-tags), a last line says so:
+
+```text
+  0.5.0 and 0.5.1 fit, but were skipped (see the warnings above)
 ```
 
 ### Another source
@@ -431,7 +510,9 @@ error: two sources for package plot
 packages in one build must not contain a module with the same name. KnapSaC
 knows the modules of a package from its
 [library](configuration-file.md#library) when its source code is in the
-cache, and checks this after choosing the versions.
+cache. It checks this on every build, after choosing the versions or finding
+that the lock file fits, because a path dependency can get a new module while
+the lock file still fits.
 
 **Names are compared without case**, as within one package: `Fft` and `FFT`
 clash too, because on a file system that ignores case their trees and
@@ -462,7 +543,12 @@ KnapSaC:
    these directories, except `.`, which
    [building](building-and-running.md) keeps empty. `<variant>` is `VARIANT`
    and `<ext>` is `TREE_DLLEXT`. Trees without the variant are listed too,
-   because `sac2c` [falls back](sac-compiler-integration.md#targets) to them;
+   because `sac2c` [falls back](sac-compiler-integration.md#targets) to them.
+   `TREEPATH` and `SAC_TREE_PATH` are split on `:`. Empty and relative entries
+   are left out, because `sac2c` runs in an
+   [empty directory](building-and-running.md#the-working-directory), where they
+   find nothing, and a directory that does not exist is skipped, all without a
+   warning;
 3. adds the [compiler's own modules](sac-compiler-integration.md#the-compilers-own-modules),
    `sacprelude` and `rterror`, and their forms with `_d`.
 
@@ -478,6 +564,14 @@ error: module Array in package mathx is also found by sac2c
 
 This check happens when building, not when choosing versions, because it
 depends on the machine and not on the lock file.
+
+`TARGET_ENV`, `SBI`, `VARIANT` and `TREE_DLLEXT` become parts of paths, so a
+value that contains `/` or is `..` is an error that names the setting and its
+value, and so is an empty value, except for `VARIANT`:
+
+```text
+error: sac2c -t seq -C SBI gives "../seq", which cannot be part of a path
+```
 
 ### Cycles
 
