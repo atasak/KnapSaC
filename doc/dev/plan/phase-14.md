@@ -115,7 +115,7 @@ for PubGrub, which 14D1 makes.
   with an error that names both, and a dependency on a package with only an
   executable, and a module added to a path dependency while the lock file
   fits.
-- [ ] 14I4: **Modules that `sac2c` finds** (10D2, 10D5, 10D21, 14D2; after 14I2). Find the
+- [x] 14I4: **Modules that `sac2c` finds** (10D2, 10D5, 10D21, 14D2; after 14I2). Find the
   modules that `sac2c` finds through `sac2crc`, and the compiler's own modules,
   as the design describes, and fail if a package or the project has a module
   with one of their names, compared without case. List the directories through

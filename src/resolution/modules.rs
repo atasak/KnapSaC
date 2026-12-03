@@ -6,7 +6,9 @@
 //! module while the lock file still fits. It finds the modules of every
 //! package in the lock file, from its library, and fails if two packages
 //! contain a module with the same name, compared without case, or if a
-//! dependency has no library.
+//! dependency has no library. [`check_found_modules`] then fails if one of
+//! these modules has the name of a module that `sac2c` finds itself (see "A
+//! module that `sac2c` finds itself" there).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -22,6 +24,7 @@ use crate::manifest::lock_file::{LockFile, PackageKind, Reference};
 use crate::output::Output;
 use crate::project::dependency::path_package;
 use crate::project::library::find_modules;
+use crate::sac2c::{FoundModule, FoundModules};
 
 /// A package in a build, with its modules.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,18 +88,7 @@ pub fn check_modules(
     cache: &Cache,
     output: &Output,
 ) -> Result<BTreeMap<PackageName, BuildPackage>, ResolutionError> {
-    let chains = shortest_chains(&project.name, |name| {
-        lock.packages
-            .get(name)
-            .map(|package| package.dependencies.iter().cloned().collect())
-            .unwrap_or_default()
-    });
-    let chain = |name: &PackageName| {
-        chains
-            .get(name)
-            .cloned()
-            .unwrap_or_else(|| vec![name.to_string()])
-    };
+    let chain = chains(project, lock);
     // The packages nearest to the project first, so that an error names the
     // nearest one.
     let mut names: Vec<&PackageName> = lock.packages.keys().collect();
@@ -135,6 +127,71 @@ pub fn check_modules(
     }
     check_clashes(lock, &packages, &chain)?;
     Ok(packages)
+}
+
+/// The shortest chain of packages in `lock` from the project to each
+/// package, such as `["matrix", "solvers", "fft"]`.
+fn chains(project: &Package, lock: &LockFile) -> impl Fn(&PackageName) -> Vec<String> {
+    let chains = shortest_chains(&project.name, |name| {
+        lock.packages
+            .get(name)
+            .map(|package| package.dependencies.iter().cloned().collect())
+            .unwrap_or_default()
+    });
+    move |name: &PackageName| {
+        chains
+            .get(name)
+            .cloned()
+            .unwrap_or_else(|| vec![name.to_string()])
+    }
+}
+
+/// Fails if a module of a package in `packages`, which [`check_modules`]
+/// found for the project `project` with the versions `lock`, also in the
+/// project itself, has the name of a module that `sac2c` finds itself
+/// (`found`, from [`Sac2c::found_modules`](crate::sac2c::Sac2c::found_modules)),
+/// compared without case (see "A module that `sac2c` finds itself" in
+/// `doc/design/versions-and-lock-file.md`). The error is
+/// [`ResolutionError::FoundBySac2c`], for the module of the package nearest
+/// to the project, and of those the lowest name.
+///
+/// This runs when building, not when choosing versions, because it depends
+/// on the machine and not on the lock file.
+pub fn check_found_modules(
+    project: &Package,
+    lock: &LockFile,
+    packages: &BTreeMap<PackageName, BuildPackage>,
+    found: &FoundModules,
+) -> Result<(), ResolutionError> {
+    let chain = chains(project, lock);
+    let mut names: Vec<&PackageName> = packages.keys().collect();
+    names.sort_by_key(|name| (chain(name).len(), *name));
+    for name in names {
+        for (module, file) in &packages[name].modules {
+            let Some(found_module) = found.find(module) else {
+                continue;
+            };
+            let left = format!("{}, {file}", describe(lock, name));
+            let right = format!("({})", chain(name).join(" → "));
+            let loads = match found_module {
+                FoundModule::Tree(tree) => format!("sac2c would load {}", tree.path.display()),
+                FoundModule::Own(own) => {
+                    format!("sac2c loads its own module {own} for every program")
+                }
+            };
+            let advice = if *name == project.name {
+                "Rename the module.".to_string()
+            } else {
+                format!("Ask the maintainer of {name} to rename the module.")
+            };
+            return Err(ResolutionError::FoundBySac2c {
+                module: module.clone(),
+                package: name.clone(),
+                details: vec![format!("{left}        {right}"), loads, advice],
+            });
+        }
+    }
+    Ok(())
 }
 
 /// A package whose `KnapSaC.toml` is read, and where its source code is.

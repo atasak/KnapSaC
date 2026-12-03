@@ -13,7 +13,8 @@ use crate::manifest::lock_file::{LockFile, PackageKind};
 use crate::output::Output;
 use crate::resolution::ResolutionError;
 use crate::resolution::choice::choose_versions;
-use crate::resolution::modules::{BuildPackage, check_modules};
+use crate::resolution::modules::{BuildPackage, check_found_modules, check_modules};
+use crate::sac2c::{FoundModules, Sac2c, Target};
 use crate::testing::{TestDir, no_output};
 
 /// A `KnapSaC.toml` of the package `name` with the library `dirs`, whose
@@ -118,6 +119,45 @@ impl Setup {
             &self.cache(),
             &self.output,
         )
+    }
+}
+
+impl Setup {
+    /// The modules that a stand-in for `sac2c` finds, with
+    /// `TREE_OUTPUTDIR` `<test dir>/sac2c-trees` and the trees `trees` in
+    /// it, and the directory of the trees. A test directory has room for one
+    /// stand-in.
+    fn found(&self, trees: &[&str]) -> (FoundModules, PathBuf) {
+        let output_dir = self.dir.join("sac2c-trees");
+        let tree_dir = output_dir.join("tree/host/seq");
+        file_access::create_dir_all(&tree_dir).unwrap();
+        for tree in trees {
+            write(&tree_dir.join(tree), "");
+        }
+        let sac2c = self.dir.sac2c(&[
+            ("TREE_OUTPUTDIR", output_dir.to_str().unwrap()),
+            ("TREEPATH", ""),
+            ("TARGET_ENV", "host"),
+            ("SBI", "seq"),
+            ("VARIANT", ""),
+            ("TREE_DLLEXT", ".so"),
+        ]);
+        let found = Sac2c::new(sac2c, None)
+            .found_modules(&Target::new("seq").unwrap(), &self.dir.join("work"))
+            .unwrap();
+        (found, tree_dir)
+    }
+
+    /// Checks the modules of the project `project` with the versions `lock`
+    /// against those that `sac2c` finds, `found`.
+    fn check_found(
+        &self,
+        project: &Package,
+        lock: &LockFile,
+        found: &FoundModules,
+    ) -> Result<(), ResolutionError> {
+        let packages = self.check(project, lock).unwrap();
+        check_found_modules(project, lock, &packages, found)
     }
 }
 
@@ -325,6 +365,106 @@ fn a_module_added_to_a_path_dependency_while_the_lock_file_fits_is_found() {
             "A build can use only one module called Matrix. You can:",
             "- remove or replace a dependency at the top of a chain: utils in matrix;",
             "- ask a maintainer to rename the module.",
+        ]
+    );
+}
+
+#[test]
+fn a_module_that_sac2c_finds_is_an_error_with_the_file_that_it_would_load() {
+    let setup = Setup::new();
+    let mathx = remote(&setup.dir, "mathx");
+    release(
+        &setup.dir,
+        &mathx,
+        "2.0.0",
+        &[
+            ("KnapSaC.toml", &toml("mathx", "src", &[])),
+            ("src/Array.sac", "module Array;"),
+            ("src/Mathx.sac", "module Mathx;"),
+        ],
+    );
+    let project = setup.project(&[requires("mathx", &mathx, "2")]);
+    let lock = setup.choose(&project);
+    let (found, tree_dir) = setup.found(&["libArrayTree.so", "libStdIOTree.so"]);
+    let error = setup.check_found(&project, &lock, &found).unwrap_err();
+    assert!(
+        matches!(&error, ResolutionError::FoundBySac2c { module, package, .. }
+            if module.as_str() == "Array" && package.as_str() == "mathx"),
+        "{error:?}"
+    );
+    assert_eq!(
+        error.to_string(),
+        "module Array in package mathx is also found by sac2c"
+    );
+    let loads = format!(
+        "sac2c would load {}",
+        tree_dir.join("libArrayTree.so").display()
+    );
+    assert_eq!(
+        error.details(),
+        [
+            "mathx 2.0.0, src/Array.sac        (matrix → mathx)",
+            loads.as_str(),
+            "Ask the maintainer of mathx to rename the module.",
+        ]
+    );
+
+    // Without the tree, from a stand-in in another test directory, the
+    // build is fine.
+    let setup_without = Setup::new();
+    let (found, _) = setup_without.found(&["libStdIOTree.so"]);
+    setup.check_found(&project, &lock, &found).unwrap();
+}
+
+#[test]
+fn a_module_that_sac2c_finds_is_compared_without_case() {
+    let setup = Setup::new();
+    let utils = setup.dir.dir("utils");
+    write(&utils.join("KnapSaC.toml"), &toml("utils", "src", &[]));
+    write(&utils.join("src/array.sac"), "module array;");
+    let project = setup.project(&["utils = { relative-path = \"../utils\" }".to_string()]);
+    let lock = setup.choose(&project);
+    let (found, tree_dir) = setup.found(&["libArrayTree.so"]);
+    let error = setup.check_found(&project, &lock, &found).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "module array in package utils is also found by sac2c"
+    );
+    let loads = format!(
+        "sac2c would load {}",
+        tree_dir.join("libArrayTree.so").display()
+    );
+    assert_eq!(
+        error.details(),
+        [
+            "utils, src/array.sac        (matrix → utils)",
+            loads.as_str(),
+            "Ask the maintainer of utils to rename the module.",
+        ]
+    );
+}
+
+#[test]
+fn a_module_of_the_project_with_the_name_of_the_compilers_own_module_is_an_error() {
+    let setup = Setup::new();
+    write(
+        &setup.project_dir.join("src/SacPrelude.sac"),
+        "module SacPrelude;",
+    );
+    let project = setup.project(&[]);
+    let lock = setup.choose(&project);
+    let (found, _) = setup.found(&[]);
+    let error = setup.check_found(&project, &lock, &found).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "module SacPrelude in package matrix is also found by sac2c"
+    );
+    assert_eq!(
+        error.details(),
+        [
+            "matrix, src/SacPrelude.sac        (matrix)",
+            "sac2c loads its own module sacprelude for every program",
+            "Rename the module.",
         ]
     );
 }

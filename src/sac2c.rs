@@ -1,11 +1,19 @@
 //! The SaC compiler `sac2c`: [finding it](find_sac2c) (see "Finding `sac2c`"
-//! in `doc/design/building-and-running.md`).
+//! in `doc/design/building-and-running.md`), [running it](Sac2c::run) in an
+//! empty directory (see "The working directory" there), and
+//! [the modules that it finds itself](Sac2c::found_modules) (see "A module
+//! that `sac2c` finds itself" in `doc/design/versions-and-lock-file.md`).
 
 use std::env;
 use std::ffi::{OsStr, OsString};
+use std::fmt;
+use std::io;
 use std::path::{Path, PathBuf};
+use std::process::{self, ExitStatus};
+use std::time::SystemTime;
 
-use crate::file_access::find_program;
+use crate::file_access::{self, FileAccessError, find_program, list_dir};
+use crate::manifest::identifiers::ModuleName;
 
 /// Where the `sac2c` to use was given.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,18 +54,432 @@ pub enum Sac2cError {
         /// Where it was given.
         origin: Sac2cOrigin,
     },
+    /// A target's name has a character other than an ASCII letter, a digit
+    /// or `_`, or is empty or longer than 64 characters.
+    #[error(
+        "`{name}` is not a valid target: a target's name consists of ASCII letters, digits and `_`, and is at most 64 characters long"
+    )]
+    InvalidTarget {
+        /// The name as it was given.
+        name: String,
+    },
+    /// `sac2c` cannot be started.
+    #[error("cannot run `{command}`")]
+    Start {
+        /// The command with its arguments, such as `sac2c -t seq -C SBI`.
+        command: String,
+        /// Why.
+        #[source]
+        source: io::Error,
+    },
+    /// A call of `sac2c` failed. What it wrote is not in the message, but in
+    /// the [details](Sac2cError::details).
+    #[error("`{command}` failed ({status})")]
+    Failed {
+        /// The command with its arguments.
+        command: String,
+        /// How `sac2c` exited.
+        status: ExitStatus,
+        /// What `sac2c` wrote on standard output and standard error.
+        output: String,
+    },
+    /// A call of `sac2c` wrote output that is not UTF-8.
+    #[error("`{command}` gives output that is not UTF-8")]
+    NotUtf8 {
+        /// The command with its arguments.
+        command: String,
+    },
+    /// A setting of `sac2c -C` that becomes part of a path contains `/`, is
+    /// `..`, or is empty, except for `VARIANT`.
+    #[error("{command} gives {value:?}, which cannot be part of a path")]
+    Setting {
+        /// The command with its arguments, such as `sac2c -t seq -C SBI`.
+        command: String,
+        /// The value, without the line break at the end.
+        value: String,
+    },
+    /// Creating, listing or removing a directory failed, or restricted file
+    /// access refused it.
+    #[error(transparent)]
+    FileAccess(#[from] FileAccessError),
 }
 
 impl Sac2cError {
     /// The lines that the program prints below the `error:` line: how to give
-    /// the location of `sac2c`, if none was given.
+    /// the location of `sac2c`, if none was given, and the output of a call
+    /// that failed.
     pub fn details(&self) -> Vec<&str> {
         match self {
             Sac2cError::NotInPath => {
                 vec!["Give its location with --sac2c <path> or KNAPSAC_SAC2C."]
             }
-            Sac2cError::NotFound { .. } => Vec::new(),
+            Sac2cError::Failed { output, .. } => output.lines().collect(),
+            Sac2cError::NotFound { .. }
+            | Sac2cError::InvalidTarget { .. }
+            | Sac2cError::Start { .. }
+            | Sac2cError::NotUtf8 { .. }
+            | Sac2cError::Setting { .. }
+            | Sac2cError::FileAccess(_) => Vec::new(),
         }
+    }
+}
+
+/// The longest name of a target.
+const MAX_TARGET_LENGTH: usize = 64;
+
+/// A target of `sac2c`, such as `seq` or `mt_pth` (see "Targets" in
+/// `doc/design/building-and-running.md`): ASCII letters, digits and `_`, at
+/// most 64 characters long, because it becomes part of paths.
+///
+/// ```
+/// use knapsac::sac2c::Target;
+///
+/// assert!(Target::new("default_sbi").is_ok());
+/// assert!(Target::new("../x").is_err());
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Target(String);
+
+impl Target {
+    /// Checks a target's name.
+    pub fn new(name: &str) -> Result<Self, Sac2cError> {
+        let valid = !name.is_empty()
+            && name.len() <= MAX_TARGET_LENGTH
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        if valid {
+            Ok(Target(name.to_string()))
+        } else {
+            Err(Sac2cError::InvalidTarget {
+                name: name.to_string(),
+            })
+        }
+    }
+
+    /// The name.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for Target {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// The names of the [compiler's own modules](FoundModule::Own), compared
+/// without case: the prelude and the module for run-time errors, also of a
+/// debug build of `sac2c` (see "The compiler's own modules" in
+/// `doc/design/sac-compiler-integration.md`).
+const OWN_MODULES: [&str; 4] = ["sacprelude", "rterror", "sacprelude_d", "rterror_d"];
+
+/// The `sac2c` that KnapSaC runs, with the environment variable
+/// `SAC_TREE_PATH` that it gives `sac2c` and reads itself.
+#[derive(Debug, Clone)]
+pub struct Sac2c {
+    path: PathBuf,
+    sac_tree_path: Option<OsString>,
+}
+
+impl Sac2c {
+    /// The `sac2c` at `path`, such as [`find_sac2c`] gives, which runs with
+    /// `SAC_TREE_PATH` set to `sac_tree_path`, or without it if that is
+    /// `None`. The caller reads the variable, as the library never reads the
+    /// environment itself.
+    ///
+    /// # Panics
+    ///
+    /// If `path` is not absolute, which would be a bug in KnapSaC.
+    pub fn new(path: PathBuf, sac_tree_path: Option<OsString>) -> Self {
+        assert!(
+            path.is_absolute(),
+            "the path of sac2c is not absolute: {}",
+            path.display()
+        );
+        Sac2c {
+            path,
+            sac_tree_path,
+        }
+    }
+
+    /// The path of `sac2c`.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Runs `sac2c` with `args` in `work_dir`, a new empty directory: a
+    /// leftover from an interrupted run is removed first, and the directory
+    /// is created before the call and removed after it. `sac2c` then finds
+    /// nothing in `.`, which is in its search paths. Paths in `args` must be
+    /// absolute.
+    ///
+    /// The result is what `sac2c` returned, also if it failed: the caller
+    /// checks its exit status.
+    ///
+    /// # Panics
+    ///
+    /// If `work_dir` is not absolute, which would be a bug in KnapSaC.
+    pub fn run(&self, args: &[&OsStr], work_dir: &Path) -> Result<process::Output, Sac2cError> {
+        assert!(
+            work_dir.is_absolute(),
+            "the directory for sac2c is not absolute: {}",
+            work_dir.display()
+        );
+        if file_access::symlink_metadata(work_dir).is_ok() {
+            file_access::remove_dir_all(work_dir)?;
+        }
+        file_access::create_dir_all(work_dir)?;
+        let mut command = process::Command::new(&self.path);
+        command.args(args).current_dir(work_dir);
+        match &self.sac_tree_path {
+            Some(value) => command.env("SAC_TREE_PATH", value),
+            None => command.env_remove("SAC_TREE_PATH"),
+        };
+        let result = command.output();
+        file_access::remove_dir_all(work_dir)?;
+        result.map_err(|source| Sac2cError::Start {
+            command: describe(args),
+            source,
+        })
+    }
+
+    /// The setting `name` of `sac2c -t <target> -C <name>`, without the line
+    /// break at the end, run in the empty directory `work_dir` as with
+    /// [`Sac2c::run`].
+    pub fn setting(
+        &self,
+        target: &Target,
+        name: &str,
+        work_dir: &Path,
+    ) -> Result<String, Sac2cError> {
+        let args = [
+            OsStr::new("-t"),
+            OsStr::new(target.as_str()),
+            OsStr::new("-C"),
+            OsStr::new(name),
+        ];
+        let output = self.run(&args, work_dir)?;
+        let command = describe(&args);
+        if !output.status.success() {
+            let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
+            text.push_str(&String::from_utf8_lossy(&output.stderr));
+            return Err(Sac2cError::Failed {
+                command,
+                status: output.status,
+                output: text,
+            });
+        }
+        let mut value = String::from_utf8(output.stdout).map_err(|_| Sac2cError::NotUtf8 {
+            command: command.clone(),
+        })?;
+        if value.ends_with('\n') {
+            value.pop();
+            if value.ends_with('\r') {
+                value.pop();
+            }
+        }
+        Ok(value)
+    }
+
+    /// A setting that becomes part of a path: it must not contain `/` or be
+    /// `..`, and may be empty only if `may_be_empty`.
+    fn path_part(
+        &self,
+        target: &Target,
+        name: &str,
+        may_be_empty: bool,
+        work_dir: &Path,
+    ) -> Result<String, Sac2cError> {
+        let value = self.setting(target, name, work_dir)?;
+        if value.contains('/') || value == ".." || (value.is_empty() && !may_be_empty) {
+            let args = ["-t", target.as_str(), "-C", name].map(OsStr::new);
+            return Err(Sac2cError::Setting {
+                command: describe(&args),
+                value,
+            });
+        }
+        Ok(value)
+    }
+
+    /// The modules that `sac2c` finds itself for `target`: the trees in the
+    /// directories of `TREE_OUTPUTDIR`, `SAC_TREE_PATH` and `TREEPATH`, with
+    /// and without the target's variant, and the compiler's own modules.
+    /// Each call of `sac2c` runs in the empty directory `work_dir`, as with
+    /// [`Sac2c::run`].
+    ///
+    /// `TREEPATH` and `SAC_TREE_PATH` are split on `:`. Empty and relative
+    /// entries are left out, because they find nothing in an empty
+    /// directory, and so is a directory that does not exist. The directories
+    /// are listed through [`list_dir`], which also reads outside the test
+    /// directories.
+    ///
+    /// ```
+    /// use knapsac::manifest::identifiers::ModuleName;
+    /// use knapsac::sac2c::{FoundModule, Sac2c, Target};
+    /// use knapsac::testing::TestDir;
+    ///
+    /// let dir = TestDir::new();
+    /// let trees = dir.dir("lib").join("tree/host/seq");
+    /// knapsac::file_access::create_dir_all(&trees).unwrap();
+    /// knapsac::file_access::write(&trees.join("libArrayTree.so"), "").unwrap();
+    /// let lib = dir.join("lib");
+    /// let sac2c = dir.sac2c(&[
+    ///     ("TREE_OUTPUTDIR", lib.to_str().unwrap()),
+    ///     ("TREEPATH", ""),
+    ///     ("TARGET_ENV", "host"),
+    ///     ("SBI", "seq"),
+    ///     ("VARIANT", ""),
+    ///     ("TREE_DLLEXT", ".so"),
+    /// ]);
+    /// let sac2c = Sac2c::new(sac2c, None);
+    /// let target = Target::new("seq").unwrap();
+    /// let found = sac2c.found_modules(&target, &dir.join("work")).unwrap();
+    /// let array = ModuleName::new("array").unwrap();
+    /// let Some(FoundModule::Tree(tree)) = found.find(&array) else { panic!() };
+    /// assert_eq!(tree.path, trees.join("libArrayTree.so"));
+    /// ```
+    pub fn found_modules(
+        &self,
+        target: &Target,
+        work_dir: &Path,
+    ) -> Result<FoundModules, Sac2cError> {
+        let output_dir = self.setting(target, "TREE_OUTPUTDIR", work_dir)?;
+        let tree_path = self.setting(target, "TREEPATH", work_dir)?;
+        let target_env = self.path_part(target, "TARGET_ENV", false, work_dir)?;
+        let sbi = self.path_part(target, "SBI", false, work_dir)?;
+        let variant = self.path_part(target, "VARIANT", true, work_dir)?;
+        let extension = self.path_part(target, "TREE_DLLEXT", false, work_dir)?;
+
+        // The order in which `sac2c` searches (see "The search order" in
+        // `doc/design/sac-compiler-integration.md`).
+        let mut dirs: Vec<PathBuf> = vec![PathBuf::from(output_dir)];
+        if let Some(value) = &self.sac_tree_path {
+            dirs.extend(env::split_paths(value));
+        }
+        dirs.extend(env::split_paths(&tree_path));
+        let mut seen: Vec<PathBuf> = Vec::new();
+        for dir in dirs {
+            if dir.is_absolute() && !seen.contains(&dir) {
+                seen.push(dir);
+            }
+        }
+
+        let with_variant = format!("Tree{variant}{extension}");
+        let without_variant = format!("Tree{extension}");
+        let mut trees = Vec::new();
+        for dir in seen {
+            let dir = dir.join("tree").join(&target_env).join(&sbi);
+            let entries = match list_dir(&dir) {
+                Ok(entries) => entries,
+                Err(FileAccessError::Io { source, .. })
+                    if matches!(
+                        source.kind(),
+                        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                    ) =>
+                {
+                    continue;
+                }
+                Err(error) => return Err(error.into()),
+            };
+            for entry in entries {
+                let Some(name) = entry.name.to_str() else {
+                    continue;
+                };
+                let Some(rest) = name.strip_prefix("lib") else {
+                    continue;
+                };
+                // Without a variant, both suffixes are the same, and the
+                // first gives the tree.
+                let parsed = [(&with_variant, true), (&without_variant, false)]
+                    .into_iter()
+                    .find_map(|(suffix, has_variant)| {
+                        let module = ModuleName::new(rest.strip_suffix(suffix.as_str())?).ok()?;
+                        Some((module, has_variant))
+                    });
+                if let Some((module, has_variant)) = parsed {
+                    trees.push(FoundTree {
+                        module,
+                        path: dir.join(name),
+                        has_variant,
+                        size: entry.size,
+                        modified: entry.modified,
+                    });
+                }
+            }
+        }
+        Ok(FoundModules { trees })
+    }
+}
+
+/// A call of `sac2c` as the messages show it, such as `sac2c -t seq -C SBI`.
+fn describe(args: &[&OsStr]) -> String {
+    let mut command = String::from("sac2c");
+    for arg in args {
+        command.push(' ');
+        command.push_str(&arg.to_string_lossy());
+    }
+    command
+}
+
+/// A tree that `sac2c` finds through `sac2crc`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoundTree {
+    /// The module, from the tree's file name.
+    pub module: ModuleName,
+    /// The tree, `<dir>/tree/<TARGET_ENV>/<SBI>/lib<module>Tree<variant><ext>`.
+    pub path: PathBuf,
+    /// Whether the tree has the target's variant. Without a variant, every
+    /// tree has it.
+    pub has_variant: bool,
+    /// Its size in bytes.
+    pub size: u64,
+    /// Its time of change.
+    pub modified: SystemTime,
+}
+
+/// The modules that `sac2c` finds itself for a target, from
+/// [`Sac2c::found_modules`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoundModules {
+    /// The trees, in the order of the directories in which `sac2c` searches,
+    /// and by name within one directory.
+    pub trees: Vec<FoundTree>,
+}
+
+/// A module that `sac2c` finds itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FoundModule<'a> {
+    /// The tree that `sac2c` would load.
+    Tree(&'a FoundTree),
+    /// One of the compiler's own modules, `sacprelude` and `rterror` and
+    /// their forms with `_d`, for which no tree was found.
+    Own(&'static str),
+}
+
+impl FoundModules {
+    /// The module with the name `module`, compared without case, that
+    /// `sac2c` finds itself, if there is one: the tree that `sac2c` would
+    /// load, with the variant before the trees without it, and in the order
+    /// of the search, with the same case first; else one of the compiler's
+    /// own modules.
+    pub fn find(&self, module: &ModuleName) -> Option<FoundModule<'_>> {
+        let folded = module.folded();
+        let matching = || {
+            self.trees
+                .iter()
+                .filter(|tree| tree.module.folded() == folded)
+        };
+        let best = matching()
+            .filter(|tree| tree.module == *module)
+            .min_by_key(|tree| !tree.has_variant)
+            .or_else(|| matching().min_by_key(|tree| !tree.has_variant));
+        if let Some(tree) = best {
+            return Some(FoundModule::Tree(tree));
+        }
+        OWN_MODULES
+            .into_iter()
+            .find(|own| *own == folded)
+            .map(FoundModule::Own)
     }
 }
 

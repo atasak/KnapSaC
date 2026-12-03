@@ -6,7 +6,8 @@
 //! repository, and finds a version that is tried through its manifest entry,
 //! skipping the tags that are not versions of the package. [`choice`]
 //! chooses the versions with `pubgrub`. [`modules`] checks, on every build,
-//! that the packages in the build have no modules with the same name.
+//! that the packages in the build have no modules with the same name, and
+//! none with the name of a module that `sac2c` finds itself.
 
 pub mod choice;
 #[cfg(test)]
@@ -133,6 +134,20 @@ pub enum ResolutionError {
         /// its chain, and the suggestions.
         details: Vec<String>,
     },
+    /// A module of a package in the build, also of the project, has the
+    /// name of a module that `sac2c` finds itself, compared without case (see
+    /// "A module that `sac2c` finds itself" in
+    /// `doc/design/versions-and-lock-file.md`).
+    #[error("module {module} in package {package} is also found by sac2c")]
+    FoundBySac2c {
+        /// The package's module.
+        module: ModuleName,
+        /// The package.
+        package: PackageName,
+        /// The lines below the `error:` line: the package with its file and
+        /// its chain, what `sac2c` would load, and the suggestion.
+        details: Vec<String>,
+    },
     /// A dependency on a package without a library (see "`[dependencies]`"
     /// in `doc/design/configuration-file.md`).
     #[error("{package} has no library, so it cannot be a dependency")]
@@ -168,6 +183,7 @@ impl ResolutionError {
             | ResolutionError::NoKnownVersion { details, .. }
             | ResolutionError::TwoSources { details, .. }
             | ResolutionError::ModuleClash { details, .. }
+            | ResolutionError::FoundBySac2c { details, .. }
             | ResolutionError::NoLibrary { details, .. } => {
                 details.iter().map(String::as_str).collect()
             }

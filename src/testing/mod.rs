@@ -217,6 +217,41 @@ impl TestDir {
         }
         expect(run_git(command.args(["--end-of-options", name, "HEAD"])));
     }
+
+    /// Creates `sac2c`, a stand-in for `sac2c` that prints the given
+    /// settings for `sac2c -t <target> -C <name>`, each a name and its value,
+    /// and returns its path. Another setting or call fails.
+    ///
+    /// Each call appends to `sac2c.log` its working directory, the names in
+    /// it from `ls -A`, one per line, and `SAC_TREE_PATH=<value>`, or
+    /// `SAC_TREE_PATH unset`.
+    pub fn sac2c(&self, settings: &[(&str, &str)]) -> PathBuf {
+        let log = self.join("sac2c.log");
+        let mut script = format!(
+            "#!/bin/sh\n{{ pwd; ls -A; if [ \"${{SAC_TREE_PATH+set}}\" ]; then echo \"SAC_TREE_PATH=$SAC_TREE_PATH\"; else echo 'SAC_TREE_PATH unset'; fi; }} >> '{}'\n",
+            single_quoted(&log.to_string_lossy())
+        );
+        script.push_str("if [ \"$1\" = -t ] && [ \"$3\" = -C ]; then\n  case \"$4\" in\n");
+        for (name, value) in settings {
+            script.push_str(&format!(
+                "    '{}') printf '%s\\n' '{}' ;;\n",
+                single_quoted(name),
+                single_quoted(value)
+            ));
+        }
+        script.push_str("    *) echo \"unknown setting $4\" >&2; exit 1 ;;\n  esac\n  exit 0\nfi\necho \"unexpected call: $*\" >&2\nexit 1\n");
+        self.program("sac2c", &script)
+    }
+}
+
+/// `text`, which goes between single quotes in a shell script, which must
+/// not contain a single quote.
+fn single_quoted(text: &str) -> &str {
+    assert!(
+        !text.contains('\''),
+        "test setup: `{text}` contains a single quote"
+    );
+    text
 }
 
 impl Default for TestDir {

@@ -218,6 +218,83 @@ an executable (and that nothing was downloaded), a module added to a path
 dependency while the same lock file is used, and the download with `.used`.
 No tests were changed or removed.
 
+### 14I4: modules that `sac2c` finds
+
+What it did:
+
+- `knapsac::sac2c` has `Target` (the name's check of the design, for 15I4 to
+  use for `-t` and the settings file), and `Sac2c::new(path,
+  sac_tree_path)`, with:
+    - `run(args, work_dir)`: runs `sac2c` in `work_dir`, which it removes
+      first if a leftover exists, creates, and removes after the call, also
+      when the call fails. The path of `sac2c` and `work_dir` must be
+      absolute (a panic otherwise, as a bug). It returns the raw
+      `process::Output`, so that 15I5 can tell an exit code from a signal.
+      15I4 uses it for `-V`, `-prsc` and `-M`.
+    - `setting(target, name, work_dir)`: `sac2c -t <target> -C <name>`,
+      without the line break at the end.
+    - `found_modules(target, work_dir) -> FoundModules`: the six settings,
+      the refused values, and the trees in `TREE_OUTPUTDIR`, `SAC_TREE_PATH`
+      and `TREEPATH` in `sac2c`'s search order, through `list_dir`. Each
+      `FoundTree` has its module, path, whether it has the variant, size and
+      time of change (for 15I4's build identity). `FoundModules::find(module)`
+      gives the tree that `sac2c` would load, or one of the compiler's own
+      modules.
+- `knapsac::resolution::modules::check_found_modules(project, lock,
+  packages, found)`, which 15I2 calls after `check_modules`, with the new
+  `ResolutionError::FoundBySac2c { module, package, details }`.
+- New `Sac2cError` variants: `InvalidTarget`, `Start`, `Failed` (its output
+  in the details), `NotUtf8`, `Setting` and `FileAccess`.
+- `TestDir::sac2c(settings)`: a stand-in for `sac2c` that prints the given
+  settings and logs its working directory, the names in it and
+  `SAC_TREE_PATH` to `sac2c.log`.
+
+Small decisions:
+
+- The names above, and `OWN_MODULES`, `path_part`, `describe`.
+- `Sac2c` takes `SAC_TREE_PATH` from its caller (the library reads no
+  environment variables) and passes that same value to `sac2c`, or removes
+  the variable, so that the trees that KnapSaC lists and the ones that
+  `sac2c` searches always agree.
+- A relative or empty `TREE_OUTPUTDIR` is left out like a relative entry of
+  `TREEPATH`. A path given more than once is listed once. Besides a missing
+  directory, a path whose part is a file (`NotADirectory`) is skipped too;
+  other errors of listing, such as missing permissions, are errors.
+- A file name is read as a tree with the variant first, then without it; a
+  name whose module part is not a valid module name is ignored.
+- `find` prefers a tree with the variant, then the search order, and a tree
+  with the module's exact case before one that differs only in case.
+- Texts the design does not give: for one of the compiler's own modules
+  without a tree, the second line is `sac2c loads its own module sacprelude
+  for every program`; for a module of the project itself, the last line is
+  `Rename the module.` instead of asking a maintainer. The target's error is
+  ``error: `../x` is not a valid target: a target's name consists of ASCII
+  letters, digits and `_`, and is at most 64 characters long``. A failed `-C`
+  is ``error: `sac2c -t seq -C SBI` failed (exit status: 1)`` with its output
+  below. The value in the error for a refused setting is quoted with Rust's
+  `{:?}`, so that `"../seq"` looks as in the design.
+- Only the first module found (nearest package, then lowest name) is
+  reported.
+- The real `sac2c` test takes `sac2c` from `KNAPSAC_SAC2C` or `PATH`, and
+  `SAC_TREE_PATH` from the environment, and checks that the tree of
+  `sacprelude` or `sacprelude_d` is found. `sac2c` is not installed here, so
+  it printed its "skipped" message.
+
+What to check: the tests in `src/sac2c_test.rs` (search order, variant, an
+extension `.dylib`, case, own modules, skipped directories and entries,
+including a relative entry that would find a tree if it were followed,
+refused settings and targets, the empty directory with its leftover removed,
+a failed call, a missing `sac2c`, the real `sac2c`) and the three new tests in
+`src/resolution/modules_test.rs`. No tests were changed or removed.
+
+Not done: confirming in `sac2c`'s source (`RSCprintConfigEntry` in
+`global/resource.c`) that `-C` prints the value followed by one line break.
+Both reads were refused: the Read tool on
+`/home/niek/sac/sac2c/src/libsac2c/global/resource.c` (outside the working
+directories) and `grep -n -A 25 "^RSCprintConfigEntry"
+/home/niek/sac/KnapSaC/vendor/sac2c/src/libsac2c/global/resource.c` (auto
+mode). `setting` assumes the line break, and removes one `\n` or `\r\n`.
+
 ## Review findings
 
 Findings from the current design check or full review.
