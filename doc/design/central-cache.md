@@ -333,7 +333,8 @@ git --git-dir=<g> cat-file -p <commit>:libs/blas/KnapSaC.toml
    `libs/blas`. KnapSaC asks for each part of the path with its own call,
    because `git ls-tree` lists nothing for a path through a symbolic link, so
    a link in a directory on the way would look like a missing file. It stops
-   at the first part that is missing or is not a directory.
+   at the first part that is missing, and gives an error at the first part
+   that is not what it must be.
 
 The entry holds these files at their paths in the repository, so
 `manifest/<repo-key>/<commit>/KnapSaC.toml` and
@@ -344,9 +345,11 @@ The entry holds these files at their paths in the repository, so
   commit.
 - **Each part on the way must be a directory** (`040000 tree`), and the
   `KnapSaC.toml` a file (`100644` or `100755 blob`). A symbolic link
-  (`120000`), or another type such as a submodule (`160000`), makes the
-  `KnapSaC.toml` not valid (see [below](#symbolic-links-in-downloaded-code)).
-  It is not read, and the manifest entry records nothing for it.
+  (`120000`), or another type such as a submodule (`160000`) or a file on the
+  way, is an error, and no entry is made (see
+  [below](#symbolic-links-in-downloaded-code)). So a manifest entry only
+  ever holds files that exist and were read, and reading it again gives the
+  same result as making it.
 - **A file that the tree lists must be read.** If reading it fails, for
   example because the network is gone when Git fetches its contents, that is an
   error, and no entry is made. A failure is therefore never stored as a missing
@@ -364,24 +367,26 @@ only that file.
 
 A repository can contain symbolic links, and `checkout` writes them into the
 source entry. A link could make a package's directory or its `KnapSaC.toml`
-point outside the entry. So **a symbolic link on the way to a package's
-directory or its `KnapSaC.toml` makes that `KnapSaC.toml` not valid**, also
-a link in a directory on the way, such as `libs` for `libs/blas`.
+point outside the entry. KnapSaC does not allow them there: **a symbolic link
+on the way to a `KnapSaC.toml` that KnapSaC reads is an error**, also a link
+in a directory on the way, such as `libs` for `libs/blas`. So is a part of
+the path of another type, such as a submodule. The error names the
+repository, the tag or commit, and the path of the part:
 
-- **In a release**, this skips the version with a warning that names the tag
-  and the link, like any other [broken release](versions-and-lock-file.md#versions-are-tags):
+```text
+error: libs in https://gitlab.com/sac/numerics.git at blas-v1.4.0 (3147391d) is a symbolic link; KnapSaC does not allow them on the way to a KnapSaC.toml
+```
 
-  ```text
-  warning: skipping blas-v1.4.0 of https://gitlab.com/sac/numerics.git: libs is a symbolic link
-  ```
-
-- **For a dependency on a branch or a commit**, there is no other version to
-  try, so it is an error that names the repository, the commit and the link.
+This is the same for a release and for a dependency on a branch or a commit.
+A release is not skipped, unlike a
+[broken release](versions-and-lock-file.md#versions-are-tags), so the command
+stops even if an older version would do. Such a repository is not supported,
+and an error is simpler than recording the link in the manifest entry.
 
 In a manifest entry, KnapSaC finds the link with `git ls-tree`, one call for
 each part of the path (see [above](#reading-the-configuration-of-a-version)).
 When it reads the files from a source entry instead, it looks at each part of
-the path without following links. Inside a package, the rules for
+the path without following links, and gives the same error. Inside a package, the rules for
 [the library](configuration-file.md#library) and
 [fingerprints](building-and-running.md#fingerprints-what-changed-in-target)
 apply.

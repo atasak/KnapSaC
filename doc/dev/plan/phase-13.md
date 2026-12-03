@@ -86,7 +86,7 @@ repositories, also as remotes, and a cache in a temporary directory.
   valid, as *Symbolic links in downloaded code* describes, with one
   `git ls-tree` call for each part of the path. The local remote must allow
   fetches with a filter (`uploadpack.allowFilter`).
-- [ ] 13D1: **A symbolic link in a manifest entry** (10D4, 10D20). The
+- [x] 13D1: **A symbolic link in a manifest entry** (10D4, 10D20). The
   design says that a manifest entry records nothing for a `KnapSaC.toml`
   behind a symbolic link or of another type, so that a later read of the entry
   finds it missing, and the warning that skips the release can only name the
