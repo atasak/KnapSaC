@@ -216,4 +216,4 @@ repositories, also as remotes, and a cache in a temporary directory.
 
 - [x] **All checks** (*Procedures* in doc/dev/claude.md).
 
-- [ ] **Wrap-up** (*Procedures* in doc/dev/claude.md).
+- [x] **Wrap-up** (*Procedures* in doc/dev/claude.md).
