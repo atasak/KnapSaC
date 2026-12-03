@@ -306,16 +306,136 @@ impl<'a> Git<'a> {
         url: &GitUrl,
         tag: &RefName,
     ) -> Result<Option<Commit>, GitError> {
-        match self.fetch(git_dir, url, &format!("refs/tags/{tag}")) {
-            Ok(commit) => Ok(Some(commit)),
-            // The error is recognized by its English text.
-            Err(GitError::Failed { stderr, .. })
-                if stderr.contains("couldn't find remote ref refs/tags/") =>
-            {
-                Ok(None)
-            }
-            Err(error) => Err(error),
+        missing_tag_is_none(self.fetch(git_dir, url, &format!("refs/tags/{tag}")))
+    }
+
+    /// Creates an empty bare repository at `git_dir`, which must not exist,
+    /// whose remote `origin` is `url`, and which may fetch the contents of
+    /// files from it later: a partial clone that
+    /// [`fetch_tag_without_contents`](Git::fetch_tag_without_contents) and
+    /// [`fetch_commit_without_contents`](Git::fetch_commit_without_contents)
+    /// fill. The settings are stored in the repository, because each later
+    /// call needs them.
+    ///
+    /// The URL is checked before `git` runs (see [`check_remote`]).
+    pub fn init_partial(&self, git_dir: &Path, url: &GitUrl) -> Result<(), GitError> {
+        check_remote(url.as_str())?;
+        self.init_bare(git_dir)?;
+        let settings: [&[&str]; 5] = [
+            &["core.repositoryformatversion", "1"],
+            &["extensions.partialClone", "origin"],
+            &["--end-of-options", "remote.origin.url", url.as_str()],
+            &["remote.origin.promisor", "true"],
+            &["remote.origin.partialclonefilter", "blob:none"],
+        ];
+        for setting in settings {
+            let mut command = self.command();
+            command
+                .arg(git_dir_option(git_dir))
+                .arg("config")
+                .args(setting);
+            self.run(&mut command)?;
         }
+        Ok(())
+    }
+
+    /// Fetches the tag `tag` of the remote `origin` into the partial clone
+    /// `git_dir` (see [`init_partial`](Git::init_partial)), with the commit
+    /// that it points to and its directories, but without the contents of
+    /// its files, and returns that commit, or `None` if the remote has no
+    /// such tag.
+    pub fn fetch_tag_without_contents(
+        &self,
+        git_dir: &Path,
+        tag: &RefName,
+    ) -> Result<Option<Commit>, GitError> {
+        missing_tag_is_none(self.fetch_from(
+            git_dir,
+            &["--filter=blob:none"],
+            OsStr::new("origin"),
+            &format!("refs/tags/{tag}"),
+        ))
+    }
+
+    /// Fetches the commit `commit` of the remote `origin` into the partial
+    /// clone `git_dir` (see [`init_partial`](Git::init_partial)), with its
+    /// directories, but without the contents of its files and without its
+    /// history, and returns the commit that was fetched, which a caller
+    /// compares with `commit`.
+    pub fn fetch_commit_without_contents(
+        &self,
+        git_dir: &Path,
+        commit: &Commit,
+    ) -> Result<Commit, GitError> {
+        self.fetch_from(
+            git_dir,
+            &["--filter=blob:none"],
+            OsStr::new("origin"),
+            commit.as_str(),
+        )
+    }
+
+    /// The mode of `path` in the tree of `commit`, such as `040000` for a
+    /// directory, `100644` for a file and `120000` for a symbolic link, from
+    /// `git ls-tree`, or `None` if the tree does not list it.
+    ///
+    /// `path` is relative to the root of the repository, with `/`. It is
+    /// taken literally, not as a pattern. `git ls-tree` lists nothing for a
+    /// path through a symbolic link, so a caller asks for each part of a
+    /// path.
+    pub fn tree_mode(
+        &self,
+        git_dir: &Path,
+        commit: &Commit,
+        path: &str,
+    ) -> Result<Option<String>, GitError> {
+        file_access::check_path(git_dir)?;
+        let mut command = self.command();
+        command
+            .env("GIT_LITERAL_PATHSPECS", "1")
+            .arg(git_dir_option(git_dir))
+            .args(["ls-tree", "--end-of-options", commit.as_str(), "--", path]);
+        let stdout = self.run(&mut command)?;
+        let unexpected = |line: &str| GitError::UnexpectedOutput {
+            command: command_text(&command),
+            line: line.to_string(),
+        };
+        let mut lines = stdout.lines();
+        let Some(line) = lines.next() else {
+            return Ok(None);
+        };
+        if let Some(other) = lines.next() {
+            return Err(unexpected(other));
+        }
+        // `<mode> SP <type> SP <object> TAB <path>`
+        let mode = line
+            .split_once('\t')
+            .and_then(|(info, _)| info.split(' ').next())
+            .filter(|mode| !mode.is_empty() && mode.bytes().all(|b| b.is_ascii_digit()));
+        match mode {
+            Some(mode) => Ok(Some(mode.to_string())),
+            None => Err(unexpected(line)),
+        }
+    }
+
+    /// The contents of the file `path` in the tree of `commit`, from
+    /// `git cat-file -p`. In a partial clone, `git` fetches them from the
+    /// remote first.
+    pub fn read_file(
+        &self,
+        git_dir: &Path,
+        commit: &Commit,
+        path: &str,
+    ) -> Result<Vec<u8>, GitError> {
+        file_access::check_path(git_dir)?;
+        let mut command = self.command();
+        command
+            .arg(git_dir_option(git_dir))
+            .args(["cat-file", "-p"])
+            .arg(format!("{commit}:{path}"));
+        self.check_version()?;
+        self.output.running(&command);
+        run_git_bytes(&mut command)
     }
 
     /// Fetches the commit `commit` of the repository at `url` into the bare
@@ -336,20 +456,27 @@ impl<'a> Git<'a> {
     /// commit of `FETCH_HEAD`.
     fn fetch(&self, git_dir: &Path, url: &GitUrl, what: &str) -> Result<Commit, GitError> {
         check_remote(url.as_str())?;
+        self.fetch_from(git_dir, &[], OsStr::new(url.as_str()), what)
+    }
+
+    /// Fetches `what` with `--depth 1` and the `options`, from `remote`, a URL
+    /// or the name of a remote, and returns the commit of `FETCH_HEAD`.
+    fn fetch_from(
+        &self,
+        git_dir: &Path,
+        options: &[&str],
+        remote: &OsStr,
+        what: &str,
+    ) -> Result<Commit, GitError> {
         file_access::check_path(git_dir)?;
         let mut command = self.command();
         command
             .env("LC_ALL", "C")
             .arg(git_dir_option(git_dir))
-            .args([
-                "fetch",
-                "--depth",
-                "1",
-                "--no-tags",
-                "--quiet",
-                "--end-of-options",
-            ])
-            .arg(url.as_str())
+            .args(["fetch", "--depth", "1"])
+            .args(options)
+            .args(["--no-tags", "--quiet", "--end-of-options"])
+            .arg(remote)
             .arg(what);
         self.run(&mut command)?;
         let mut command = self.command();
@@ -383,6 +510,20 @@ impl<'a> Git<'a> {
             .args(["checkout", "--force", "--quiet", commit.as_str(), "--", "."]);
         self.run(&mut command)?;
         Ok(())
+    }
+}
+
+/// The result of fetching a tag, with `None` if the remote has no such tag.
+fn missing_tag_is_none(fetched: Result<Commit, GitError>) -> Result<Option<Commit>, GitError> {
+    match fetched {
+        Ok(commit) => Ok(Some(commit)),
+        // The error is recognized by its English text.
+        Err(GitError::Failed { stderr, .. })
+            if stderr.contains("couldn't find remote ref refs/tags/") =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error),
     }
 }
 
@@ -463,9 +604,14 @@ fn parse_tags(stdout: &str) -> Result<Vec<Tag>, &str> {
 /// standard output if it succeeds. A command of KnapSaC uses [`Git::run`]
 /// instead; this is for the setup of tests.
 pub fn run_git(command: &mut Command) -> Result<String, GitError> {
+    run_git_bytes(command).map(|stdout| String::from_utf8_lossy(&stdout).into_owned())
+}
+
+/// As [`run_git`], but returns the standard output as it is.
+fn run_git_bytes(command: &mut Command) -> Result<Vec<u8>, GitError> {
     let output = command.output().map_err(GitError::Missing)?;
     if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+        Ok(output.stdout)
     } else {
         Err(GitError::Failed {
             command: command_text(command),

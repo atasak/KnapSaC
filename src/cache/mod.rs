@@ -6,7 +6,9 @@
 //! [`Cache::make_entry`] makes an [`Entry`] that does not exist yet, under the
 //! entry's own lock, in `tmp/` first, so that an entry is only visible when it
 //! is complete. [`Cache::download_tag`] and [`Cache::download_commit`] make a
-//! source entry by downloading a version with `git`. [`keys`] computes
+//! source entry by downloading a version with `git`. [`Cache::manifest_tag`]
+//! and [`Cache::manifest_commit`] read the `KnapSaC.toml` files of a version
+//! through a manifest entry, as a [`manifest::Manifest`]. [`keys`] computes
 //! `<repo-key>` and `<package-key>`.
 //!
 //! The library takes the cache's location from its caller. Only the program
@@ -18,6 +20,9 @@ mod download_test;
 pub mod keys;
 #[cfg(test)]
 mod keys_test;
+pub mod manifest;
+#[cfg(test)]
+mod manifest_test;
 
 #[cfg(test)]
 mod cache_test;

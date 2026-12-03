@@ -211,6 +211,55 @@ instructions.
       runs its program. `TestDir::program` now writes the file with `sh`
       (`printf` and `chmod 755`), so this process never has it open. Eight
       runs in a row passed.
+- **13I6, reading the configuration of a version.** New public module
+  `cache::manifest` (`src/cache/manifest.rs`) with `Cache::manifest_tag(git,
+  url, tag, commit, package, output)` and `Cache::manifest_commit(git, url,
+  commit, output)`, which return a `Manifest`: `root()`, and `file(dir)` for
+  each directory that the root's `[packages]` lists, each a `ManifestFile`
+  (`Contents(bytes)`, `Missing`, `SymbolicLink(part)`, `WrongType(part)`).
+  They read the source entry if it exists, else the manifest entry if it
+  exists, else make `manifest/<repo-key>/<commit>` through `make_entry` with
+  the `git` calls of *Reading the configuration of a version*. `Git` gets
+  `init_partial` (`init --bare` and the five `config` calls),
+  `fetch_tag_without_contents`, `fetch_commit_without_contents` (`fetch
+  --depth 1 --filter=blob:none … origin`), `tree_mode` (`ls-tree`) and
+  `read_file` (`cat-file -p`). Check: `src/cache/manifest.rs`,
+  `src/cache/manifest_test.rs` (17 tests), the new methods in `src/git.rs`.
+  Small decisions:
+    - *A symbolic link is only known when the entry is made.* The design says
+      that the entry records nothing for such a file, so a later read of the
+      entry gives `Missing` instead of `SymbolicLink`. A release is skipped
+      either way, but the warning of 13I4 can only name the link the first
+      time. **Finding for the user:** keep this, or record the link in the
+      entry (a change of the cache's format, so a design decision), or have
+      13I4 tell the two apart otherwise.
+    - *A root `KnapSaC.toml` that is not valid* (not UTF-8, or rejected by
+      `Configuration::parse`) is stored as it is, and no package files are
+      read, since `[packages]` is unknown; 13I4 skips such a version anyway.
+      The files are kept as bytes, and parsed again by the caller.
+    - *`WrongType`* covers every part that is not what it must be: a file or
+      a submodule on the way, or a directory or submodule as `KnapSaC.toml`.
+      A missing part is `Missing`. Reading a source entry uses the same walk
+      with `symlink_metadata`.
+    - *`tree_mode` sets `GIT_LITERAL_PATHSPECS=1`*, so that a directory from
+      `[packages]` with `*` or `:(…)` is not read as a pattern. More than one
+      line, or a line without a numeric mode before a tab, is
+      `UnexpectedOutput`.
+    - *`read_file` returns the bytes as they are*; `run_git` now calls a new
+      private `run_git_bytes`.
+    - *The tag and commit checks of 13I3* moved into `download::check_tag`
+      and `check_commit`, which both kinds of entry use; `fetch` now calls
+      `fetch_from(git_dir, options, remote, what)`. No behaviour changed.
+    - *`.used` is not set* when the files are read from a source entry:
+      13I4 records that.
+    - *The waiting message* is `reads the configuration of <url> <first 8
+      digits>…`.
+    - *Tests:* remotes with symbolic links are committed from a work tree
+      with real links (`std::os::unix::fs::symlink`), and allow fetches with
+      a filter. "The remote is gone after the fetch" uses a stand-in `git`
+      that removes the remote before `cat-file`; this also shows that the
+      fetch had no contents. The test of an unreadable file in a source
+      entry (mode 000) returns early when it runs as root.
 
 ## Review findings
 

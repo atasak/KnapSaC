@@ -55,24 +55,8 @@ impl Cache {
         output: &Output,
     ) -> Result<PathBuf, CacheError> {
         self.download(git, url, commit, output, |tmp| {
-            let expected = || {
-                Box::new(ExpectedTag {
-                    url: url.to_string(),
-                    tag: tag.clone(),
-                    commit: commit.clone(),
-                    package: package.clone(),
-                })
-            };
-            match git.fetch_tag(&tmp.git, url, tag)? {
-                Some(found) if found == *commit => Ok(()),
-                Some(found) => Err(CacheError::MovedTag {
-                    expected: expected(),
-                    found,
-                }),
-                None => Err(CacheError::MissingTag {
-                    expected: expected(),
-                }),
-            }
+            let found = git.fetch_tag(&tmp.git, url, tag)?;
+            check_tag(url, tag, commit, package, found)
         })
     }
 
@@ -91,15 +75,7 @@ impl Cache {
     ) -> Result<PathBuf, CacheError> {
         self.download(git, url, commit, output, |tmp| {
             let found = git.fetch_commit(&tmp.git, url, commit)?;
-            if found == *commit {
-                Ok(())
-            } else {
-                Err(CacheError::OtherCommit {
-                    url: url.to_string(),
-                    expected: commit.clone(),
-                    found,
-                })
-            }
+            check_commit(url, commit, found)
         })
     }
 
@@ -124,6 +100,48 @@ impl Cache {
             file_access::create_dir(&tmp.entry)?;
             git.checkout(&tmp.git, &tmp.entry, commit)?;
             Ok(())
+        })
+    }
+}
+
+/// Checks the commit that the tag `tag` of `url` points to, `found`, or
+/// `None` if the remote has no such tag, against the expected `commit`.
+pub(super) fn check_tag(
+    url: &GitUrl,
+    tag: &RefName,
+    commit: &Commit,
+    package: &PackageName,
+    found: Option<Commit>,
+) -> Result<(), CacheError> {
+    let expected = || {
+        Box::new(ExpectedTag {
+            url: url.to_string(),
+            tag: tag.clone(),
+            commit: commit.clone(),
+            package: package.clone(),
+        })
+    };
+    match found {
+        Some(found) if found == *commit => Ok(()),
+        Some(found) => Err(CacheError::MovedTag {
+            expected: expected(),
+            found,
+        }),
+        None => Err(CacheError::MissingTag {
+            expected: expected(),
+        }),
+    }
+}
+
+/// Checks that a fetch of the commit `commit` of `url` gave that commit.
+pub(super) fn check_commit(url: &GitUrl, commit: &Commit, found: Commit) -> Result<(), CacheError> {
+    if found == *commit {
+        Ok(())
+    } else {
+        Err(CacheError::OtherCommit {
+            url: url.to_string(),
+            expected: commit.clone(),
+            found,
         })
     }
 }

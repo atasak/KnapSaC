@@ -69,7 +69,7 @@ repositories, also as remotes, and a cache in a temporary directory.
   tag give errors that name the tag and the commits, that a failed download
   leaves no entry, no `tmp/<entry>` and no `tmp/<entry>.git`, that the entry has no `.git`, and
   that a commit and a branch are downloaded.
-- [ ] 13I6: **Reading the configuration of a version** (10D4, 10D5, 10D10, 10D20; after
+- [x] 13I6: **Reading the configuration of a version** (10D4, 10D5, 10D10, 10D20; after
   13I3, 12I1). Make a manifest entry as described in *Reading the configuration
   of a version*: fetch the commit without the contents of files, and read the
   root `KnapSaC.toml` and those of the packages in its `[packages]`, deciding
