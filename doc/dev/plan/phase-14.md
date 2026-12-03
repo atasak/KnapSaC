@@ -12,10 +12,37 @@ for PubGrub, which 14D1 makes.
   turns its reports into them. Record the choice in the
   [conventions](../conventions.md). *Done when:* the conventions name the crate
   and why, and 14I1 matches it.
+- [ ] 14D2: **Findings of the design check** (10D5, 14D1). Settle in the
+  design and the [conventions](../conventions.md#the-crate) what the design
+  check found:
+  a release with a path, `branch` or `rev` dependency is not valid and is
+  skipped with a warning;
+  how the project, path dependencies and branch or `rev` dependencies are
+  packages in `pubgrub` (their version, requirements on them as every version,
+  where the warning for unchecked requirements is collected, and how the
+  project's source replaces a declared one);
+  a dependency on the project's own name is the project, with its requirement
+  not checked and a warning;
+  `knapsac update <name>` offers only the locked version of every other
+  package, and its error names the packages of the conflict; when choosing
+  again, a locked tag that moved or is gone gives the error of a moved or
+  missing tag unless `knapsac update` names the package or names none; a name
+  that is not in the build is an error;
+  an error for a requirement that no known version fits, with the known
+  versions, and a note when every fitting version was skipped;
+  each warning about a tag once per command;
+  versions found not to be the package are left out of printed ranges;
+  how `TREEPATH` and `SAC_TREE_PATH` are split (on `:`, without empty and
+  relative entries) and that missing directories are skipped; that the values
+  of `sac2c -C` that become parts of paths are refused with `/` or `..`;
+  that the lock file fits only if each package's `dependencies` match its
+  `KnapSaC.toml`;
+  and that module clashes are checked on every build, also when the lock file
+  fits. *Done when:* the pages describe these, and 14I1 to 14I4 match them.
 
 - [ ] **Design check** (*Procedures* in doc/dev/claude.md).
 
-- [ ] 14I1: **Choosing versions** (10D5, 3D8, 14D1; after 12I2, 13I4). Find the versions
+- [ ] 14I1: **Choosing versions** (10D5, 3D8, 14D1, 14D2; after 12I2, 13I4). Find the versions
   of a package from its tags, with both forms of tags, and the warnings and
   errors of the design for tags that are not versions of it. Choose one version
   of each package that fits all requirements, the highest first, with Cargo's
@@ -27,8 +54,12 @@ for PubGrub, which 14D1 makes.
   that are tried. Apply the rules for sources: the project decides, the
   warning for requirements that are not checked, and two sources for one name
   found in the result. Report conflicts as in the design's examples, with
-  KnapSaC's own walk of the `DerivationTree`. *Done when:* tests with local repositories show each
-  example of a conflict in the design except module clashes, a choice that needs
+  KnapSaC's own walk of the `DerivationTree`. Until [phase 16](phase-16.md), a
+  dependency from the index is an error that says the index is not supported
+  yet. *Done when:* tests with local repositories show each
+  example of a conflict in the design except module clashes, with two Git URLs
+  instead of the index in the first example of another source (16I2 tests the
+  index), a requirement that no known version fits, a choice that needs
   backtracking, a pre-release that is chosen only when required, a skipped
   version without a `KnapSaC.toml` with its warning, a `v<version>` tag of
   another root package skipped without a warning, a `<name>-v<version>` tag
@@ -36,34 +67,48 @@ for PubGrub, which 14D1 makes.
   different commits giving the error only when that version is tried, both
   forms on one commit locked with the `<name>-v<version>` tag, a source decided
   by the project, two path dependencies with different `branch` values giving
-  the error for another source, and a branch and a `rev` dependency; and
+  the error for another source, a branch and a `rev` dependency, a release with
+  a path dependency skipped with its warning, a skipped tag warned about once
+  when the choice backtracks, and a dependency of a Git package back on the
+  project; and
   property tests check that every result fits all requirements.
-- [ ] 14I2: **Module clashes between packages** (10D2, 10D5, 10D18, 10D21; after 14I1,
-  13I3). After choosing the versions, fail if two packages in one build contain
+- [ ] 14I2: **Module clashes between packages** (10D2, 10D5, 10D18, 10D21, 14D2; after 14I1,
+  13I3). On every build, after choosing the versions or finding that the lock
+  file fits, fail if two packages in one build contain
   a module with the same name, compared without case, with the chains of dependencies and the
   suggestions of the design, and fail if a dependency has no library, with its
   chain. *Done when:* tests show the design's example of a module in two
   packages, including the chains, modules `Fft` and `FFT` in two packages,
   with an error that names both, and a dependency on a package with only an
-  executable.
-- [ ] 14I4: **Modules that `sac2c` finds** (10D2, 10D5, 10D21; after 14I2). Find the
+  executable, and a module added to a path dependency while the lock file
+  fits.
+- [ ] 14I4: **Modules that `sac2c` finds** (10D2, 10D5, 10D21, 14D2; after 14I2). Find the
   modules that `sac2c` finds through `sac2crc`, and the compiler's own modules,
   as the design describes, and fail if a package or the project has a module
   with one of their names, compared without case. List the directories through
   the read-only functions of 3I7. Ask `sac2c -C` also for `VARIANT` and `TREE_DLLEXT`,
-  and list trees with and without the variant. *Done when:* tests show the
+  and list trees with and without the variant. Run every call of `sac2c` in a
+  new empty directory, with absolute paths, check the target's name, and refuse
+  values of `sac2c -C` that the design forbids; 15I4 uses the same code.
+  *Done when:* tests show the
   error with the file that `sac2c` would load, with a stand-in for `sac2c` that
   prints given settings, also for a tree with the variant, a tree without it,
   and an extension other than `.so`, a module `array` against a tree of
-  `Array`, and a module `SacPrelude`;
+  `Array`, and a module `SacPrelude`; that a missing tree directory and empty
+  and relative entries in the paths are skipped; that a `-C` value with `/` or
+  `..` and a target name such as `../x` are refused; that the call runs in an
+  empty directory that is removed afterwards;
   and a test that uses the real `sac2c` finds its own modules, or is skipped
   with a clear message if it is not installed.
-- [ ] 14I3: **The lock file in practice** (10D5, 10D12, 10D21; after 14I1, 12I4). Check whether the
+- [ ] 14I3: **The lock file in practice** (10D5, 10D12, 10D21, 14D2; after 14I1, 12I4). Check whether the
   lock file still fits, as described in *When the lock file changes*, with the
-  `dir` of each package found again from its manifest entry, and choose
+  `dir` of each package found again from its manifest entry, and its
+  `dependencies` compared with its `KnapSaC.toml`, and choose
   again only then, keeping every locked package that still fits. Add `--locked`
   to the library, which 15I2 adds to the commands, and `knapsac update` with its forms and `--dry-run`, and print each change.
-  Accept a moved tag only through `knapsac update <name>`. Take the
+  Keep every other locked version with `knapsac update <name>`, and refuse a
+  name that is not in the build. Accept a moved or missing tag only through
+  `knapsac update`, with no names or with the package's name. Take the
   [project lock](../../design/building-and-running.md#the-project-lock) in the
   library before the lock file is read, and before `cache.lock`, and have
   `knapsac update` hold it, also with `--dry-run`. *Done when:* tests
@@ -77,7 +122,11 @@ for PubGrub, which 14D1 makes.
   `knapsac update` and `knapsac update <name>` move to newer
   versions and print the changes, that `--dry-run` writes nothing, that a branch
   only moves with `knapsac update`, that a moved tag gives the design's error
-  and is accepted by `knapsac update <name>`, and that checking the lock file
+  and is accepted by `knapsac update <name>`, that a locked tag that is gone
+  while its commit is in the cache gives the error when choosing again, that
+  `knapsac update <name>` gives the error with the packages that would also
+  have to change, that a `dependencies` list changed by hand makes the lock
+  file not fit, and that checking the lock file
   with every locked version in the cache does not contact the remote, that
   `knapsac update` waits for another process that holds `target/build.lock`
   and prints that it waits, and that it creates `target/` with only

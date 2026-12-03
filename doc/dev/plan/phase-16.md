@@ -45,7 +45,9 @@ network: they give the library a local file, or a fake of the download (10D14).
   Write the index's URL to the lock file, and follow a moved repository as the
   design describes. *Done when:* tests show the error for a package that the
   index does not list; that a package from the index and a Git dependency on
-  the same URL are one source; that a build whose versions are all in the cache
+  the same URL are one source, and one on another URL gives the design's first
+  example of [another source](../../design/versions-and-lock-file.md#another-source);
+  that a build whose versions are all in the cache
   does not read the index; that a new URL in the index is written to the lock
   file with the design's message when the locked tag points to the locked
   commit; that it gives the moved-tag error when the tag does not; and that

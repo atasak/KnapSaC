@@ -54,7 +54,8 @@ installed.
   command line in their order without those that only change the output,
   `sac2c -V`, the hash of
   `sac2c -t <target> -prsc`, and the trees that `sac2c` finds through
-  `sac2crc`, which it lists through the read-only functions of 3I7. Run every call of `sac2c` in a new empty directory, with absolute
+  `sac2crc`, which it lists through the read-only functions of 3I7. Run every
+  call of `sac2c` with the code of 14I4, in a new empty directory with absolute
   paths, and refuse a project directory with the characters that the design
   forbids. *Done when:* tests show the defaults, a missing settings file, an
   unknown field, that `-t` takes precedence over the settings, that a changed
