@@ -98,7 +98,7 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
 
 - [x] **Full review** (*Procedures* in doc/dev/claude.md).
 
-- [ ] 12I5: **Update `toml_edit` to 0.25.21** (after 12I1, 12I2). Finding R3:
+- [x] 12I5: **Update `toml_edit` to 0.25.21** (after 12I1, 12I2). Finding R3:
   0.25.20 fixes a stack overflow on invalid TOML, which aborts the program and
   which the property tests cannot show. Set `toml_edit = "0.25.21"` and update
   `Cargo.lock`. Stored data is not affected.

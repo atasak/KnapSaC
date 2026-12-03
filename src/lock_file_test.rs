@@ -287,6 +287,25 @@ fn a_file_that_is_not_toml_cannot_be_read_and_suggests_removing_it() {
     );
 }
 
+/// Before `toml_edit` 0.25.20, each invalid `{[] a = [1]}` lowered the limit on
+/// nesting, so that the deep array after them overflowed the stack.
+#[test]
+fn deep_nesting_after_invalid_inline_tables_is_an_error() {
+    let mut text: String = (0..10_000)
+        .map(|index| format!("v{index} = {{[] a = [1]}}\n"))
+        .collect();
+    text.push_str(&format!(
+        "x = {}{}\n",
+        "[".repeat(10_000),
+        "]".repeat(10_000)
+    ));
+    let error = parse(&text).unwrap_err();
+    assert!(
+        matches!(&error, LockFileError::Syntax { line: 1, .. }),
+        "{error:?}"
+    );
+}
+
 #[test]
 fn a_field_that_fails_a_check_suggests_removing_the_file() {
     let error = parse(&git_with(&[("commit", Some("\"abc\""))])).unwrap_err();

@@ -383,6 +383,24 @@ fn invalid_toml_is_an_error_with_its_line() {
     }
 }
 
+/// Before `toml_edit` 0.25.20, each invalid `{[] a = [1]}` lowered the limit on
+/// nesting, so that the deep array after them overflowed the stack.
+#[test]
+fn deep_nesting_after_invalid_inline_tables_is_an_error() {
+    let mut text: String = (0..10_000)
+        .map(|index| format!("v{index} = {{[] a = [1]}}\n"))
+        .collect();
+    text.push_str(&format!(
+        "x = {}{}\n",
+        "[".repeat(10_000),
+        "]".repeat(10_000)
+    ));
+    match parse(&text).unwrap_err() {
+        ConfigurationError::Syntax { line, .. } => assert_eq!(line, 1),
+        other => panic!("{other:?}"),
+    }
+}
+
 #[test]
 fn an_unknown_table_is_an_error() {
     let (line, field, problem) = invalid(&with_executable("[dependecies]\nfft = \"0.3\"\n"));
