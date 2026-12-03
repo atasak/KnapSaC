@@ -58,7 +58,7 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   `branch` or without a `version`, a `version` without a `tag`, a path
   dependency with a `commit`, the project with a `git`, an entry without
   `dir`, and an unknown field.
-- [ ] 12I4: **The rules of every command** (10D8, 10D21, 3D8; after 3I4, 3I7). Set up the
+- [x] 12I4: **The rules of every command** (10D8, 10D21, 3D8; after 3I4, 3I7). Set up the
   program's commands and the rules of the
   [command-line page](../../design/command-line-interface.md): the global
   options `--quiet`, `--verbose`, `--color`, `--sac2c` and `--version`,

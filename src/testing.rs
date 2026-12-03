@@ -1,4 +1,4 @@
-//! Help for tests: [`TestDir`].
+//! Help for tests: [`TestDir`] and [`OutputBuffer`].
 //!
 //! This module only exists without the feature `real-directories`, so builds
 //! for real use do not contain it. Unit tests, documentation tests and the
@@ -6,8 +6,10 @@
 //! panics, so that the test stops before it can do anything else.
 
 use std::fs;
+use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::{env, process};
 
 use crate::file_access::{self, git_command, run_git};
@@ -92,6 +94,22 @@ impl TestDir {
         path
     }
 
+    /// Creates a file that can be run, such as a shell script that stands in
+    /// for `sac2c`, and returns its path. The file must not exist yet.
+    pub fn program(&self, name: &str, contents: &str) -> PathBuf {
+        let path = self.file(name, contents);
+        let mut permissions = expect(file_access::metadata(&path)).permissions();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            permissions.set_mode(0o755);
+        }
+        if let Err(error) = fs::set_permissions(&path, permissions) {
+            panic!("test setup: cannot make `{name}` a program: {error}");
+        }
+        path
+    }
+
     /// Creates an empty directory and returns its path.
     pub fn dir(&self, name: &str) -> PathBuf {
         let path = self.join(name);
@@ -154,6 +172,41 @@ impl Drop for TestDir {
         // Only the directory that `new` created is removed.
         let _ = fs::remove_dir_all(&self.path);
         file_access::remove_test_dir(&self.path);
+    }
+}
+
+/// A stream for an [`Output`](crate::output::Output) in a test, which keeps
+/// what is written. Its clones share the text.
+///
+/// ```
+/// use knapsac::output::{Output, Verbosity};
+/// use knapsac::testing::OutputBuffer;
+///
+/// let buffer = OutputBuffer::default();
+/// let output = Output::to_writer(Verbosity::Normal, false, Box::new(buffer.clone()));
+/// output.status("Finished", "in 0.1s");
+/// assert_eq!(buffer.text(), "Finished in 0.1s\n");
+/// ```
+#[derive(Debug, Clone, Default)]
+pub struct OutputBuffer(Arc<Mutex<Vec<u8>>>);
+
+impl OutputBuffer {
+    /// What was written so far.
+    pub fn text(&self) -> String {
+        let bytes = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        String::from_utf8(bytes.clone()).expect("the output is UTF-8")
+    }
+}
+
+impl Write for OutputBuffer {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let mut buffer = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        buffer.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
     }
 }
 
