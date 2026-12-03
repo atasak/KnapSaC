@@ -207,33 +207,154 @@ fn a_choice_that_needs_backtracking() {
     assert_eq!(dependencies(&lock, "blas"), ["fft"]);
 }
 
+/// Commits a `README` without a `KnapSaC.toml` on top of `remote`, and tags
+/// it `v<version>`, a version that is skipped.
+fn release_without_package(dir: &TestDir, remote: &Path, version: &str) {
+    dir.new_commit(remote, &[("README", "no package\n")]);
+    dir.tag(remote, &format!("v{version}"), false);
+}
+
+/// The warning for a version of `remote` without a `KnapSaC.toml`.
+fn no_toml_warning(remote: &Path, version: &str) -> String {
+    format!(
+        "warning: skipping v{version} of {}: the root has no KnapSaC.toml\n",
+        remote.display()
+    )
+}
+
 #[test]
-fn no_fitting_choice_is_a_conflict() {
+fn no_version_fits_gives_the_report_of_the_design() {
     let setup = Setup::new();
     let (blas, fft) = (remote(&setup.dir, "blas"), remote(&setup.dir, "fft"));
     release(&setup.dir, &fft, "fft", "0.3.0", &[]);
     release(&setup.dir, &fft, "fft", "0.4.0", &[]);
-    release(
-        &setup.dir,
-        &blas,
-        "blas",
-        "1.3.0",
-        &[requires("fft", &fft, "0.4")],
-    );
+    for v in ["1.2.0", "1.3.0", "1.4.1"] {
+        release(
+            &setup.dir,
+            &blas,
+            "blas",
+            v,
+            &[requires("fft", &fft, "0.4")],
+        );
+    }
+    // A skipped version is left out of the printed range.
+    release_without_package(&setup.dir, &blas, "1.5.0");
     let project = [requires("blas", &blas, "1.2"), requires("fft", &fft, "0.3")];
     let error = setup.choose(&project, None).unwrap_err();
-    assert!(
-        matches!(error, ResolutionError::Conflict { .. }),
-        "{error:?}"
+    let ResolutionError::Conflict { name: found, .. } = &error else {
+        panic!("not a conflict: {error:?}");
+    };
+    assert_eq!(found, &name("fft"));
+    assert_eq!(error.to_string(), "no version of fft fits all requirements");
+    assert_eq!(
+        error.details(),
+        [
+            "matrix depends on fft ^0.3",
+            "matrix depends on blas ^1.2",
+            "blas 1.2.0 to 1.4.1 depend on fft ^0.4",
+            "So matrix cannot use blas ^1.2 together with fft ^0.3.",
+        ]
     );
-    // A requirement that no known version fits is a conflict too.
+    assert_eq!(setup.buffer.text(), no_toml_warning(&blas, "1.5.0"));
+}
+
+#[test]
+fn a_conflict_below_the_project_names_the_package_of_the_conflict() {
+    let setup = Setup::new();
+    let (a, b, x) = (
+        remote(&setup.dir, "a"),
+        remote(&setup.dir, "b"),
+        remote(&setup.dir, "x"),
+    );
+    release(&setup.dir, &x, "x", "1.0.0", &[]);
+    release(&setup.dir, &x, "x", "2.0.0", &[]);
+    release(&setup.dir, &a, "a", "1.0.0", &[requires("x", &x, "1")]);
+    release(&setup.dir, &b, "b", "1.0.0", &[requires("x", &x, "2")]);
+    let project = [requires("a", &a, "1"), requires("b", &b, "1")];
+    let error = setup.choose(&project, None).unwrap_err();
+    assert_eq!(error.to_string(), "no version of x fits all requirements");
+    assert_eq!(
+        error.details(),
+        [
+            "matrix depends on a ^1",
+            "matrix depends on b ^1",
+            "a 1.0.0 depends on x ^1",
+            "b 1.0.0 depends on x ^2",
+            "So matrix cannot use a ^1 together with b ^1.",
+        ]
+    );
+}
+
+#[test]
+fn no_known_version_fits_gives_the_versions_that_exist() {
+    let setup = Setup::new();
+    let (solvers, fft) = (remote(&setup.dir, "solvers"), remote(&setup.dir, "fft"));
+    for v in ["0.1.0", "0.2.0", "0.3.4"] {
+        release(&setup.dir, &fft, "fft", v, &[]);
+    }
+    let deps = [requires("fft", &fft, "0.5")];
+    release(&setup.dir, &solvers, "solvers", "1.0.0", &deps);
+    let error = setup
+        .choose(&[requires("solvers", &solvers, "1")], None)
+        .unwrap_err();
+    let ResolutionError::NoKnownVersion {
+        name: found,
+        requirement,
+        ..
+    } = &error
+    else {
+        panic!("not the error for no known version: {error:?}");
+    };
+    assert_eq!((found, requirement.as_str()), (&name("fft"), "^0.5"));
+    assert_eq!(error.to_string(), "no version of fft fits ^0.5");
+    let expected = [
+        "matrix → solvers depends on fft ^0.5".to_string(),
+        format!("{} has 3 versions, 0.1.0 to 0.3.4", fft.display()),
+    ];
+    assert_eq!(error.details(), expected);
+    assert_eq!(setup.buffer.text(), "");
+}
+
+#[test]
+fn no_known_version_fits_when_every_fitting_version_is_skipped() {
+    let setup = Setup::new();
+    let fft = remote(&setup.dir, "fft");
+    for v in ["0.1.0", "0.3.4"] {
+        release(&setup.dir, &fft, "fft", v, &[]);
+    }
+    release_without_package(&setup.dir, &fft, "0.5.0");
+    release_without_package(&setup.dir, &fft, "0.5.1");
     let error = setup
         .choose(&[requires("fft", &fft, "0.5")], None)
         .unwrap_err();
     assert!(
-        matches!(error, ResolutionError::Conflict { .. }),
+        matches!(error, ResolutionError::NoKnownVersion { .. }),
         "{error:?}"
     );
+    assert_eq!(error.to_string(), "no version of fft fits ^0.5");
+    let expected = [
+        "matrix depends on fft ^0.5".to_string(),
+        format!("{} has 2 versions, 0.1.0 to 0.3.4", fft.display()),
+        "0.5.0 and 0.5.1 fit, but were skipped (see the warnings above)".to_string(),
+    ];
+    assert_eq!(error.details(), expected);
+    let warnings = no_toml_warning(&fft, "0.5.1") + &no_toml_warning(&fft, "0.5.0");
+    assert_eq!(setup.buffer.text(), warnings);
+}
+
+#[test]
+fn a_repository_without_versions_has_no_versions() {
+    let setup = Setup::new();
+    let fft = remote(&setup.dir, "fft");
+    let error = setup
+        .choose(&[requires("fft", &fft, "0.5")], None)
+        .unwrap_err();
+    assert_eq!(error.to_string(), "no version of fft fits ^0.5");
+    let expected = [
+        "matrix depends on fft ^0.5".to_string(),
+        format!("{} has no versions", fft.display()),
+    ];
+    assert_eq!(error.details(), expected);
 }
 
 #[test]
@@ -649,6 +770,10 @@ impl Repositories for Universe {
         })))
     }
 
+    fn is_skipped(&self, _: &GitUrl, name: &PackageName, version: &Version) -> bool {
+        self.skipped.contains(&(name.to_string(), version.clone()))
+    }
+
     fn branch_commit(&self, _: &GitUrl, _: &RefName) -> Result<Commit, ResolutionError> {
         unreachable!("a universe has no branches")
     }
@@ -819,7 +944,11 @@ proptest! {
                     prop_assert_eq!(dependencies(&lock, name), names);
                 }
             }
-            Err(ResolutionError::Conflict { .. }) => prop_assert!(!universe.has_solution()),
+            Err(ResolutionError::Conflict { details, .. }) => {
+                prop_assert!(!universe.has_solution());
+                prop_assert!(details.last().is_some_and(|line| line.starts_with("So matrix cannot use ")));
+            }
+            Err(ResolutionError::NoKnownVersion { .. }) => prop_assert!(!universe.has_solution()),
             Err(error) => prop_assert!(false, "unexpected error: {error:?}"),
         }
     }

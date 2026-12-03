@@ -42,7 +42,7 @@ for PubGrub, which 14D1 makes.
 
 - [x] **Design check** (*Procedures* in doc/dev/claude.md).
 
-- [ ] 14I1: **Choosing versions** (10D5, 3D8, 14D1, 14D2; after 12I2, 13I4). Find the versions
+- [x] 14I1: **Choosing versions** (10D5, 3D8, 14D1, 14D2; after 12I2, 13I4). Find the versions
   of a package from its tags, with both forms of tags, and the warnings and
   errors of the design for tags that are not versions of it. Choose one version
   of each package that fits all requirements, the highest first, with Cargo's
@@ -101,7 +101,7 @@ for PubGrub, which 14D1 makes.
     dependencies, and the error for the index. *Done when:* the tests of
     14I1 that do not look at the text of a conflict report pass, and the
     property tests.
-  - [ ] 14I7: **Conflict reports** (10D5, 14D1, 14D2; after 14I6). KnapSaC's
+  - [x] 14I7: **Conflict reports** (10D5, 14D1, 14D2; after 14I6). KnapSaC's
     own walk of the `DerivationTree`, with the reports of the design's
     examples. *Done when:* the tests of 14I1 for the conflict reports pass,
     including a skipped version left out of a printed range.

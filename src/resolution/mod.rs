@@ -42,12 +42,30 @@ pub enum ResolutionError {
         /// The lines below the `error:` line.
         details: Vec<String>,
     },
-    /// No choice of versions fits all requirements.
-    // 14I7 replaces this message with the reports of the design.
-    #[error("no choice of versions fits all requirements")]
+    /// No choice of versions fits all requirements (see "No version fits"
+    /// in `doc/design/versions-and-lock-file.md`).
+    #[error("no version of {name} fits all requirements")]
     Conflict {
-        /// Why, from `pubgrub`.
+        /// The package whose requirements conflict.
+        name: PackageName,
+        /// The lines below the `error:` line: the requirements involved,
+        /// and the conclusion.
+        details: Vec<String>,
+        /// Why, from `pubgrub`, with the sets without versions merged into
+        /// the requirements.
         tree: Box<DerivationTree<choice::PackageId, choice::VersionSet, String>>,
+    },
+    /// No known version of a package fits a requirement (see "No known
+    /// version fits" in `doc/design/versions-and-lock-file.md`).
+    #[error("no version of {name} fits {requirement}")]
+    NoKnownVersion {
+        /// The package.
+        name: PackageName,
+        /// The requirement, such as `^0.5`.
+        requirement: String,
+        /// The lines below the `error:` line: the chains that require it,
+        /// the versions that exist, and those that fit but were skipped.
+        details: Vec<String>,
     },
     /// The result has two sources for one name.
     #[error("two sources for package {name}")]
@@ -113,13 +131,14 @@ impl ResolutionError {
     pub fn details(&self) -> Vec<&str> {
         match self {
             ResolutionError::TwoTags { details, .. }
+            | ResolutionError::Conflict { details, .. }
+            | ResolutionError::NoKnownVersion { details, .. }
             | ResolutionError::TwoSources { details, .. } => {
                 details.iter().map(String::as_str).collect()
             }
             ResolutionError::Cache(error) => error.details(),
             ResolutionError::Git(error) => error.details(),
-            ResolutionError::Conflict { .. }
-            | ResolutionError::IndexNotSupported { .. }
+            ResolutionError::IndexNotSupported { .. }
             | ResolutionError::Requirement { .. }
             | ResolutionError::NotInCommit { .. }
             | ResolutionError::Dependency(_) => Vec::new(),

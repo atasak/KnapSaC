@@ -106,6 +106,64 @@ the result, a dependency back on the project, the index), and the property
 test, which also checks by trying every choice that a conflict has no
 solution. No tests were changed or removed.
 
+### 14I7: conflict reports (and 14I1 ticked)
+
+What it did:
+
+- `choose_versions` turns `pubgrub`'s `DerivationTree` into the design's
+  reports with its own walk, after `collapse_no_versions`.
+  `ResolutionError::Conflict` now has `name` and `details` (and keeps the
+  tree, for 14I3's `knapsac update <name>`), with the message
+  `no version of <name> fits all requirements`. New variant
+  `ResolutionError::NoKnownVersion { name, requirement, details }`:
+  `no version of fft fits ^0.5`, with a chain line per depending package, the
+  count and range of the versions (`has 12 versions, 0.1.0 to 0.3.4`,
+  `has 1 version, 0.1.0`, `has no versions`), and the line for fitting
+  versions that were all skipped.
+- `convert` fills a table of requirement texts (`VersionReq`'s own form, so
+  `"0.3"` prints as `^0.3`). Versions of a depending package are printed from
+  the known versions that were not skipped; the trait `Repositories` got
+  `is_skipped` for this (`Releases::is_skipped` from 14I5).
+- 14I1 is ticked: all three parts are done, and its *Done when* is covered by
+  the tests of 14I5, 14I6 and 14I7. The `knapsac update <name>` form of the
+  report (without the line for the locked package, with "To change these
+  too") is 14I3's.
+
+Small decisions:
+
+- The names `NoKnownVersion`, `Requirement`, `conflict`, `conflicting`,
+  `eliminated`, `shortest_chains`, `and_list`.
+- The package of the conflict: the package whose requirements in the tree
+  together leave no known version that was not skipped; otherwise the one
+  that the deepest derivation in the tree removes. (`pubgrub` does not always
+  derive in the order of the report, so the tree's order alone gave `blas`
+  instead of `fft` in the design's example.)
+- Order of the lines: the project's requirements first, and among them the
+  one on the package of the conflict, then by the length of the chain to the
+  depending package, then by name. Requirements of several versions of one
+  package with the same set are merged into one line (`depend`, plural).
+- The "So" line names the project's requirements in the tree, the one on the
+  package of the conflict last: `So matrix cannot use blas ^1.2 together with
+  fft ^0.3.` Without a requirement of the project on that package, the last
+  of the others is last (`So matrix cannot use a ^1 together with b ^1.`), and
+  with only one, `So matrix cannot use a ^1.`
+- Versions with gaps among the known versions are printed as runs:
+  `1.2.0 to 1.3.0 and 1.4.1`. One skipped version that fits:
+  `0.5.0 fits, but was skipped (see the warnings above)`.
+- The count and range of `has N versions` leave out skipped versions, as the
+  design's example does (0.5.x are not in `0.1.0 to 0.3.4`).
+
+What to check: the new tests in `src/resolution/choice_test.rs`
+(`no_version_fits_gives_the_report_of_the_design`, with a skipped version
+left out of the range, `a_conflict_below_the_project_names_the_package_of_the_conflict`,
+`no_known_version_fits_gives_the_versions_that_exist`,
+`no_known_version_fits_when_every_fitting_version_is_skipped`,
+`a_repository_without_versions_has_no_versions`). Changed: the test
+`no_fitting_choice_is_a_conflict` was removed, because the new tests check the
+same cases with their reports; the property test accepts `NoKnownVersion` as
+well as `Conflict` for a universe without a solution, and checks that a
+conflict ends with the "So" line.
+
 ## Review findings
 
 Findings from the current design check or full review.

@@ -9,6 +9,11 @@
 //! requirement becomes the set of the package's known versions that it
 //! accepts, and `choose_version` tries them through [`Releases`], the locked
 //! version first, then from the highest down.
+//!
+//! A conflict is reported as in "Conflicts" in the design: KnapSaC walks
+//! `pubgrub`'s `DerivationTree` itself, with the text of each requirement
+//! as it is written, and the versions of a depending package from the known
+//! versions that were not skipped.
 
 use std::cell::RefCell;
 use std::cmp::Reverse;
@@ -18,8 +23,8 @@ use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 
 use pubgrub::{
-    Dependencies, DependencyConstraints, DependencyProvider, PackageResolutionStatistics,
-    PubGrubError, Ranges,
+    Dependencies, DependencyConstraints, DependencyProvider, DerivationTree, External,
+    PackageResolutionStatistics, PubGrubError, Ranges,
 };
 use semver::{Version, VersionReq};
 
@@ -119,6 +124,9 @@ pub(crate) trait Repositories {
         name: &PackageName,
         version: &Version,
     ) -> Result<Option<Rc<GitPackage>>, ResolutionError>;
+    /// Whether a version was tried and skipped, as
+    /// [`Releases::is_skipped`] tells.
+    fn is_skipped(&self, url: &GitUrl, name: &PackageName, version: &Version) -> bool;
     /// The newest commit of the branch `branch`.
     fn branch_commit(&self, url: &GitUrl, branch: &RefName) -> Result<Commit, ResolutionError>;
     /// The package `name` at the commit `commit`, for a dependency on a
@@ -151,6 +159,10 @@ impl Repositories for GitRepositories<'_> {
         version: &Version,
     ) -> Result<Option<Rc<GitPackage>>, ResolutionError> {
         self.releases.try_version(url, name, version)
+    }
+
+    fn is_skipped(&self, url: &GitUrl, name: &PackageName, version: &Version) -> bool {
+        self.releases.is_skipped(url, name, version)
     }
 
     fn branch_commit(&self, url: &GitUrl, branch: &RefName) -> Result<Commit, ResolutionError> {
@@ -192,7 +204,9 @@ impl Repositories for GitRepositories<'_> {
 /// warns about each requirement that is not checked, of a package in the
 /// result.
 ///
-/// No choice is [`ResolutionError::Conflict`], and two sources for one name
+/// No choice is [`ResolutionError::Conflict`], with the report of the
+/// design, or [`ResolutionError::NoKnownVersion`] if a requirement has no
+/// known version that was not skipped. Two sources for one name
 /// in the result [`ResolutionError::TwoSources`]. A dependency from the
 /// package index is [`ResolutionError::IndexNotSupported`].
 ///
@@ -260,6 +274,7 @@ pub(crate) fn choose_with<R: Repositories>(
         found: RefCell::default(),
         paths: RefCell::default(),
         dependencies: RefCell::default(),
+        requirements: RefCell::default(),
         unchecked: RefCell::default(),
     };
     let root = PackageId {
@@ -269,12 +284,7 @@ pub(crate) fn choose_with<R: Repositories>(
     let selected: BTreeMap<PackageId, Version> =
         match pubgrub::resolve(&provider, root.clone(), no_version()) {
             Ok(selected) => selected.into_iter().collect(),
-            Err(PubGrubError::NoSolution(tree)) => {
-                // 14I7 turns the tree into the report of the design.
-                return Err(ResolutionError::Conflict {
-                    tree: Box::new(tree),
-                });
-            }
+            Err(PubGrubError::NoSolution(tree)) => return Err(provider.conflict(&root, tree)),
             Err(PubGrubError::ErrorChoosingVersion { source, .. })
             | Err(PubGrubError::ErrorRetrievingDependencies { source, .. })
             | Err(PubGrubError::ErrorInShouldCancel(source)) => return Err(source),
@@ -304,6 +314,10 @@ struct Provider<'a, R: Repositories> {
     paths: RefCell<BTreeMap<PathBuf, (Rc<Package>, bool)>>,
     /// The dependencies of each version whose dependencies were read.
     dependencies: RefCell<HashMap<(PackageId, Version), Vec<PackageId>>>,
+    /// The text of each version requirement on a package with versions, by
+    /// the package and version that has it and the package it is on, such
+    /// as `^0.3`, for the conflict reports.
+    requirements: RefCell<HashMap<(PackageId, Version, PackageId), String>>,
     /// The requirements that are not checked: the package and version that
     /// has the requirement, and the warning.
     unchecked: RefCell<Vec<(PackageId, Version, String)>>,
@@ -511,6 +525,12 @@ impl<R: Repositories> Provider<'_, R> {
             return Ok((target, Ranges::full()));
         }
         let versions = self.known_versions(&target)?;
+        if let Some(requirement) = &requirement {
+            self.requirements.borrow_mut().insert(
+                (depender.clone(), version.clone(), target.clone()),
+                requirement.to_string(),
+            );
+        }
         let set = match requirement {
             Some(requirement) => versions
                 .iter()
@@ -729,23 +749,286 @@ impl<R: Repositories> Provider<'_, R> {
         selected: &BTreeMap<PackageId, Version>,
     ) -> BTreeMap<PackageId, Vec<String>> {
         let dependencies = self.dependencies.borrow();
-        let mut chains = BTreeMap::new();
-        chains.insert(root.clone(), vec![root.name.to_string()]);
-        let mut queue = VecDeque::from([root.clone()]);
-        while let Some(package) = queue.pop_front() {
-            let key = (package.clone(), selected[&package].clone());
-            let mut next: Vec<&PackageId> = dependencies[&key].iter().collect();
-            next.sort();
-            for target in next {
-                if !chains.contains_key(target) {
-                    let mut chain = chains[&package].clone();
-                    chain.push(target.name.to_string());
-                    chains.insert(target.clone(), chain);
-                    queue.push_back(target.clone());
-                }
+        shortest_chains(root, |package| {
+            let key = (package.clone(), selected[package].clone());
+            dependencies[&key].clone()
+        })
+    }
+
+    /// The shortest chain of names from the project `root` to each package
+    /// whose dependencies or whose dependents' dependencies were read, over
+    /// the dependencies of every version that was tried.
+    fn tried_chains(&self, root: &PackageId) -> BTreeMap<PackageId, Vec<String>> {
+        let mut edges: BTreeMap<&PackageId, BTreeSet<&PackageId>> = BTreeMap::new();
+        let dependencies = self.dependencies.borrow();
+        for ((package, _), targets) in dependencies.iter() {
+            edges.entry(package).or_default().extend(targets);
+        }
+        shortest_chains(root, |package| {
+            edges
+                .get(package)
+                .map(|targets| targets.iter().map(|&target| target.clone()).collect())
+                .unwrap_or_default()
+        })
+    }
+
+    /// The error for the conflict that `pubgrub` explains with `tree`, for
+    /// the project `root`: [`ResolutionError::NoKnownVersion`] if a
+    /// requirement has no known version that was not skipped, and
+    /// [`ResolutionError::Conflict`] otherwise.
+    ///
+    /// The report has a line for each requirement in the tree, those of the
+    /// project first, and among them the one on the package of the conflict,
+    /// then by the length of the chain to the depending package. A set of
+    /// versions of a depending package is printed from the known versions
+    /// in it that were not skipped, and a requirement from the table that
+    /// `convert` fills.
+    fn conflict(&self, root: &PackageId, mut tree: Tree) -> ResolutionError {
+        tree.collapse_no_versions();
+        let chains = self.tried_chains(root);
+        let depth = |package: &PackageId| chains.get(package).map_or(usize::MAX, Vec::len);
+        let mut requirements = Vec::new();
+        collect_requirements(&tree, &mut requirements);
+        let mut requirements = merge_dependents(requirements);
+        let conflicting = self.conflicting(&requirements, &tree);
+        requirements.sort_by(|a, b| {
+            let key = |r: &Requirement| {
+                (
+                    depth(&r.depender),
+                    Some(&r.target) != conflicting.as_ref(),
+                    r.depender.clone(),
+                    r.target.clone(),
+                )
+            };
+            key(a).cmp(&key(b))
+        });
+        let unknown = requirements.iter().find(|requirement| {
+            requirement.target.has_versions()
+                && self
+                    .unskipped(&requirement.target, &requirement.target_set)
+                    .is_empty()
+        });
+        if let Some(unknown) = unknown {
+            return self.no_known_version(unknown, &requirements, &chains);
+        }
+        let name = conflicting
+            .as_ref()
+            .or(requirements.first().map(|requirement| &requirement.target))
+            .map_or_else(|| root.name.clone(), |package| package.name.clone());
+        let mut details: Vec<String> = Vec::new();
+        for requirement in &requirements {
+            let (depender, plural) = self.depender_text(requirement);
+            let verb = if plural { "depend" } else { "depends" };
+            let line = format!("{depender} {verb} on {}", self.target_text(requirement));
+            if !details.contains(&line) {
+                details.push(line);
             }
         }
-        chains
+        let mut used: Vec<String> = Vec::new();
+        let mut last = None;
+        for requirement in requirements.iter().filter(|r| r.depender == *root) {
+            let text = self.target_text(requirement);
+            if Some(&requirement.target) == conflicting.as_ref() {
+                last = Some(text);
+            } else if !used.contains(&text) {
+                used.push(text);
+            }
+        }
+        if last.is_none() {
+            last = used.pop();
+        }
+        if let Some(last) = last {
+            let line = if used.is_empty() {
+                format!("So {} cannot use {last}.", root.name)
+            } else {
+                format!(
+                    "So {} cannot use {} together with {last}.",
+                    root.name,
+                    and_list(&used)
+                )
+            };
+            details.push(line);
+        }
+        ResolutionError::Conflict {
+            name,
+            details,
+            tree: Box::new(tree),
+        }
+    }
+
+    /// The package of the conflict: the first package with versions, by
+    /// name, whose requirements in `requirements` leave together no known
+    /// version that was not skipped. If there is none, the package that the
+    /// deepest derivation in `tree` removes.
+    fn conflicting(&self, requirements: &[Requirement], tree: &Tree) -> Option<PackageId> {
+        let mut sets: BTreeMap<&PackageId, (usize, VersionSet)> = BTreeMap::new();
+        for requirement in requirements {
+            let (count, set) = sets
+                .entry(&requirement.target)
+                .or_insert((0, Ranges::full()));
+            *count += 1;
+            *set = set.intersection(&requirement.target_set);
+        }
+        sets.into_iter()
+            .find(|(package, (count, set))| {
+                *count > 1 && package.has_versions() && self.unskipped(package, set).is_empty()
+            })
+            .map(|(package, _)| package.clone())
+            .or_else(|| eliminated(tree))
+    }
+
+    /// The error for `unknown`, a requirement on a set without versions
+    /// that could be tried, with a line for each chain that has this
+    /// requirement among `requirements`.
+    fn no_known_version(
+        &self,
+        unknown: &Requirement,
+        requirements: &[Requirement],
+        chains: &BTreeMap<PackageId, Vec<String>>,
+    ) -> ResolutionError {
+        let target = &unknown.target;
+        let requirement = self
+            .requirement_text(unknown)
+            .unwrap_or_else(|| self.versions_text(target, &unknown.target_set).0);
+        let mut details = Vec::new();
+        for same in requirements
+            .iter()
+            .filter(|r| r.target == *target && r.target_set == unknown.target_set)
+        {
+            let chain = chains
+                .get(&same.depender)
+                .map_or_else(|| same.depender.name.to_string(), |chain| chain.join(" → "));
+            let line = format!("{chain} depends on {} {requirement}", target.name);
+            if !details.contains(&line) {
+                details.push(line);
+            }
+        }
+        let known = self.unskipped(target, &Ranges::full());
+        let url = self.url(target);
+        details.push(match known.as_slice() {
+            [] => format!("{url} has no versions"),
+            [one] => format!("{url} has 1 version, {one}"),
+            [first, .., last] => format!("{url} has {} versions, {first} to {last}", known.len()),
+        });
+        let versions = self.known_versions_in(target, &unknown.target_set);
+        if !versions.is_empty() {
+            let list: Vec<String> = versions.iter().map(Version::to_string).collect();
+            let (fit, were) = if list.len() == 1 {
+                ("fits", "was")
+            } else {
+                ("fit", "were")
+            };
+            details.push(format!(
+                "{} {fit}, but {were} skipped (see the warnings above)",
+                and_list(&list)
+            ));
+        }
+        ResolutionError::NoKnownVersion {
+            name: target.name.clone(),
+            requirement,
+            details,
+        }
+    }
+
+    /// The known versions of `package` in `set`, from low to high.
+    fn known_versions_in(&self, package: &PackageId, set: &VersionSet) -> Vec<Version> {
+        self.versions
+            .borrow()
+            .get(package)
+            .map(|versions| {
+                versions
+                    .iter()
+                    .filter(|v| set.contains(v))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The known versions of `package` in `set` that were not found to be
+    /// skipped, from low to high.
+    fn unskipped(&self, package: &PackageId, set: &VersionSet) -> Vec<Version> {
+        let url = self.url(package);
+        self.known_versions_in(package, set)
+            .into_iter()
+            .filter(|v| !self.repositories.is_skipped(&url, &package.name, v))
+            .collect()
+    }
+
+    /// The versions of `package` in `set` that were not skipped, such as
+    /// `1.2.0 to 1.4.1`, and whether there are several. Consecutive known
+    /// versions are printed as a range.
+    fn versions_text(&self, package: &PackageId, set: &VersionSet) -> (String, bool) {
+        let unskipped = self.unskipped(package, &Ranges::full());
+        let mut runs: Vec<(&Version, &Version)> = Vec::new();
+        let mut previous_in = false;
+        let mut count = 0;
+        for version in &unskipped {
+            let inside = set.contains(version);
+            if inside {
+                count += 1;
+                match runs.last_mut() {
+                    Some((_, last)) if previous_in => *last = version,
+                    _ => runs.push((version, version)),
+                }
+            }
+            previous_in = inside;
+        }
+        let parts: Vec<String> = runs
+            .iter()
+            .map(|(first, last)| {
+                if first == last {
+                    first.to_string()
+                } else {
+                    format!("{first} to {last}")
+                }
+            })
+            .collect();
+        (and_list(&parts), count > 1)
+    }
+
+    /// The depending side of a requirement, such as `matrix` or
+    /// `blas 1.2.0 to 1.4.1`, and whether it has several versions.
+    fn depender_text(&self, requirement: &Requirement) -> (String, bool) {
+        let depender = &requirement.depender;
+        if !depender.has_versions() {
+            return (depender.name.to_string(), false);
+        }
+        let (versions, plural) = self.versions_text(depender, &requirement.depender_set);
+        (format!("{} {versions}", depender.name), plural)
+    }
+
+    /// The text of the requirement as it is written in the depending
+    /// package, of its lowest version that has one.
+    fn requirement_text(&self, requirement: &Requirement) -> Option<String> {
+        let versions = if requirement.depender.has_versions() {
+            self.known_versions_in(&requirement.depender, &requirement.depender_set)
+        } else {
+            vec![no_version()]
+        };
+        let table = self.requirements.borrow();
+        versions.into_iter().find_map(|version| {
+            table
+                .get(&(
+                    requirement.depender.clone(),
+                    version,
+                    requirement.target.clone(),
+                ))
+                .cloned()
+        })
+    }
+
+    /// The package that a requirement is on, with the requirement, such as
+    /// `fft ^0.3`, or only the name for every version.
+    fn target_text(&self, requirement: &Requirement) -> String {
+        let target = &requirement.target;
+        if requirement.target_set == Ranges::full() || !target.has_versions() {
+            return target.name.to_string();
+        }
+        let text = self
+            .requirement_text(requirement)
+            .unwrap_or_else(|| self.versions_text(target, &requirement.target_set).0);
+        format!("{} {text}", target.name)
     }
 
     /// Prints the warning of each requirement that is not checked, of a
@@ -811,6 +1094,118 @@ impl<R: Repositories> Provider<'_, R> {
             );
         }
         lock
+    }
+}
+
+/// The explanation of a conflict from `pubgrub`.
+type Tree = DerivationTree<PackageId, VersionSet, String>;
+
+/// A requirement in a conflict: the versions `depender_set` of `depender`
+/// depend on `target` in `target_set`.
+#[derive(Debug, Clone, PartialEq)]
+struct Requirement {
+    depender: PackageId,
+    depender_set: VersionSet,
+    target: PackageId,
+    target_set: VersionSet,
+}
+
+/// Adds the requirements in `tree` to `found`, each once.
+fn collect_requirements(tree: &Tree, found: &mut Vec<Requirement>) {
+    match tree {
+        DerivationTree::External(External::FromDependencyOf(
+            depender,
+            depender_set,
+            target,
+            target_set,
+        )) => {
+            let requirement = Requirement {
+                depender: depender.clone(),
+                depender_set: depender_set.clone(),
+                target: target.clone(),
+                target_set: target_set.clone(),
+            };
+            if !found.contains(&requirement) {
+                found.push(requirement);
+            }
+        }
+        DerivationTree::External(_) => {}
+        DerivationTree::Derived(derived) => {
+            collect_requirements(&derived.cause1, found);
+            collect_requirements(&derived.cause2, found);
+        }
+    }
+}
+
+/// `requirements` with the versions of one depending package that have the
+/// same requirement on one package merged into one requirement.
+fn merge_dependents(requirements: Vec<Requirement>) -> Vec<Requirement> {
+    let mut merged: Vec<Requirement> = Vec::new();
+    for requirement in requirements {
+        let same = merged.iter_mut().find(|r| {
+            r.depender == requirement.depender
+                && r.target == requirement.target
+                && r.target_set == requirement.target_set
+        });
+        match same {
+            Some(same) => same.depender_set = same.depender_set.union(&requirement.depender_set),
+            None => merged.push(requirement),
+        }
+    }
+    merged
+}
+
+/// The package of the conflict: the package that the deepest derivation in
+/// `tree` removes, by combining two causes that both name it. A package with
+/// versions is preferred.
+fn eliminated(tree: &Tree) -> Option<PackageId> {
+    let DerivationTree::Derived(derived) = tree else {
+        return None;
+    };
+    if let Some(found) = eliminated(&derived.cause1).or_else(|| eliminated(&derived.cause2)) {
+        return Some(found);
+    }
+    let first = derived.cause1.packages();
+    let second = derived.cause2.packages();
+    let mut both: Vec<&PackageId> = first
+        .into_iter()
+        .filter(|package| second.contains(package) && !derived.terms.contains_key(*package))
+        .collect();
+    both.sort_by_key(|package| (!package.has_versions(), (*package).clone()));
+    both.first().map(|package| (*package).clone())
+}
+
+/// The shortest chain of names from `root` to each package that can be
+/// reached through `dependencies`, such as `matrix → solvers`. Among chains
+/// of one length, the one through the lowest packages wins.
+fn shortest_chains(
+    root: &PackageId,
+    dependencies: impl Fn(&PackageId) -> Vec<PackageId>,
+) -> BTreeMap<PackageId, Vec<String>> {
+    let mut chains = BTreeMap::new();
+    chains.insert(root.clone(), vec![root.name.to_string()]);
+    let mut queue = VecDeque::from([root.clone()]);
+    while let Some(package) = queue.pop_front() {
+        let mut next = dependencies(&package);
+        next.sort();
+        for target in next {
+            if !chains.contains_key(&target) {
+                let mut chain: Vec<String> = chains[&package].clone();
+                chain.push(target.name.to_string());
+                chains.insert(target.clone(), chain);
+                queue.push_back(target);
+            }
+        }
+    }
+    chains
+}
+
+/// `items` as a list, such as `a`, `a and b` or `a, b and c`.
+fn and_list(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
     }
 }
 
