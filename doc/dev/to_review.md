@@ -407,6 +407,46 @@ instructions.
       outside the book in `doc/`.
     - *The behaviour of `cat`* is recorded in one sentence too, because it
       shows that loading, not reading, is what updates the time.
+- **13I12, cleaning only removes what it should.** Review findings R1 and
+  R2. `remove_empty_dirs` in `src/cache/manage.rs` now takes the number of
+  levels above the entries (1 for `src/` and `manifest/`, 2 for `scan/` and
+  `build/`), and only removes those directories and the top-level ones when
+  they are empty, never anything inside an entry. 13D2 is applied: a private
+  `root_kind` in `src/cache/mod.rs` finds out whether the location is a cache
+  (has `version`), may become one, or is something else, before anything is
+  created. `Cache::open` gives the new `CacheError::NotACache` for the last,
+  and creates the cache in the other two; `Cache::open_existing` and
+  `open_for_removal` give `None` without taking a lock for a location that may
+  become a cache, the error for any other directory, and now require
+  `version` (a cache without it is no longer used). Check: `root_kind` and
+  `holds_only` in `src/cache/mod.rs`, `remove_empty_dirs` in
+  `src/cache/manage.rs`, the 4 new tests at the end of
+  `src/commands/cache_test.rs` and the new test
+  `a_directory_that_is_not_a_cache_is_an_error` in `tests/cache.rs`. No test
+  was changed or removed. Small decisions:
+    - *"Only" means "nothing but"*: `locks/` that is empty, and `tmp/` that is
+      empty, also count as what creating a cache makes, since an
+      interruption between creating the directory and the file leaves them.
+      The parts must be of the right kind, without following symbolic links:
+      `cache.lock`, `locks/version.lock` and `tmp/version` files, `locks/` and
+      `tmp/` directories. A name that is not UTF-8 makes the directory not a
+      cache. The location itself may be a symbolic link to a directory.
+    - *A location that is a file*, not a directory, gives the file system's
+      error (``cannot read the metadata of `<location>/version` ``), not
+      `NotACache`, whose message says that it holds other files. Nothing is
+      created either way.
+    - *A path that is gone* between reading a directory and its metadata is
+      left out, so a process that finishes creating the cache at the same
+      time does not cause an error.
+    - *`metadata_if_exists` moved* from `manage.rs` to `cache/mod.rs`, which
+      now uses it too (13I13 makes it the only such helper).
+    - *Tests:* a `tree` helper lists every path with the contents of each
+      file, to show that nothing changed. The kept entries are a new source
+      entry with an empty `lib/submodule/`, and the build entry of `fill`
+      with an empty `tree/empty/` added after it was made. A directory with
+      `cache.lock`, `locks/version.lock` and `tmp/version` plus one other
+      file (at the top, in `locks/` or in `tmp/`) is shown to be no cache
+      too.
 
 ## Review findings
 

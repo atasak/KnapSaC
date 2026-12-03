@@ -13,7 +13,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::{Cache, CacheError, Mode, check_location, create_parent, exists, lock, remove};
+use super::{
+    Cache, CacheError, Mode, RootKind, check_location, create_parent, lock, metadata_if_exists,
+    remove, root_kind,
+};
 use crate::file_access::{self, FileAccessError};
 use crate::output::Output;
 
@@ -98,16 +101,19 @@ impl Cache {
     /// [`Cache::open`], but only if it exists: `None` if it does not, and it
     /// is not created. `knapsac cache list` uses it.
     ///
-    /// The cache's `version` must be [`super::FORMAT`]. A cache without
-    /// `version` is used, but `version` is not written.
+    /// Only a directory with `version` is a cache, and its `version` must be
+    /// [`super::FORMAT`]. A missing location, and a directory that may become
+    /// a cache, give `None` without a lock, and nothing is created in them.
+    /// Any other directory is [`CacheError::NotACache`] (see "Only a cache is
+    /// used" in `doc/design/central-cache.md`).
     pub fn open_existing(root: &Path, output: &Output) -> Result<Option<Cache>, CacheError> {
         Self::open_without_creating(root, Mode::Shared, "removes entries from the cache", output)
     }
 
     /// Opens the cache at `root` with the exclusive lock on `cache.lock`, so
     /// that [`Cache::remove`] can remove entries: `None` if it does not
-    /// exist, and it is not created. This waits until no other process holds
-    /// the shared lock, and says so once.
+    /// exist, and it is not created, as for [`Cache::open_existing`]. This
+    /// waits until no other process holds the shared lock, and says so once.
     pub fn open_for_removal(root: &Path, output: &Output) -> Result<Option<Cache>, CacheError> {
         Self::open_without_creating(root, Mode::Exclusive, "uses the cache", output)
     }
@@ -119,8 +125,14 @@ impl Cache {
         output: &Output,
     ) -> Result<Option<Cache>, CacheError> {
         check_location(root)?;
-        if !exists(root)? {
-            return Ok(None);
+        match root_kind(root)? {
+            RootKind::Cache => {}
+            RootKind::MayBecomeCache => return Ok(None),
+            RootKind::Other => {
+                return Err(CacheError::NotACache {
+                    path: root.to_path_buf(),
+                });
+            }
         }
         let lock = lock(&root.join("cache.lock"), mode, activity, output)?;
         let cache = Cache {
@@ -128,17 +140,14 @@ impl Cache {
             mode,
             _lock: lock,
         };
-        let version = root.join("version");
-        if exists(&version)? {
-            let contents = file_access::read(&version)?;
-            let found = String::from_utf8_lossy(&contents);
-            let found = found.strip_suffix('\n').unwrap_or(&found);
-            if found != super::FORMAT {
-                return Err(CacheError::WrongFormat {
-                    path: root.to_path_buf(),
-                    found: found.to_string(),
-                });
-            }
+        let contents = file_access::read(&root.join("version"))?;
+        let found = String::from_utf8_lossy(&contents);
+        let found = found.strip_suffix('\n').unwrap_or(&found);
+        if found != super::FORMAT {
+            return Err(CacheError::WrongFormat {
+                path: root.to_path_buf(),
+                found: found.to_string(),
+            });
         }
         Ok(Some(cache))
     }
@@ -173,8 +182,13 @@ impl Cache {
     ///    are removed, and then the entry in `tmp/`.
     /// 3. Files that record the use of an entry that does not exist are
     ///    removed, which an interrupted removal leaves.
-    /// 4. `tmp/`, everything in `locks/`, and the directories in `src/`,
-    ///    `manifest/`, `scan/` and `build/` that are empty now are removed.
+    /// 4. `tmp/` and everything in `locks/` are removed, and so are the
+    ///    directories above the entries that are empty now:
+    ///    `src/<repo-key>/`, `manifest/<repo-key>/`,
+    ///    `scan/<package-key>/<commit>/`, `scan/<package-key>/`,
+    ///    `build/<package-key>/<module>/`, `build/<package-key>/`, and `src/`,
+    ///    `manifest/`, `scan/` and `build/`. An empty directory inside an
+    ///    entry, such as that of a submodule, stays.
     ///
     /// `cache.lock`, `version` and the directory `locks/` stay.
     ///
@@ -208,8 +222,10 @@ impl Cache {
         for lock_file in children(&self.root.join("locks"))? {
             remove(&lock_file.0)?;
         }
-        for kind in ["src", "manifest", "scan", "build"] {
-            remove_empty_dirs(&self.root.join(kind))?;
+        // `src/<repo-key>/`, `manifest/<repo-key>/`,
+        // `scan/<package-key>/<commit>/` and `build/<package-key>/<module>/`.
+        for (kind, levels) in [("src", 1), ("manifest", 1), ("scan", 2), ("build", 2)] {
+            remove_empty_dirs(&self.root.join(kind), levels)?;
         }
         Ok(())
     }
@@ -372,19 +388,19 @@ fn size(path: &Path, metadata: &Metadata) -> Result<u64, CacheError> {
     }
 }
 
-/// Removes the empty directories in `dir`, and `dir` itself if it is empty
-/// then, without following symbolic links.
-fn remove_empty_dirs(dir: &Path) -> Result<(), CacheError> {
-    let mut empty = true;
-    for (child, metadata) in children(dir)? {
-        if metadata.is_dir() {
-            remove_empty_dirs(&child)?;
-            empty &= !exists(&child)?;
-        } else {
-            empty = false;
+/// Removes the empty directories above the entries in `dir`, and `dir`
+/// itself if it is empty then, without following symbolic links. `levels`
+/// is the number of levels of directories between `dir` and its entries,
+/// such as 1 for `src/<repo-key>/`. Nothing inside an entry is removed.
+fn remove_empty_dirs(dir: &Path, levels: usize) -> Result<(), CacheError> {
+    if levels > 0 {
+        for (child, _) in dirs(dir)? {
+            remove_empty_dirs(&child, levels - 1)?;
         }
     }
-    if empty && exists(dir)? {
+    if metadata_if_exists(dir)?.is_some_and(|metadata| metadata.is_dir())
+        && children(dir)?.is_empty()
+    {
         file_access::remove_dir(dir)?;
     }
     Ok(())
@@ -413,18 +429,6 @@ fn dirs(dir: &Path) -> Result<Vec<(PathBuf, Metadata)>, CacheError> {
         .into_iter()
         .filter(|(_, metadata)| metadata.is_dir())
         .collect())
-}
-
-/// The metadata of a path without following a symbolic link, or `None` if
-/// it does not exist.
-fn metadata_if_exists(path: &Path) -> Result<Option<Metadata>, CacheError> {
-    match file_access::symlink_metadata(path) {
-        Ok(metadata) => Ok(Some(metadata)),
-        Err(FileAccessError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
-            Ok(None)
-        }
-        Err(error) => Err(error.into()),
-    }
 }
 
 fn modified(path: &Path, metadata: &Metadata) -> Result<SystemTime, CacheError> {

@@ -185,7 +185,7 @@ repositories, also as remotes, and a cache in a temporary directory.
   directory without `version` is no cache: `cache list` and `cache clean`
   treat it as an empty or missing cache (or give an error that says it is not
   a KnapSaC cache; choose one, recommended first), and create nothing in it.
-- [ ] 13I12: **Cleaning only removes what it should** (13D2; after 13I10).
+- [x] 13I12: **Cleaning only removes what it should** (13D2; after 13I10).
   Review findings R1 and R2. `remove_empty_dirs` in `src/cache/manage.rs`
   only removes empty directories above the entries (`src/<repo-key>/`,
   `manifest/<repo-key>/`, `scan/<package-key>/<commit>/`, `scan/<package-key>/`,

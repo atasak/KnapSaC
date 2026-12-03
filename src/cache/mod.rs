@@ -37,7 +37,7 @@ mod package_test;
 mod cache_test;
 
 use std::ffi::{OsStr, OsString};
-use std::fs::{File, TryLockError};
+use std::fs::{File, Metadata, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -96,6 +96,16 @@ pub enum CacheError {
         path: PathBuf,
         /// What its file `version` holds, without the end of the line.
         found: String,
+    },
+    /// The location of the cache is a directory without `version` that
+    /// holds other files than creating a cache makes.
+    #[error(
+        "{} is not a KnapSaC cache: it has no file `version` and holds other files; set KNAPSAC_HOME to a new or empty directory",
+        path.display()
+    )]
+    NotACache {
+        /// The location.
+        path: PathBuf,
     },
     /// A lock file cannot be locked.
     #[error("cannot lock `{}`", path.display())]
@@ -549,6 +559,12 @@ impl Cache {
     /// cache's `version` must be [`FORMAT`]. This takes the shared lock on
     /// `cache.lock`, and waits for it while `knapsac cache clean` holds it.
     ///
+    /// Only a directory with `version` is a cache, and the cache is only
+    /// created in a directory that may become one: one that is empty, or
+    /// holds only what creating a cache makes before `version` exists. Any
+    /// other directory is [`CacheError::NotACache`], and nothing is created
+    /// in it (see "Only a cache is used" in `doc/design/central-cache.md`).
+    ///
     /// ```
     /// use knapsac::cache::Cache;
     /// use knapsac::testing::TestDir;
@@ -559,6 +575,11 @@ impl Cache {
     /// ```
     pub fn open(root: &Path, output: &Output) -> Result<Cache, CacheError> {
         check_location(root)?;
+        if root_kind(root)? == RootKind::Other {
+            return Err(CacheError::NotACache {
+                path: root.to_path_buf(),
+            });
+        }
         file_access::create_dir_all(root)?;
         let lock = lock(
             &root.join("cache.lock"),
@@ -729,6 +750,73 @@ impl Cache {
     }
 }
 
+/// What the location of the cache is (see "Only a cache is used" in
+/// `doc/design/central-cache.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RootKind {
+    /// A directory with `version`.
+    Cache,
+    /// Missing, or a directory that may become a cache: empty, or with only
+    /// `cache.lock`, `locks/` with only `version.lock`, and `tmp/` with only
+    /// `version`.
+    MayBecomeCache,
+    /// Any other directory.
+    Other,
+}
+
+/// Finds out what the location of the cache is, without creating or
+/// changing anything. Symbolic links in it are not followed, except for the
+/// location itself.
+fn root_kind(root: &Path) -> Result<RootKind, CacheError> {
+    match file_access::metadata(root) {
+        Err(FileAccessError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
+            return Ok(RootKind::MayBecomeCache);
+        }
+        result => result?,
+    };
+    if exists(&root.join("version"))? {
+        return Ok(RootKind::Cache);
+    }
+    let may_become_cache = holds_only(root, |path, name, metadata| match name {
+        "cache.lock" => Ok(metadata.is_file()),
+        "locks" => Ok(metadata.is_dir() && holds_only_file(path, "version.lock")?),
+        "tmp" => Ok(metadata.is_dir() && holds_only_file(path, "version")?),
+        _ => Ok(false),
+    })?;
+    Ok(if may_become_cache {
+        RootKind::MayBecomeCache
+    } else {
+        RootKind::Other
+    })
+}
+
+/// Whether `allowed` holds for each path in the directory `dir`, given its
+/// path, its name and its metadata without following a symbolic link. A
+/// name that is not UTF-8 is not allowed, and a path that is gone since the
+/// directory was read is left out.
+fn holds_only(
+    dir: &Path,
+    allowed: impl Fn(&Path, &str, &Metadata) -> Result<bool, CacheError>,
+) -> Result<bool, CacheError> {
+    for path in file_access::read_dir(dir)? {
+        let Some(metadata) = metadata_if_exists(&path)? else {
+            continue;
+        };
+        match path.file_name().and_then(OsStr::to_str) {
+            Some(name) if allowed(&path, name, &metadata)? => {}
+            _ => return Ok(false),
+        }
+    }
+    Ok(true)
+}
+
+/// Whether the directory `dir` holds nothing, or only the file `name`.
+fn holds_only_file(dir: &Path, name: &str) -> Result<bool, CacheError> {
+    holds_only(dir, |_, found, metadata| {
+        Ok(found == name && metadata.is_file())
+    })
+}
+
 /// How a lock is taken.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -773,6 +861,18 @@ fn exists(path: &Path) -> Result<bool, CacheError> {
         Ok(_) => Ok(true),
         Err(FileAccessError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
             Ok(false)
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// The metadata of a path without following a symbolic link, or `None` if
+/// it does not exist.
+fn metadata_if_exists(path: &Path) -> Result<Option<Metadata>, CacheError> {
+    match file_access::symlink_metadata(path) {
+        Ok(metadata) => Ok(Some(metadata)),
+        Err(FileAccessError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
+            Ok(None)
         }
         Err(error) => Err(error.into()),
     }

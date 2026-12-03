@@ -27,7 +27,9 @@ pub enum Selection {
 /// With `unused_days`, only the entries that `knapsac cache clean
 /// --unused-days` would remove are listed.
 ///
-/// A cache that does not exist is listed as empty, and is not created.
+/// A cache that does not exist, also in a directory that may become a cache,
+/// is listed as empty, and nothing is created. Any other directory without
+/// `version` is [`CacheError::NotACache`] (see [`Cache::open_existing`]).
 ///
 /// ```
 /// use knapsac::commands::cache::list;
@@ -61,7 +63,8 @@ pub fn list(root: &Path, unused_days: Option<u64>, output: &Output) -> Result<St
 /// prints `Cache: <root>` and the same warning, removes nothing, and returns
 /// the entries in the form of [`list`]. Otherwise it returns nothing.
 ///
-/// A cache that does not exist is not created, and nothing is removed.
+/// A cache that does not exist is not created, and nothing is removed, as
+/// for [`list`].
 pub fn clean(
     root: &Path,
     selection: Selection,

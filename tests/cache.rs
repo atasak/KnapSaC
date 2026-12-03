@@ -117,3 +117,34 @@ fn clean_without_a_cache_succeeds() {
     assert_eq!(stderr(&output), "Removed 0 entries, 0 B\n");
     assert!(!file_access::exists(&dir.join("cache")).unwrap());
 }
+
+#[test]
+fn a_directory_that_is_not_a_cache_is_an_error() {
+    let dir = TestDir::new();
+    let home = dir.dir("home");
+    file_access::write(&home.join("notes.txt"), "mine").unwrap();
+    for args in [&["list"][..], &["clean", "--all"]] {
+        let output = Command::new(env!("CARGO_BIN_EXE_knapsac"))
+            .arg("cache")
+            .args(args)
+            .env("KNAPSAC_TEST_DIR", dir.path())
+            .env("KNAPSAC_HOME", &home)
+            .env("NO_COLOR", "1")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1), "{args:?}");
+        assert_eq!(stdout(&output), "", "{args:?}");
+        assert_eq!(
+            stderr(&output),
+            format!(
+                "error: {} is not a KnapSaC cache: it has no file `version` and holds other files; set KNAPSAC_HOME to a new or empty directory\n",
+                home.display()
+            ),
+            "{args:?}"
+        );
+    }
+    assert_eq!(
+        file_access::read_dir(&home).unwrap(),
+        [home.join("notes.txt")]
+    );
+}

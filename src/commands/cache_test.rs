@@ -317,3 +317,160 @@ fn clean_waits_for_a_process_that_holds_the_shared_lock() {
     );
     assert!(!exists(&root(&dir).join(source().path())));
 }
+
+/// Every path inside `dir`, relative to it and sorted, with a `/` after a
+/// directory, and the contents of each file.
+fn tree(dir: &Path) -> Vec<String> {
+    let mut paths = Vec::new();
+    for path in file_access::read_dir(dir).unwrap() {
+        let name = path.strip_prefix(dir).unwrap().display().to_string();
+        let metadata = fs::symlink_metadata(&path).unwrap();
+        if metadata.is_dir() {
+            paths.push(format!("{name}/"));
+            paths.extend(
+                tree(&path)
+                    .into_iter()
+                    .map(|child| format!("{name}/{child}")),
+            );
+        } else {
+            let contents = fs::read_to_string(&path).unwrap();
+            paths.push(format!("{name}: {contents}"));
+        }
+    }
+    paths
+}
+
+#[test]
+fn clean_unused_days_keeps_empty_directories_inside_kept_entries() {
+    let dir = TestDir::new();
+    fill(&dir);
+    let cache = Cache::open(&root(&dir), &no_output()).unwrap();
+    // A source entry with the empty directory of a submodule, used now.
+    let with_submodule = Entry::source(
+        &RepoKey::new(&url()),
+        &Commit::new("a4e17c3b90d25f68e1b7c4a09d3f62e85b1c7a40").unwrap(),
+    );
+    let with_submodule = cache
+        .make_entry(&with_submodule, "makes it", &no_output(), |tmp| {
+            file_access::create_dir_all(&tmp.entry.join("lib/submodule"))?;
+            file_access::write(&tmp.entry.join("KnapSaC.toml"), "x")?;
+            Ok::<(), CacheError>(())
+        })
+        .unwrap();
+    drop(cache);
+    // A build entry with an empty directory, compiled 5 days ago.
+    let build_entry = root(&dir).join(build().path());
+    file_access::create_dir_all(&build_entry.join("tree/empty")).unwrap();
+    let before = (tree(&with_submodule), tree(&build_entry));
+    let (output, buffer) = output();
+    clean(&root(&dir), Selection::UnusedDays(10), false, &output).unwrap();
+    assert_eq!(messages(&buffer), "Removed 1 entry, 2.0 KiB\n");
+    assert!(!exists(&root(&dir).join(source().path())));
+    assert_eq!((tree(&with_submodule), tree(&build_entry)), before);
+    assert!(before.0.contains(&"lib/submodule/".to_string()));
+    assert!(before.1.contains(&"tree/empty/".to_string()));
+}
+
+/// The error of a directory that is not a KnapSaC cache.
+fn assert_not_a_cache(result: Result<impl std::fmt::Debug, CacheError>, root: &Path) {
+    let error = result.unwrap_err();
+    assert!(
+        matches!(&error, CacheError::NotACache { path } if path == root),
+        "{error:?}"
+    );
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "{} is not a KnapSaC cache: it has no file `version` and holds other files; set KNAPSAC_HOME to a new or empty directory",
+            root.display()
+        )
+    );
+}
+
+#[test]
+fn a_directory_without_version_that_holds_other_files_is_not_a_cache() {
+    let dir = TestDir::new();
+    let root = dir.dir("home");
+    // As in a home directory, with paths that look like those of a cache.
+    for (path, contents) in [
+        ("notes.txt", "mine"),
+        ("src/project/main/main.sac", "int main() { return 0; }"),
+        ("tmp/draft", "draft"),
+        ("locks/door.lock", ""),
+        ("cache.lock", ""),
+    ] {
+        let path = root.join(path);
+        file_access::create_dir_all(path.parent().unwrap()).unwrap();
+        file_access::write(&path, contents).unwrap();
+    }
+    file_access::create_dir_all(&root.join("src/empty/dir")).unwrap();
+    let before = tree(&root);
+    assert_not_a_cache(list(&root, None, &no_output()), &root);
+    assert_not_a_cache(list(&root, Some(0), &no_output()), &root);
+    assert_not_a_cache(clean(&root, Selection::All, false, &no_output()), &root);
+    assert_not_a_cache(clean(&root, Selection::All, true, &no_output()), &root);
+    assert_not_a_cache(
+        clean(&root, Selection::UnusedDays(0), false, &no_output()),
+        &root,
+    );
+    assert_not_a_cache(Cache::open(&root, &no_output()), &root);
+    assert_eq!(tree(&root), before);
+}
+
+#[test]
+fn one_other_file_makes_a_directory_not_a_cache() {
+    let dir = TestDir::new();
+    for (name, other) in [
+        ("file", "other"),
+        ("in-locks", "locks/other.lock"),
+        ("in-tmp", "tmp/other"),
+    ] {
+        let root = dir.dir(name);
+        for path in ["cache.lock", "locks/version.lock", "tmp/version", other] {
+            let path = root.join(path);
+            file_access::create_dir_all(path.parent().unwrap()).unwrap();
+            file_access::write(&path, "").unwrap();
+        }
+        let before = tree(&root);
+        assert_not_a_cache(list(&root, None, &no_output()), &root);
+        assert_not_a_cache(Cache::open(&root, &no_output()), &root);
+        assert_eq!(tree(&root), before, "{name}");
+    }
+}
+
+#[test]
+fn list_and_clean_create_nothing_in_a_directory_that_may_become_a_cache() {
+    let dir = TestDir::new();
+    let empty = dir.dir("empty");
+    // What creating a cache makes before `version` exists.
+    let started = dir.dir("started");
+    for path in ["cache.lock", "locks/version.lock", "tmp/version"] {
+        let path = started.join(path);
+        file_access::create_dir_all(path.parent().unwrap()).unwrap();
+        file_access::write(&path, "").unwrap();
+    }
+    for root in [empty, started] {
+        let before = tree(&root);
+        let (listing, buffer) = output();
+        assert_eq!(
+            list(&root, None, &listing).unwrap(),
+            "Total: 0 entries, 0 B\n"
+        );
+        assert_eq!(buffer.text(), format!("Cache: {}\n", root.display()));
+        let (cleaning, buffer) = output();
+        assert_eq!(clean(&root, Selection::All, false, &cleaning).unwrap(), "");
+        assert_eq!(buffer.text(), "Removed 0 entries, 0 B\n");
+        assert_eq!(
+            clean(&root, Selection::UnusedDays(0), true, &no_output()).unwrap(),
+            "Total: 0 entries, 0 B\n"
+        );
+        assert_eq!(tree(&root), before, "{}", root.display());
+
+        drop(Cache::open(&root, &no_output()).unwrap());
+        assert_eq!(fs::read_to_string(root.join("version")).unwrap(), "1\n");
+        assert_eq!(
+            list(&root, None, &no_output()).unwrap(),
+            "Total: 0 entries, 0 B\n"
+        );
+    }
+}
