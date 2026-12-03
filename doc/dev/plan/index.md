@@ -16,7 +16,7 @@ commands that come after the first version.
 | [2: safe tests](../done/phase-2.md) | The tests no longer damage files |
 | [10: the new design](../done/phase-10.md) | The design describes KnapSaC as a package manager for SaC |
 | [11: a clean start](../done/phase-11.md) | The old code is removed, and the new crate and checks are set up |
-| [12: configuration and lock files](phase-12.md) | KnapSaC reads `KnapSaC.toml` and reads and writes `KnapSaC.lock` |
+| [12: configuration and lock files](../done/phase-12.md) | KnapSaC reads `KnapSaC.toml` and reads and writes `KnapSaC.lock` |
 | [13: the central cache](phase-13.md) | Versions of packages are downloaded into the central cache |
 | [14: version resolution](phase-14.md) | The versions of all dependencies are chosen and locked |
 | [15: building and running](phase-15.md) | Dependencies are built in the cache, and projects are built and run with `sac2c` |

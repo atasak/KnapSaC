@@ -161,6 +161,10 @@ installed.
   not wait for it; and with the real `sac2c`, that the
   program finds the module libraries of its dependencies in the cache and in
   `target/`.
+  From 12I4: KnapSaC has no handler for Ctrl-C yet, so the signal stops it and
+  a shell shows 130 with nothing printed. Waiting for the program needs a
+  handler, which needs `libc` or a crate such as `ctrlc`; this step decides
+  the dependency.
 
 - [ ] 15I9: **`knapsac clean`** (10D8; after 15I2). Remove everything in the
   project's `target/` except `target/build.lock`, while holding that lock, as

@@ -149,4 +149,4 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   decision: the sandbox could not install the toolchain. See
   [automatic checks](../unplanned-work.md#automatic-checks).
 
-- [ ] **Wrap-up** (*Procedures* in doc/dev/claude.md).
+- [x] **Wrap-up** (*Procedures* in doc/dev/claude.md).
