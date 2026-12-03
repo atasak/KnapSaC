@@ -4,17 +4,24 @@
 //!
 //! [`tags`] finds the versions of a package from the tags of its
 //! repository, and finds a version that is tried through its manifest entry,
-//! skipping the tags that are not versions of the package.
+//! skipping the tags that are not versions of the package. [`choice`]
+//! chooses the versions with `pubgrub`.
 
+pub mod choice;
+#[cfg(test)]
+mod choice_test;
 pub mod tags;
 #[cfg(test)]
 mod tags_test;
 
+use pubgrub::DerivationTree;
 use semver::Version;
 
 use crate::cache::CacheError;
+use crate::cache::package::NotInVersion;
 use crate::git::{GitError, Tag};
-use crate::manifest::identifiers::PackageName;
+use crate::manifest::identifiers::{Commit, PackageName};
+use crate::project::dependency::DependencyError;
 
 /// An error of version resolution.
 #[derive(Debug, thiserror::Error)]
@@ -35,6 +42,62 @@ pub enum ResolutionError {
         /// The lines below the `error:` line.
         details: Vec<String>,
     },
+    /// No choice of versions fits all requirements.
+    // 14I7 replaces this message with the reports of the design.
+    #[error("no choice of versions fits all requirements")]
+    Conflict {
+        /// Why, from `pubgrub`.
+        tree: Box<DerivationTree<choice::PackageId, choice::VersionSet, String>>,
+    },
+    /// The result has two sources for one name.
+    #[error("two sources for package {name}")]
+    TwoSources {
+        /// The name.
+        name: PackageName,
+        /// The lines below the `error:` line: each source, with the chain
+        /// of packages that declares it, and the suggestion.
+        details: Vec<String>,
+    },
+    /// A dependency from the package index, which phase 16 adds.
+    #[error(
+        "{depender} depends on {name} from the package index, which KnapSaC does not support yet"
+    )]
+    IndexNotSupported {
+        /// The package that has the dependency, with its version if it has
+        /// one.
+        depender: String,
+        /// The dependency.
+        name: PackageName,
+    },
+    /// A version requirement is not valid.
+    #[error("{depender} requires {name} `{requirement}`, which is not a valid version requirement")]
+    Requirement {
+        /// The package that has the requirement, with its version if it
+        /// has one.
+        depender: String,
+        /// The dependency.
+        name: PackageName,
+        /// The requirement as it is written.
+        requirement: String,
+        /// What is wrong with it.
+        source: Box<semver::Error>,
+    },
+    /// The commit of a dependency on a branch or a commit does not contain
+    /// the package, or its `KnapSaC.toml` is not valid.
+    #[error("{url} at {commit} does not give the package {name}: {reason}")]
+    NotInCommit {
+        /// The package.
+        name: PackageName,
+        /// The repository.
+        url: String,
+        /// The commit.
+        commit: Commit,
+        /// Why.
+        reason: Box<NotInVersion>,
+    },
+    /// An error of a path dependency.
+    #[error(transparent)]
+    Dependency(Box<DependencyError>),
     /// An error of the central cache, such as one of reading a manifest
     /// entry.
     #[error(transparent)]
@@ -49,11 +112,17 @@ impl ResolutionError {
     /// causes.
     pub fn details(&self) -> Vec<&str> {
         match self {
-            ResolutionError::TwoTags { details, .. } => {
+            ResolutionError::TwoTags { details, .. }
+            | ResolutionError::TwoSources { details, .. } => {
                 details.iter().map(String::as_str).collect()
             }
             ResolutionError::Cache(error) => error.details(),
             ResolutionError::Git(error) => error.details(),
+            ResolutionError::Conflict { .. }
+            | ResolutionError::IndexNotSupported { .. }
+            | ResolutionError::Requirement { .. }
+            | ResolutionError::NotInCommit { .. }
+            | ResolutionError::Dependency(_) => Vec::new(),
         }
     }
 }

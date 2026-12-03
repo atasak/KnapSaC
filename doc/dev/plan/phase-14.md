@@ -92,7 +92,7 @@ for PubGrub, which 14D1 makes.
     `<name>-v<version>` tag, a release with a path dependency skipped with
     its warning, a skipped tag warned about once when it is tried again,
     and that the tags of a repository are listed once per command.
-  - [ ] 14I6: **Choosing with `pubgrub`** (10D5, 3D8, 14D1, 14D2; after
+  - [x] 14I6: **Choosing with `pubgrub`** (10D5, 3D8, 14D1, 14D2; after
     14I5, 12I2). Everything else of 14I1 except the text of the conflict
     reports: the packages, sets of versions and `choose_version` of the
     conventions, the locked versions, the dependencies of each version
