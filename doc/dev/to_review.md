@@ -15,11 +15,6 @@ instructions.
   documentation tests pass; only their paths changed. Check: `git diff -M
   HEAD~1 --stat`, the new `src/*/mod.rs`, and the conventions' section.
   Small decisions:
-    - *`file_access::git`* holds `check_remote` and its `local_remote_path`,
-      the two lists of variables, `git_command`, `run_git`, `git_failed` and
-      `repository_root`, unchanged. It uses the private `test_dirs`,
-      `checked` and `check_path` of its parent. `FileAccessError`, with
-      `GitMissing` and `GitFailed`, stays in `file_access` until 13I2.
     - *Tests of `git.rs`* moved from `file_access_test.rs` into a new
       `file_access/git_test.rs`, following "tests of `foo.rs` in
       `foo_test.rs`": the six tests of remotes, the configuration, the
@@ -175,12 +170,6 @@ instructions.
   `knapsac::Error::details` now uses. Check: `src/cache/download.rs`,
   `src/cache/download_test.rs` (8 tests), the new methods in `src/git.rs`
   and their 3 tests in `src/git_test.rs`. Small decisions:
-    - *The package's name is a parameter of `download_tag`*, only for the
-      suggestion `knapsac update <name>` that the design gives for a moved or
-      missing tag; a source entry itself belongs to the repository. The
-      expected tag is a boxed `cache::ExpectedTag { url, tag, commit,
-      package }` in both errors, because five fields made `knapsac::Error`
-      larger than Clippy's `result_large_err` allows.
     - *Messages:* ``the tag `v1.0.0` of <url> points to <found> instead of
       <expected>; `knapsac update numerics` accepts the new commit`` and
       ``the tag `v1.1.0` of <url>, at <expected>, no longer exists; `knapsac
@@ -205,12 +194,6 @@ instructions.
       `git` never ran (not even `--version`). The helpers `stand_in`, `calls`
       and `rev_parse` of `git_test.rs` are now `pub(crate)` for
       `download_test.rs`.
-    - *Fix of a flaky test setup:* with more tests that run stand-ins,
-      `git_test` failed now and then with "Text file busy": a child that
-      another thread forks holds the script's open write handle until it
-      runs its program. `TestDir::program` now writes the file with `sh`
-      (`printf` and `chmod 755`), so this process never has it open. Eight
-      runs in a row passed.
 - **13I6, reading the configuration of a version.** New public module
   `cache::manifest` (`src/cache/manifest.rs`) with `Cache::manifest_tag(git,
   url, tag, commit, package, output)` and `Cache::manifest_commit(git, url,
