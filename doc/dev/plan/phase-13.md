@@ -1,8 +1,9 @@
 # Phase 13: the central cache
 
 This phase downloads versions of packages into the
-[central cache](../../design/central-cache.md). It has no design steps or design
-check, because [phase 10](../done/phase-10.md) designs it. Tests only use temporary local
+[central cache](../../design/central-cache.md). It has no *Design steps* item or design
+check, because [phase 10](../done/phase-10.md) designs it; 13D1 settles a gap
+found while implementing. Tests only use temporary local
 repositories, also as remotes, and a cache in a temporary directory.
 
 - [x] 13I9: **Module layout** (stands alone). Group the library's modules into
@@ -85,8 +86,20 @@ repositories, also as remotes, and a cache in a temporary directory.
   valid, as *Symbolic links in downloaded code* describes, with one
   `git ls-tree` call for each part of the path. The local remote must allow
   fetches with a filter (`uploadpack.allowFilter`).
-- [ ] 13I4: **Dependencies from Git and from a path** (10D3, 10D4, 10D5, 10D10, 10D20; after
-  13I6). Use the dependencies with `git`, `relative-path` and `absolute-path`
+- [ ] 13D1: **A symbolic link in a manifest entry** (10D4, 10D20). The
+  design says that a manifest entry records nothing for a `KnapSaC.toml`
+  behind a symbolic link or of another type, so that a later read of the entry
+  finds it missing, and the warning that skips the release can only name the
+  link the first time. The user decided that the entry records it. Describe in
+  [the central cache](../../design/central-cache.md), under *Reading the
+  configuration of a version* and *Symbolic links in downloaded code*, how the
+  entry records such a file (the link, or the part of another type), and that
+  reading the entry again gives the same warning or error as the first time.
+- [ ] 13I4: **Dependencies from Git and from a path** (13D1, 10D3, 10D4, 10D5,
+  10D10, 10D20; after 13I6). First make the manifest entry record a
+  `KnapSaC.toml` behind a symbolic link or of another type, as 13D1 describes,
+  so that `Cache::manifest_tag` and `Cache::manifest_commit` give the same
+  `ManifestFile` from an existing entry as when they make it. Use the dependencies with `git`, `relative-path` and `absolute-path`
   that 12I1 reads, and apply the rule that only the project and its path dependencies may have
   path dependencies or dependencies on a branch or `rev`. A Git dependency's
   source code is `src/<repo-key>/<commit>/<dir>/`, where `<dir>` comes from the
