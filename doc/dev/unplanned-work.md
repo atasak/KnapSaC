@@ -99,6 +99,14 @@ phases, and in what order:
   download them without building, `test`, `search` in the package index, and
   `--offline`. The first version has the commands on the
   [command-line page](../design/command-line-interface.md#commands).
+  The user wants `add` and `remove` (perhaps as `knapsac package add` and
+  `knapsac package remove`). They must keep the comments and layout of
+  `KnapSaC.toml`, which is why KnapSaC reads it with `toml_edit`. They need a
+  design change first: the
+  [lock file page](../design/versions-and-lock-file.md) says that KnapSaC never
+  changes `KnapSaC.toml`, and the
+  [rationale](../design/rationale.md#separate-configuration-and-lock-files) says
+  that people write it.
 - **Submodules and Git LFS** in packages. The
   [cache](../design/central-cache.md#downloading-a-version) downloads neither.
 
