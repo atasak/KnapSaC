@@ -479,6 +479,23 @@ instructions.
       `metadata_if_exists` also uses.
     - *`Git::run_bytes` is private*, as `run_git_bytes` was; `run_git` stays
       for the setup of tests and the version check.
+- **13I14, `proptest` 1.12.** Review finding R5. The requirement in
+  `Cargo.toml` is `1.12.0`, and `cargo update --package proptest --precise
+  1.12.0` changed only proptest and what it brings with it. In `Cargo.lock`:
+  proptest 1.11.0 → 1.12.0, bit-set 0.8.0 → 0.11.1, bit-vec 0.8.0 → 0.10.2,
+  rand 0.9.5 → 0.10.4, rand_core 0.9.5 → 0.10.1, rand_xorshift 0.4.0 → 0.5.0,
+  getrandom 0.3.4 → 0.4.3, r-efi 5.3.0 → 6.0.0; new chacha20 0.10.2 and
+  core_detect 1.0.0 (proptest's own generator, instead of rand_chacha
+  0.9.0, ppv-lite86 0.2.21 and zerocopy(-derive) 0.8.66, which are gone);
+  wasip2 1.0.1 and wit-bindgen 0.46.0 are gone, and with zerocopy-derive the
+  second `syn` (2.0.119), so `syn` 3.0.10 is the only one. Also new in the
+  lock, but not built: borsh 1.8.1, borsh-derive 1.8.1, bytes 1.12.2,
+  cfg_aliases 0.2.2, once_cell 1.21.4, proc-macro-crate 3.5.0 (on the same
+  `toml_edit`) and serde 1.0.229. They are optional dependencies of bit-vec
+  0.10 that Cargo records although no feature turns them on (`cargo tree -i
+  borsh --target all -e all` prints nothing). No other dependency changed.
+  No code or test changed; `cargo build`, `cargo clippy --all-targets -- -D
+  warnings` and `cargo test` pass. Check: `git diff HEAD~1 -- Cargo.lock`.
 
 ## Review findings
 

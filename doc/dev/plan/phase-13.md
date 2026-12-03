@@ -209,7 +209,7 @@ repositories, also as remotes, and a cache in a temporary directory.
   `manifest::root_dir` used by `package`; and a `Git::run_bytes` that
   `Git::run` and `Git::read_file` build on. *Done when:* the repeated pieces
   that R3 lists are gone and all checks pass with the same tests.
-- [ ] 13I14: **`proptest` 1.12** (stands alone; after 13I13). Review finding
+- [x] 13I14: **`proptest` 1.12** (stands alone; after 13I13). Review finding
   R5. Update `proptest` to 1.12.0 with `cargo update`, and raise its
   requirement in `Cargo.toml`. *Done when:* `Cargo.lock` has proptest 1.12.0
   and all checks pass.

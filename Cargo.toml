@@ -22,7 +22,7 @@ toml_edit = "0.25.21"
 [dev-dependencies]
 # Without the default features, which pull in `rusty-fork`, `tempfile` and
 # `wait-timeout` for forking and timeouts that KnapSaC does not use.
-proptest = { version = "1.11.0", default-features = false, features = ["std", "bit-set"] }
+proptest = { version = "1.12.0", default-features = false, features = ["std", "bit-set"] }
 
 [features]
 # Turns off restricted file access, for a build for real use. It cannot be
