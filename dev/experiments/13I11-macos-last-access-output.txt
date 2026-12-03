@@ -1,0 +1,238 @@
+
+=== 1. System ===
+date:        2026-12-03T14:42:54Z
+ProductName:		macOS
+ProductVersion:		15.7.9
+BuildVersion:		24G830
+uname:       Darwin Yees-MacBook-Pro.local 24.6.0 Darwin Kernel Version 24.6.0: Tue Jul 21 20:51:05 PDT 2026; root:xnu-11417.140.69.711.44~1/RELEASE_ARM64_T6000 arm64
+kern.osversion: 24G830
+
+=== 2. File system of the test directory ===
+test directory: /var/folders/8z/l8wn9g8d60ggd7mh5h1qhlfm0000gp/T/knapsac-atime-Hg3u5l
+device: /dev/disk3s5
+df:
+Filesystem   512-blocks      Used Available Capacity  Mounted on
+/dev/disk3s5  965595304 860682528  22311160    98%    /System/Volumes/Data
+mount line (look for noatime / strictatime):
+/dev/disk3s5 on /System/Volumes/Data (apfs, local, journaled, nobrowse, protect, root data)
+diskutil info (selected):
+   Volume Name:               Data
+   Mount Point:               /System/Volumes/Data
+   File System Personality:   APFS
+   Type (Bundle):             apfs
+   Owners:                    Enabled
+   Volume Used Space:         440.7 GB (440671027200 Bytes) (exactly 860685600 512-Byte-Units)
+   Media Read-Only:           No
+   Volume Read-Only:          No
+   APFS Container:            disk3
+
+for comparison, KnapSaC's default cache location ~/Library/Caches:
+Filesystem   512-blocks      Used Available Capacity  Mounted on
+/dev/disk3s5  965595304 860685600  22308088    98%    /System/Volumes/Data
+/dev/disk3s5 on /System/Volumes/Data (apfs, local, journaled, nobrowse, protect, root data)
+
+=== 3. Tools ===
+xcode-select -p: /Library/Developer/CommandLineTools
+Apple clang version 17.0.0 (clang-1700.6.4.2)
+built the helpers and libknapsacprobe.dylib
+
+=== 4. Cases ===
+Scenarios (as Linux relatime would treat them):
+  recent       mtime 2h ago, atime 1h ago: atime after mtime, under a day old (relatime: no update)
+  day-old      mtime 3d ago, atime 2d ago: atime over a day old (relatime: update)
+  before-mtime mtime 1h ago, atime 2h ago: atime before mtime (relatime: update)
+Actions: none (control), read (cat), dlopen, linked (run a program linked
+with -Wl,-rpath, as sac2c links; this is the case KnapSaC relies on).
+
+=== case 1: scenario=recent (mtime -2H, atime -1H), action=none ===
+  before: atime=1796305375.000000000 (2026-12-03 14:42:55) mtime=1796301775.000000000 (2026-12-03 13:42:55)
+    stat -f: atime=2026-12-03 14:42:55 mtime=2026-12-03 13:42:55
+  action at 2026-12-03 15:42:59:
+    (nothing; only stat)
+  after: atime=1796305375.000000000 (2026-12-03 14:42:55) mtime=1796301775.000000000 (2026-12-03 13:42:55)
+    stat -f: atime=2026-12-03 14:42:55 mtime=2026-12-03 13:42:55
+  RESULT: case 1  recent  none: atime UNCHANGED
+
+=== case 2: scenario=recent (mtime -2H, atime -1H), action=read ===
+  before: atime=1796305381.000000000 (2026-12-03 14:43:01) mtime=1796301781.000000000 (2026-12-03 13:43:01)
+    stat -f: atime=2026-12-03 14:43:01 mtime=2026-12-03 13:43:01
+  action at 2026-12-03 15:43:05:
+    cat > /dev/null, exit 0
+  after: atime=1796305381.000000000 (2026-12-03 14:43:01) mtime=1796301781.000000000 (2026-12-03 13:43:01)
+    stat -f: atime=2026-12-03 14:43:01 mtime=2026-12-03 13:43:01
+  same action again at 2026-12-03 15:43:09:
+    cat > /dev/null, exit 0
+  after again: atime=1796305381.000000000 (2026-12-03 14:43:01) mtime=1796301781.000000000 (2026-12-03 13:43:01)
+    stat -f: atime=2026-12-03 14:43:01 mtime=2026-12-03 13:43:01
+  RESULT: case 2  recent  read: atime UNCHANGED; second time: atime UNCHANGED
+
+=== case 3: scenario=recent (mtime -2H, atime -1H), action=dlopen ===
+  before: atime=1796305391.000000000 (2026-12-03 14:43:11) mtime=1796301791.000000000 (2026-12-03 13:43:11)
+    stat -f: atime=2026-12-03 14:43:11 mtime=2026-12-03 13:43:11
+  action at 2026-12-03 15:43:15:
+    library loaded from: /private/var/folders/8z/l8wn9g8d60ggd7mh5h1qhlfm0000gp/T/knapsac-atime-Hg3u5l/case-3/libknapsacprobe.dylib
+    dlopen program exit 0
+  after: atime=1796308996.258416060 (2026-12-03 15:43:16) mtime=1796301791.000000000 (2026-12-03 13:43:11)
+    stat -f: atime=2026-12-03 15:43:16 mtime=2026-12-03 13:43:11
+  same action again at 2026-12-03 15:43:20:
+    library loaded from: /private/var/folders/8z/l8wn9g8d60ggd7mh5h1qhlfm0000gp/T/knapsac-atime-Hg3u5l/case-3/libknapsacprobe.dylib
+    dlopen program exit 0
+  after again: atime=1796309000.319666512 (2026-12-03 15:43:20) mtime=1796301791.000000000 (2026-12-03 13:43:11)
+    stat -f: atime=2026-12-03 15:43:20 mtime=2026-12-03 13:43:11
+  RESULT: case 3  recent  dlopen: atime CHANGED; second time: atime CHANGED
+
+=== case 4: scenario=recent (mtime -2H, atime -1H), action=linked ===
+  otool -L prog:
+    /var/folders/8z/l8wn9g8d60ggd7mh5h1qhlfm0000gp/T/knapsac-atime-Hg3u5l/case-4/prog:
+    	@rpath/libknapsacprobe.dylib (compatibility version 0.0.0, current version 0.0.0)
+    	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)
+  before: atime=1796305402.000000000 (2026-12-03 14:43:22) mtime=1796301802.000000000 (2026-12-03 13:43:22)
+    stat -f: atime=2026-12-03 14:43:22 mtime=2026-12-03 13:43:22
+  action at 2026-12-03 15:43:26:
+    library loaded from: /private/var/folders/8z/l8wn9g8d60ggd7mh5h1qhlfm0000gp/T/knapsac-atime-Hg3u5l/case-4/libknapsacprobe.dylib
+    linked program exit 0 (0 = it loaded and called the library)
+  after: atime=1796309006.812989824 (2026-12-03 15:43:26) mtime=1796301802.000000000 (2026-12-03 13:43:22)
+    stat -f: atime=2026-12-03 15:43:26 mtime=2026-12-03 13:43:22
+  same action again at 2026-12-03 15:43:30:
+    library loaded from: /private/var/folders/8z/l8wn9g8d60ggd7mh5h1qhlfm0000gp/T/knapsac-atime-Hg3u5l/case-4/libknapsacprobe.dylib
+    linked program exit 0
+  after again: atime=1796309010.869690142 (2026-12-03 15:43:30) mtime=1796301802.000000000 (2026-12-03 13:43:22)
+    stat -f: atime=2026-12-03 15:43:30 mtime=2026-12-03 13:43:22
+  RESULT: case 4  recent  linked: atime CHANGED; second time: atime CHANGED
+
+=== case 5: scenario=day-old (mtime -3d, atime -2d), action=none ===
+  before: atime=1796136212.000000000 (2026-12-01 15:43:32) mtime=1796049812.000000000 (2026-11-30 15:43:32)
+    stat -f: atime=2026-12-01 15:43:32 mtime=2026-11-30 15:43:32
+  action at 2026-12-03 15:43:36:
+    (nothing; only stat)
+  after: atime=1796136212.000000000 (2026-12-01 15:43:32) mtime=1796049812.000000000 (2026-11-30 15:43:32)
+    stat -f: atime=2026-12-01 15:43:32 mtime=2026-11-30 15:43:32
+  RESULT: case 5  day-old  none: atime UNCHANGED
+
+=== case 6: scenario=day-old (mtime -3d, atime -2d), action=read ===
+  before: atime=1796136219.000000000 (2026-12-01 15:43:39) mtime=1796049819.000000000 (2026-11-30 15:43:39)
+    stat -f: atime=2026-12-01 15:43:39 mtime=2026-11-30 15:43:39
+  action at 2026-12-03 15:43:43:
+    cat > /dev/null, exit 0
+  after: atime=1796136219.000000000 (2026-12-01 15:43:39) mtime=1796049819.000000000 (2026-11-30 15:43:39)
+    stat -f: atime=2026-12-01 15:43:39 mtime=2026-11-30 15:43:39
+  same action again at 2026-12-03 15:43:47:
+    cat > /dev/null, exit 0
+  after again: atime=1796136219.000000000 (2026-12-01 15:43:39) mtime=1796049819.000000000 (2026-11-30 15:43:39)
+    stat -f: atime=2026-12-01 15:43:39 mtime=2026-11-30 15:43:39
+  RESULT: case 6  day-old  read: atime UNCHANGED; second time: atime UNCHANGED
+
+=== case 7: scenario=day-old (mtime -3d, atime -2d), action=dlopen ===
+  before: atime=1796136229.000000000 (2026-12-01 15:43:49) mtime=1796049829.000000000 (2026-11-30 15:43:49)
+    stat -f: atime=2026-12-01 15:43:49 mtime=2026-11-30 15:43:49
+  action at 2026-12-03 15:43:53:
+    library loaded from: /private/var/folders/8z/l8wn9g8d60ggd7mh5h1qhlfm0000gp/T/knapsac-atime-Hg3u5l/case-7/libknapsacprobe.dylib
+    dlopen program exit 0
+  after: atime=1796309033.392598194 (2026-12-03 15:43:53) mtime=1796049829.000000000 (2026-11-30 15:43:49)
+    stat -f: atime=2026-12-03 15:43:53 mtime=2026-11-30 15:43:49
+  same action again at 2026-12-03 15:43:57:
+    library loaded from: /private/var/folders/8z/l8wn9g8d60ggd7mh5h1qhlfm0000gp/T/knapsac-atime-Hg3u5l/case-7/libknapsacprobe.dylib
+    dlopen program exit 0
+  after again: atime=1796309037.469351718 (2026-12-03 15:43:57) mtime=1796049829.000000000 (2026-11-30 15:43:49)
+    stat -f: atime=2026-12-03 15:43:57 mtime=2026-11-30 15:43:49
+  RESULT: case 7  day-old  dlopen: atime CHANGED; second time: atime CHANGED
+
+=== case 8: scenario=day-old (mtime -3d, atime -2d), action=linked ===
+  otool -L prog:
+    /var/folders/8z/l8wn9g8d60ggd7mh5h1qhlfm0000gp/T/knapsac-atime-Hg3u5l/case-8/prog:
+    	@rpath/libknapsacprobe.dylib (compatibility version 0.0.0, current version 0.0.0)
+    	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)
+  before: atime=1796136239.000000000 (2026-12-01 15:43:59) mtime=1796049839.000000000 (2026-11-30 15:43:59)
+    stat -f: atime=2026-12-01 15:43:59 mtime=2026-11-30 15:43:59
+  action at 2026-12-03 15:44:03:
+    library loaded from: /private/var/folders/8z/l8wn9g8d60ggd7mh5h1qhlfm0000gp/T/knapsac-atime-Hg3u5l/case-8/libknapsacprobe.dylib
+    linked program exit 0 (0 = it loaded and called the library)
+  after: atime=1796309044.081880984 (2026-12-03 15:44:04) mtime=1796049839.000000000 (2026-11-30 15:43:59)
+    stat -f: atime=2026-12-03 15:44:04 mtime=2026-11-30 15:43:59
+  same action again at 2026-12-03 15:44:08:
+    library loaded from: /private/var/folders/8z/l8wn9g8d60ggd7mh5h1qhlfm0000gp/T/knapsac-atime-Hg3u5l/case-8/libknapsacprobe.dylib
+    linked program exit 0
+  after again: atime=1796309048.166346608 (2026-12-03 15:44:08) mtime=1796049839.000000000 (2026-11-30 15:43:59)
+    stat -f: atime=2026-12-03 15:44:08 mtime=2026-11-30 15:43:59
+  RESULT: case 8  day-old  linked: atime CHANGED; second time: atime CHANGED
+
+=== case 9: scenario=before-mtime (mtime -1H, atime -2H), action=none ===
+  before: atime=1796301850.000000000 (2026-12-03 13:44:10) mtime=1796305450.000000000 (2026-12-03 14:44:10)
+    stat -f: atime=2026-12-03 13:44:10 mtime=2026-12-03 14:44:10
+  action at 2026-12-03 15:44:14:
+    (nothing; only stat)
+  after: atime=1796301850.000000000 (2026-12-03 13:44:10) mtime=1796305450.000000000 (2026-12-03 14:44:10)
+    stat -f: atime=2026-12-03 13:44:10 mtime=2026-12-03 14:44:10
+  RESULT: case 9  before-mtime  none: atime UNCHANGED
+
+=== case 10: scenario=before-mtime (mtime -1H, atime -2H), action=read ===
+  before: atime=1796301856.000000000 (2026-12-03 13:44:16) mtime=1796305456.000000000 (2026-12-03 14:44:16)
+    stat -f: atime=2026-12-03 13:44:16 mtime=2026-12-03 14:44:16
+  action at 2026-12-03 15:44:20:
+    cat > /dev/null, exit 0
+  after: atime=1796309062.407248097 (2026-12-03 15:44:22) mtime=1796305456.000000000 (2026-12-03 14:44:16)
+    stat -f: atime=2026-12-03 15:44:22 mtime=2026-12-03 14:44:16
+  same action again at 2026-12-03 15:44:24:
+    cat > /dev/null, exit 0
+  after again: atime=1796309062.407248097 (2026-12-03 15:44:22) mtime=1796305456.000000000 (2026-12-03 14:44:16)
+    stat -f: atime=2026-12-03 15:44:22 mtime=2026-12-03 14:44:16
+  RESULT: case 10  before-mtime  read: atime CHANGED; second time: atime UNCHANGED
+
+=== case 11: scenario=before-mtime (mtime -1H, atime -2H), action=dlopen ===
+  before: atime=1796301866.000000000 (2026-12-03 13:44:26) mtime=1796305466.000000000 (2026-12-03 14:44:26)
+    stat -f: atime=2026-12-03 13:44:26 mtime=2026-12-03 14:44:26
+  action at 2026-12-03 15:44:30:
+    library loaded from: /private/var/folders/8z/l8wn9g8d60ggd7mh5h1qhlfm0000gp/T/knapsac-atime-Hg3u5l/case-11/libknapsacprobe.dylib
+    dlopen program exit 0
+  after: atime=1796309070.703154438 (2026-12-03 15:44:30) mtime=1796305466.000000000 (2026-12-03 14:44:26)
+    stat -f: atime=2026-12-03 15:44:30 mtime=2026-12-03 14:44:26
+  same action again at 2026-12-03 15:44:34:
+    library loaded from: /private/var/folders/8z/l8wn9g8d60ggd7mh5h1qhlfm0000gp/T/knapsac-atime-Hg3u5l/case-11/libknapsacprobe.dylib
+    dlopen program exit 0
+  after again: atime=1796309074.756719124 (2026-12-03 15:44:34) mtime=1796305466.000000000 (2026-12-03 14:44:26)
+    stat -f: atime=2026-12-03 15:44:34 mtime=2026-12-03 14:44:26
+  RESULT: case 11  before-mtime  dlopen: atime CHANGED; second time: atime CHANGED
+
+=== case 12: scenario=before-mtime (mtime -1H, atime -2H), action=linked ===
+  otool -L prog:
+    /var/folders/8z/l8wn9g8d60ggd7mh5h1qhlfm0000gp/T/knapsac-atime-Hg3u5l/case-12/prog:
+    	@rpath/libknapsacprobe.dylib (compatibility version 0.0.0, current version 0.0.0)
+    	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)
+  before: atime=1796301877.000000000 (2026-12-03 13:44:37) mtime=1796305477.000000000 (2026-12-03 14:44:37)
+    stat -f: atime=2026-12-03 13:44:37 mtime=2026-12-03 14:44:37
+  action at 2026-12-03 15:44:41:
+    library loaded from: /private/var/folders/8z/l8wn9g8d60ggd7mh5h1qhlfm0000gp/T/knapsac-atime-Hg3u5l/case-12/libknapsacprobe.dylib
+    linked program exit 0 (0 = it loaded and called the library)
+  after: atime=1796309081.367956553 (2026-12-03 15:44:41) mtime=1796305477.000000000 (2026-12-03 14:44:37)
+    stat -f: atime=2026-12-03 15:44:41 mtime=2026-12-03 14:44:37
+  same action again at 2026-12-03 15:44:45:
+    library loaded from: /private/var/folders/8z/l8wn9g8d60ggd7mh5h1qhlfm0000gp/T/knapsac-atime-Hg3u5l/case-12/libknapsacprobe.dylib
+    linked program exit 0
+  after again: atime=1796309085.425348580 (2026-12-03 15:44:45) mtime=1796305477.000000000 (2026-12-03 14:44:37)
+    stat -f: atime=2026-12-03 15:44:45 mtime=2026-12-03 14:44:37
+  RESULT: case 12  before-mtime  linked: atime CHANGED; second time: atime CHANGED
+
+=== 5. Summary ===
+ProductName:		macOS ProductVersion:		15.7.9 BuildVersion:		24G830 
+mount: /dev/disk3s5 on /System/Volumes/Data (apfs, local, journaled, nobrowse, protect, root data)
+case 1  recent  none: atime UNCHANGED
+case 2  recent  read: atime UNCHANGED; second time: atime UNCHANGED
+case 3  recent  dlopen: atime CHANGED; second time: atime CHANGED
+case 4  recent  linked: atime CHANGED; second time: atime CHANGED
+case 5  day-old  none: atime UNCHANGED
+case 6  day-old  read: atime UNCHANGED; second time: atime UNCHANGED
+case 7  day-old  dlopen: atime CHANGED; second time: atime CHANGED
+case 8  day-old  linked: atime CHANGED; second time: atime CHANGED
+case 9  before-mtime  none: atime UNCHANGED
+case 10  before-mtime  read: atime CHANGED; second time: atime UNCHANGED
+case 11  before-mtime  dlopen: atime CHANGED; second time: atime CHANGED
+case 12  before-mtime  linked: atime CHANGED; second time: atime CHANGED
+
+Questions:
+  Q1 does reading the file update atime?             -> see 'read' lines
+  Q2 does dlopen() of the library update atime?      -> see 'dlopen' lines
+  Q3 does starting a linked program update atime?    -> see 'linked' lines (what KnapSaC relies on)
+  Q4 does it depend on the age of atime (relatime)?  -> compare 'recent' with 'day-old' and 'before-mtime'
+  'none' lines must be UNCHANGED, or the measurement itself changes atime.
+
+=== end: paste everything from '=== 1. System' to here ===

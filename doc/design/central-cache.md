@@ -96,9 +96,16 @@ work.
   For these, the commands that remove entries also read the **time of last
   access of the module libraries** in a build entry, which the system's loader
   reads when a program starts. On Linux, the default `relatime` updates it at
-  most once a day, and `noatime` not at all. On macOS it is not known yet
-  whether APFS updates it. Where the system does not record it, an entry only
-  looks older than it is, and is built again when it is needed.
+  most once a day, and `noatime` not at all. On macOS, APFS updates it each
+  time a program loads the library, also when it was updated a moment before.
+  This was checked on macOS 15.7.9 (build 24G830, APFS, the volume that holds
+  `~/Library/Caches`) with `dev/experiments/13I11-macos-last-access.sh`, which
+  starts a program linked through an rpath, as `sac2c` links, and also loads
+  the library with `dlopen`; its output is next to it. Only reading the
+  library, such as with `cat`, does not update it there, unless the time of
+  last access is older than the last change. Where the system does not record
+  it, an entry only looks older than it is, and is built again when it is
+  needed.
 - **`index/`** holds the copy of [the package index](package-index.md#downloading-it)
   and its `ETag`. Unlike an entry, the copy is replaced when the index changes,
   under the lock `locks/index.lock`.

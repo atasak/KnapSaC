@@ -115,7 +115,7 @@ repositories, also as remotes, and a cache in a temporary directory.
   a `KnapSaC.toml` that is not valid skips the release, but one that cannot be
   read because of a failure of the disk or the network is an error.
   Record use in `.used` whenever a command reads a source entry.
-- [ ] 13I5: **Managing the cache** (10D4, 10D8, 10D20; after 13I3, 12I4).
+- [x] 13I5: **Managing the cache** (10D4, 10D8, 10D20; after 13I3, 12I4).
   Implement `knapsac cache list` and `knapsac cache clean` as the
   [design](../../design/command-line-interface.md#knapsac-cache-list)
   describes: the last use of each entry from the recorded use and the last
@@ -135,7 +135,7 @@ repositories, also as remotes, and a cache in a temporary directory.
   cache is not created.
   - [x] 13I10: **The commands** (after 13I3, 12I4). Everything of 13I5 but
     the check on macOS. *Done when:* the tests of 13I5's *Done when* pass.
-  - [ ] 13I11: **The last access on macOS** (stands alone). Check on macOS
+  - [x] 13I11: **The last access on macOS** (stands alone). Check on macOS
     whether APFS updates the time of last access when a program loads a
     library, and record the result on the
     [cache page](../../design/central-cache.md#layout). It needs a Mac, which
@@ -143,9 +143,6 @@ repositories, also as remotes, and a cache in a temporary directory.
     the result: where the time is not updated, a build entry only looks older.
     *Done when:* the cache page says whether APFS updates it, with the version
     of macOS and how it was checked.
-
-    *Waiting:* the user runs `dev/experiments/13I11-macos-last-access.sh` on a
-    Mac and reports its output. Left: record the result on the cache page.
 - [x] 13I7: **The link check in Rust** (stands alone). Replace
   `dev/scripts/check_links.py`, which contains its own partial Markdown parser,
   with a Rust program that uses `pulldown-cmark`. First check whether the

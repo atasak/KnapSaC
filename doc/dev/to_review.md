@@ -255,8 +255,7 @@ instructions.
   Small decisions:
     - *Split:* the check of APFS on macOS needs a Mac, which this session did
       not have, so 13I5 is split into 13I10 (everything else, ticked) and
-      13I11 (the check, open, for the user). The design page still says that
-      it is not known.
+      13I11 (the check, done later; see its entry below).
     - *Days are in UTC*, without a dependency for the local time zone: the
       date in the list, and `--unused-days <n>`, which removes an entry when
       today's day minus the day of its last use is more than `n`, so
@@ -397,6 +396,28 @@ instructions.
       by a new field `prepare` of `Check` (replacing the stash's `blocked`),
       which returns the command or why it cannot run. A check that did not
       run shows the command with `<toolchain with rustc 1.100>` in its log.
+- **13I11, the last access on macOS (13I5 is now ticked).** Your run of
+  `dev/experiments/13I11-macos-last-access.sh` on macOS 15.7.9 (24G830, APFS
+  volume `Data`, which also holds `~/Library/Caches`, mounted without
+  `noatime`) shows that APFS updates the time of last access each time a
+  library is loaded, by a program linked through an rpath and by `dlopen`, in
+  all three scenarios (recent, a day old, older than the last change), and
+  also on a second load seconds later. Reading with `cat` updates it only
+  when it is older than the last change (once). The output is sound: the
+  three `none` controls are unchanged, and every load printed the library's
+  path and exit 0. The cache page (*Layout*, the paragraph on the last access)
+  now says this, with the version and the script. No code changed. Check: the
+  paragraph in `doc/design/central-cache.md`, and the output's *Summary*.
+  Small decisions:
+    - *The output is committed* next to the script, as
+      `dev/experiments/13I11-macos-last-access-output.txt`, unchanged, as the
+      record of the check that the cache page names. It contains the Mac's
+      host name (in the `uname` line) and its temporary directory; remove
+      them before you push if you do not want them in the history.
+    - *The script is named in code, without a link*, since the script is
+      outside the book in `doc/`.
+    - *The behaviour of `cat`* is recorded in one sentence too, because it
+      shows that loading, not reading, is what updates the time.
 
 ## Review findings
 
