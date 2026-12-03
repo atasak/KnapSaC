@@ -156,8 +156,9 @@ dirs = ["src/linalg", "src/solvers", "contrib/Blas.sac"]
   `[library]`.
 - **The library stays in its own files.** An entry of `dirs` must not contain
   `..`, as for every [path](#general-rules), so it cannot leave the package's
-  directory. A directory in `dirs` must not be, or contain, the package's
-  `target/` or `.git/`, or a subdirectory with its own `KnapSaC.toml`. These
+  directory. A directory in `dirs` must not be, contain or lie inside the
+  package's `target/` or `.git/`, where a `.git` file counts too, and must not
+  contain a subdirectory with its own `KnapSaC.toml`. These
   are errors that name the directory, because the listing would otherwise take
   in built files or the modules of another package. So `dirs = "."` is an error
   in every package that has been built or is a Git repository.
