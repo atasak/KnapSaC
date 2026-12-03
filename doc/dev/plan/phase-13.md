@@ -43,10 +43,12 @@ repositories, also as remotes, and a cache in a temporary directory.
 - [ ] 13I2: **Listing versions** (10D4, 10D10, 10D21; after 13I1). Run `git` as described in
   *Talking to Git*, with an error if it is not installed, and check
   `git --version` once before the first other call. Move `run_git` and the
-  errors `GitMissing` and `GitFailed` from `knapsac::file_access::git` into a Git
-  module with its own `GitError` in `knapsac::Error`, as the
+  errors `GitMissing` and `GitFailed` from `knapsac::file_access::git` into a
+  top-level module `knapsac::git` with its own `GitError` in `knapsac::Error`, as the
   [conventions](../conventions.md#errors) describe; `git_command`'s
-  environment and `check_remote` stay in file access. Check each URL as
+  environment and `check_remote` stay in file access. `git` is its own layer
+  in the conventions' layout, after `manifest`, whose `GitUrl` it checks, and
+  before `project`; the cache, the index and building use it. Check each URL as
   described in *URLs* before `git` runs, and pass `--end-of-options` before
   every URL, tag and branch in each call of `git`. List the tags of a
   repository and their commits with `git ls-remote --tags`, without downloading
