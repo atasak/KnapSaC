@@ -386,7 +386,10 @@ and an error is simpler than recording the link in the manifest entry.
 In a manifest entry, KnapSaC finds the link with `git ls-tree`, one call for
 each part of the path (see [above](#reading-the-configuration-of-a-version)).
 When it reads the files from a source entry instead, it looks at each part of
-the path without following links, and gives the same error. Inside a package, the rules for
+the path without following links, and gives the same error. There, a
+submodule is an empty directory, because `checkout` writes one for it, and Git
+stores no empty directories otherwise, so an empty directory on the way counts
+as a submodule. Inside a package, the rules for
 [the library](configuration-file.md#library) and
 [fingerprints](building-and-running.md#fingerprints-what-changed-in-target)
 apply.

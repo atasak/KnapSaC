@@ -1,7 +1,11 @@
 //! The project that a command works on: [finding it](find_project) (see
-//! "Finding the project" in `doc/design/command-line-interface.md`), and
-//! finding the modules of its packages ([`library`]).
+//! "Finding the project" in `doc/design/command-line-interface.md`), its
+//! path dependencies ([`dependency`]), and finding the modules of its
+//! packages ([`library`]).
 
+pub mod dependency;
+#[cfg(test)]
+mod dependency_test;
 pub mod library;
 #[cfg(test)]
 mod library_test;

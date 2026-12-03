@@ -1,9 +1,10 @@
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use crate::cache::keys::RepoKey;
 use crate::cache::manifest::{Manifest, ManifestFile};
-use crate::cache::{Cache, CacheError, Entry};
+use crate::cache::{Cache, CacheError, Entry, PartKind, Revision, Use};
 use crate::file_access::{self, git::git_command};
 use crate::git::{Git, GitError, run_git};
 use crate::git_test::{calls, rev_parse, stand_in};
@@ -12,7 +13,7 @@ use crate::manifest::git_url::GitUrl;
 use crate::manifest::identifiers::{Commit, PackageName, RefName};
 use crate::testing::{TestDir, no_output};
 
-fn url(path: &Path) -> GitUrl {
+pub(super) fn url(path: &Path) -> GitUrl {
     GitUrl::new(path.to_str().unwrap()).unwrap()
 }
 
@@ -57,14 +58,43 @@ fn remote_git(remote: &Path, arguments: &[&str]) -> String {
 /// Creates a bare remote that allows fetches with a filter, whose commit
 /// `HEAD` holds `files` and the symbolic links `links` (each a path and its
 /// target), and tags it `v1.0.0`. Returns the remote and the commit.
-fn remote(
+pub(super) fn remote(
     dir: &TestDir,
     name: &str,
     files: &[(&str, &str)],
     links: &[(&str, &str)],
 ) -> (PathBuf, Commit) {
+    remote_with_submodules(dir, name, files, links, &[])
+}
+
+/// Creates a remote as [`remote`] does, which also has a submodule at each
+/// path in `submodules`.
+pub(super) fn remote_with_submodules(
+    dir: &TestDir,
+    name: &str,
+    files: &[(&str, &str)],
+    links: &[(&str, &str)],
+    submodules: &[&str],
+) -> (PathBuf, Commit) {
     let remote = dir.bare_remote(name, &[]);
-    let work_tree = dir.dir(&format!(".{name}.links"));
+    remote_git(&remote, &["config", "uploadpack.allowFilter", "true"]);
+    let commit = add_version(dir, &remote, "v1.0.0", files, links, submodules);
+    (remote, commit)
+}
+
+/// Commits on top of `HEAD` of the bare `remote` a commit that holds only
+/// `files`, the symbolic links `links` (each a path and its target) and a
+/// submodule at each path in `submodules`, tags it `tag`, and returns it.
+pub(super) fn add_version(
+    dir: &TestDir,
+    remote: &Path,
+    tag: &str,
+    files: &[(&str, &str)],
+    links: &[(&str, &str)],
+    submodules: &[&str],
+) -> Commit {
+    let name = remote.file_name().unwrap().to_str().unwrap();
+    let work_tree = dir.dir(&format!(".{name}.{tag}"));
     for (path, text) in files {
         let path = work_tree.join(path);
         file_access::create_dir_all(path.parent().unwrap()).unwrap();
@@ -78,16 +108,18 @@ fn remote(
     let with_work_tree = |arguments: &[&str]| {
         let mut all = vec!["--work-tree", work_tree.to_str().unwrap()];
         all.extend_from_slice(arguments);
-        remote_git(&remote, &all)
+        remote_git(remote, &all)
     };
     with_work_tree(&["add", "--all"]);
+    for path in submodules {
+        let info = format!("160000,{},{path}", "1".repeat(40));
+        with_work_tree(&["update-index", "--add", "--cacheinfo", &info]);
+    }
     with_work_tree(&["commit", "--quiet", "--no-verify", "--message", "Files"]);
     file_access::remove_dir_all(&work_tree).unwrap();
     file_access::remove_file(&remote.join("index")).unwrap();
-    remote_git(&remote, &["config", "uploadpack.allowFilter", "true"]);
-    dir.tag(&remote, "v1.0.0", false);
-    let commit = rev_parse(&remote, "HEAD");
-    (remote, commit)
+    dir.tag(remote, tag, false);
+    rev_parse(remote, "HEAD")
 }
 
 /// The files below `dir`, relative to it, sorted.
@@ -114,7 +146,7 @@ fn manifest_entry(cache: &Cache, remote: &Path, commit: &Commit) -> PathBuf {
 
 /// Checks that the cache holds no manifest entry for `commit`, and nothing
 /// in `tmp/` for it.
-fn assert_nothing_left(cache: &Cache, remote: &Path, commit: &Commit) {
+pub(super) fn assert_nothing_left(cache: &Cache, remote: &Path, commit: &Commit) {
     let entry = Entry::manifest(&RepoKey::new(&url(remote)), commit);
     let tmp = cache.tmp_paths(&entry);
     for path in [cache.entry_path(&entry), tmp.entry, tmp.git, tmp.cwd] {
@@ -279,19 +311,15 @@ fn a_commit_is_read() {
 }
 
 #[test]
-fn the_source_entry_is_used_when_it_exists() {
+fn the_source_entry_is_used_when_it_exists_and_its_use_is_recorded() {
     let dir = TestDir::new();
     let root = "[packages]\nblas = \"libs/blas\"\nfft = \"fft\"\n";
     let blas = "[package]\nname = \"blas\"\n";
     let (remote, commit) = remote(
         &dir,
         "remote",
-        &[
-            ("KnapSaC.toml", root),
-            ("libs/blas/KnapSaC.toml", blas),
-            ("real/fft/KnapSaC.toml", "[package]\nname = \"fft\"\n"),
-        ],
-        &[("fft", "real/fft")],
+        &[("KnapSaC.toml", root), ("libs/blas/KnapSaC.toml", blas)],
+        &[],
     );
     let output = no_output();
     let cache = open(&dir);
@@ -306,6 +334,11 @@ fn the_source_entry_is_used_when_it_exists() {
         )
         .unwrap();
 
+    let source = Entry::source(&RepoKey::new(&url(&remote)), &commit);
+    let used = cache.use_path(&source, Use::Used);
+    set_old(&used);
+    let before = file_access::metadata(&used).unwrap().modified().unwrap();
+
     file_access::remove_dir_all(&remote).unwrap();
     let (program, log) = stand_in(&dir, "git", "git version 2.56.1");
     let git = Git::new(&output).with_program(&program);
@@ -314,10 +347,23 @@ fn the_source_entry_is_used_when_it_exists() {
     assert_eq!(manifest.file(&dir_path("libs/blas")), Some(&contents(blas)));
     assert_eq!(
         manifest.file(&dir_path("fft")),
-        Some(&ManifestFile::SymbolicLink(dir_path("fft")))
+        Some(&ManifestFile::Missing)
     );
     assert_eq!(calls(&log), Vec::<String>::new());
     assert!(!file_access::exists(&manifest_entry(&cache, &remote, &commit)).unwrap());
+    let after = file_access::metadata(&used).unwrap().modified().unwrap();
+    assert!(after > before, "{before:?} {after:?}");
+}
+
+/// Sets the time of change of `path` to an hour ago.
+pub(super) fn set_old(path: &Path) {
+    let hour_ago = SystemTime::now() - Duration::from_secs(3600);
+    std::fs::File::options()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(hour_ago)
+        .unwrap();
 }
 
 #[test]
@@ -430,27 +476,58 @@ fn a_file_that_cannot_be_read_after_the_fetch_is_an_error() {
     assert_nothing_left(&cache, &remote, &commit);
 }
 
-/// Reads the manifest of a remote with `files` and `links`, and returns it
-/// with the files of its entry and the paths that `git ls-tree` was asked
-/// for.
+/// Reads the manifest of a remote with `files`, `links` and `submodules`,
+/// and returns the result with the paths that `git ls-tree` was asked for.
+/// Checks that the cache has a manifest entry only if the result is `Ok`.
 fn read_with_links(
     files: &[(&str, &str)],
     links: &[(&str, &str)],
-) -> (Manifest, Vec<String>, Vec<String>) {
+    submodules: &[&str],
+) -> (Result<Manifest, CacheError>, Vec<String>) {
     let dir = TestDir::new();
-    let (remote, commit) = remote(&dir, "remote", files, links);
+    let (remote, commit) = remote_with_submodules(&dir, "remote", files, links, submodules);
     let (program, log) = stand_in(&dir, "stand-in", "git version 2.56.1");
     let output = no_output();
     let git = Git::new(&output).with_program(&program);
     let cache = open(&dir);
-    let manifest = read_tag(&cache, &git, &remote, &commit).unwrap();
-    let entry_files = files_below(&manifest_entry(&cache, &remote, &commit));
+    let result = read_tag(&cache, &git, &remote, &commit);
+    if result.is_ok() {
+        assert_nothing_left_in_tmp(&cache, &remote, &commit);
+    } else {
+        assert_nothing_left(&cache, &remote, &commit);
+    }
     let prefix = format!(" ls-tree --end-of-options {commit} -- ");
     let asked = calls(&log)
         .iter()
         .filter_map(|call| call.split_once(&prefix).map(|(_, path)| path.to_string()))
         .collect();
-    (manifest, entry_files, asked)
+    (result, asked)
+}
+
+/// Checks that `result` is [`CacheError::NotAllowedOnTheWay`] for `part`
+/// and `found`, at the tag `v1.0.0`, and returns its message.
+fn assert_not_allowed(result: Result<Manifest, CacheError>, part: &str, found: PartKind) -> String {
+    match result {
+        Err(error @ CacheError::NotAllowedOnTheWay { .. }) => {
+            let CacheError::NotAllowedOnTheWay {
+                revision,
+                part: found_part,
+                found: found_kind,
+                ..
+            } = &error
+            else {
+                unreachable!()
+            };
+            assert_eq!(found_part, &dir_path(part));
+            assert_eq!(*found_kind, found);
+            assert!(
+                matches!(revision, Revision::Tag { tag, .. } if tag.as_str() == "v1.0.0"),
+                "{revision:?}"
+            );
+            error.to_string()
+        }
+        other => panic!("{other:?}"),
+    }
 }
 
 const BLAS_ROOT: &str = "[packages]\nblas = \"libs/blas\"\n";
@@ -458,15 +535,16 @@ const BLAS: &str = "[package]\nname = \"blas\"\n";
 
 #[test]
 fn each_part_of_the_path_is_asked_for() {
-    let (manifest, entry_files, asked) = read_with_links(
+    let (result, asked) = read_with_links(
         &[
             ("KnapSaC.toml", BLAS_ROOT),
             ("libs/blas/KnapSaC.toml", BLAS),
         ],
         &[],
+        &[],
     );
+    let manifest = result.unwrap();
     assert_eq!(manifest.file(&dir_path("libs/blas")), Some(&contents(BLAS)));
-    assert_eq!(entry_files, ["KnapSaC.toml", "libs/blas/KnapSaC.toml"]);
     assert_eq!(
         asked,
         [
@@ -479,33 +557,31 @@ fn each_part_of_the_path_is_asked_for() {
 }
 
 #[test]
-fn a_symbolic_link_for_the_root_file_makes_it_not_valid() {
-    let (manifest, entry_files, asked) = read_with_links(
+fn a_symbolic_link_for_the_root_file_is_an_error() {
+    let (result, asked) = read_with_links(
         &[("real.toml", BLAS_ROOT)],
         &[("KnapSaC.toml", "real.toml")],
+        &[],
     );
-    assert_eq!(
-        manifest.root(),
-        &ManifestFile::SymbolicLink(dir_path("KnapSaC.toml"))
+    let message = assert_not_allowed(result, "KnapSaC.toml", PartKind::SymbolicLink);
+    assert!(message.starts_with("KnapSaC.toml in /"), "{message}");
+    assert!(
+        message.ends_with(
+            " is a symbolic link; KnapSaC does not allow them on the way to a KnapSaC.toml"
+        ),
+        "{message}"
     );
-    assert_eq!(manifest.file(&dir_path("libs/blas")), None);
-    assert_eq!(entry_files, Vec::<String>::new());
     assert_eq!(asked, ["KnapSaC.toml"]);
 }
 
 #[test]
-fn a_symbolic_link_for_a_package_file_makes_it_not_valid() {
-    let (manifest, entry_files, asked) = read_with_links(
+fn a_symbolic_link_for_a_package_file_is_an_error() {
+    let (result, asked) = read_with_links(
         &[("KnapSaC.toml", BLAS_ROOT), ("libs/blas/real.toml", BLAS)],
         &[("libs/blas/KnapSaC.toml", "real.toml")],
+        &[],
     );
-    assert_eq!(
-        manifest.file(&dir_path("libs/blas")),
-        Some(&ManifestFile::SymbolicLink(dir_path(
-            "libs/blas/KnapSaC.toml"
-        )))
-    );
-    assert_eq!(entry_files, ["KnapSaC.toml"]);
+    assert_not_allowed(result, "libs/blas/KnapSaC.toml", PartKind::SymbolicLink);
     assert_eq!(
         asked,
         [
@@ -518,56 +594,118 @@ fn a_symbolic_link_for_a_package_file_makes_it_not_valid() {
 }
 
 #[test]
-fn a_symbolic_link_for_a_package_directory_makes_it_not_valid() {
-    let (manifest, entry_files, asked) = read_with_links(
+fn a_symbolic_link_for_a_package_directory_is_an_error() {
+    let (result, asked) = read_with_links(
         &[("KnapSaC.toml", BLAS_ROOT), ("real/KnapSaC.toml", BLAS)],
         &[("libs/blas", "../real")],
+        &[],
     );
-    assert_eq!(
-        manifest.file(&dir_path("libs/blas")),
-        Some(&ManifestFile::SymbolicLink(dir_path("libs/blas")))
-    );
-    assert_eq!(entry_files, ["KnapSaC.toml"]);
+    assert_not_allowed(result, "libs/blas", PartKind::SymbolicLink);
     assert_eq!(asked, ["KnapSaC.toml", "libs", "libs/blas"]);
 }
 
 #[test]
-fn a_symbolic_link_for_a_directory_on_the_way_makes_it_not_valid() {
-    let (manifest, entry_files, asked) = read_with_links(
+fn a_symbolic_link_for_a_directory_on_the_way_is_an_error() {
+    let (result, asked) = read_with_links(
         &[
             ("KnapSaC.toml", BLAS_ROOT),
             ("real/blas/KnapSaC.toml", BLAS),
         ],
         &[("libs", "real")],
+        &[],
     );
-    assert_eq!(
-        manifest.file(&dir_path("libs/blas")),
-        Some(&ManifestFile::SymbolicLink(dir_path("libs")))
-    );
-    assert_eq!(entry_files, ["KnapSaC.toml"]);
+    let message = assert_not_allowed(result, "libs", PartKind::SymbolicLink);
+    assert!(message.starts_with("libs in /"), "{message}");
     assert_eq!(asked, ["KnapSaC.toml", "libs"]);
 }
 
 #[test]
-fn a_file_on_the_way_or_a_directory_at_the_end_has_the_wrong_type() {
-    let root = "[packages]\nblas = \"libs/blas\"\nfft = \"fft\"\n";
-    let (manifest, entry_files, _) = read_with_links(
-        &[
-            ("KnapSaC.toml", root),
-            ("libs", "A file\n"),
-            ("fft/KnapSaC.toml/inside", "A file\n"),
-        ],
+fn a_submodule_on_the_way_is_an_error() {
+    let (result, _) = read_with_links(&[("KnapSaC.toml", BLAS_ROOT)], &[], &["libs/blas"]);
+    let message = assert_not_allowed(result, "libs/blas", PartKind::Submodule);
+    assert!(
+        message
+            .ends_with(" is a submodule; KnapSaC does not allow them on the way to a KnapSaC.toml"),
+        "{message}"
+    );
+    let (result, _) = read_with_links(&[("KnapSaC.toml", BLAS_ROOT)], &[], &["libs"]);
+    assert_not_allowed(result, "libs", PartKind::Submodule);
+}
+
+#[test]
+fn a_file_on_the_way_or_a_directory_at_the_end_is_an_error() {
+    let (result, _) = read_with_links(
+        &[("KnapSaC.toml", BLAS_ROOT), ("libs", "A file\n")],
+        &[],
         &[],
     );
-    assert_eq!(
-        manifest.file(&dir_path("libs/blas")),
-        Some(&ManifestFile::WrongType(dir_path("libs")))
+    assert_not_allowed(result, "libs", PartKind::File);
+    let (result, _) = read_with_links(
+        &[
+            ("KnapSaC.toml", BLAS_ROOT),
+            ("libs/blas/KnapSaC.toml/inside", "A file\n"),
+        ],
+        &[],
+        &[],
     );
-    assert_eq!(
-        manifest.file(&dir_path("fft")),
-        Some(&ManifestFile::WrongType(dir_path("fft/KnapSaC.toml")))
+    assert_not_allowed(result, "libs/blas/KnapSaC.toml", PartKind::Directory);
+}
+
+/// Downloads the source entry of a remote with `files`, `links` and
+/// `submodules`, and then reads the files from it, without the remote.
+fn read_source_entry(
+    files: &[(&str, &str)],
+    links: &[(&str, &str)],
+    submodules: &[&str],
+) -> Result<Manifest, CacheError> {
+    let dir = TestDir::new();
+    let (remote, commit) = remote_with_submodules(&dir, "remote", files, links, submodules);
+    let output = no_output();
+    let cache = open(&dir);
+    cache
+        .download_tag(
+            &Git::new(&output),
+            &url(&remote),
+            &tag("v1.0.0"),
+            &commit,
+            &package(),
+            &output,
+        )
+        .unwrap();
+    file_access::remove_dir_all(&remote).unwrap();
+    let (program, log) = stand_in(&dir, "git", "git version 2.56.1");
+    let git = Git::new(&output).with_program(&program);
+    let result = read_tag(&cache, &git, &remote, &commit);
+    assert_eq!(calls(&log), Vec::<String>::new());
+    assert_nothing_left(&cache, &remote, &commit);
+    result
+}
+
+#[test]
+fn a_symbolic_link_in_the_source_entry_is_an_error() {
+    let result = read_source_entry(
+        &[
+            ("KnapSaC.toml", BLAS_ROOT),
+            ("real/blas/KnapSaC.toml", BLAS),
+        ],
+        &[("libs", "real")],
+        &[],
     );
-    assert_eq!(entry_files, ["KnapSaC.toml"]);
+    assert_not_allowed(result, "libs", PartKind::SymbolicLink);
+    let result = read_source_entry(
+        &[("KnapSaC.toml", BLAS_ROOT), ("libs/blas/real.toml", BLAS)],
+        &[("libs/blas/KnapSaC.toml", "real.toml")],
+        &[],
+    );
+    assert_not_allowed(result, "libs/blas/KnapSaC.toml", PartKind::SymbolicLink);
+}
+
+#[test]
+fn a_submodule_in_the_source_entry_is_an_error() {
+    let result = read_source_entry(&[("KnapSaC.toml", BLAS_ROOT)], &[], &["libs"]);
+    assert_not_allowed(result, "libs", PartKind::Submodule);
+    let result = read_source_entry(&[("KnapSaC.toml", BLAS_ROOT)], &[], &["libs/blas"]);
+    assert_not_allowed(result, "libs/blas", PartKind::Submodule);
 }
 
 #[test]

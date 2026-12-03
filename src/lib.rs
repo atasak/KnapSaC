@@ -39,6 +39,9 @@ pub enum Error {
     /// An error of reading `KnapSaC.toml`.
     #[error(transparent)]
     Configuration(#[from] manifest::configuration::ConfigurationError),
+    /// An error of a path dependency.
+    #[error(transparent)]
+    Dependency(#[from] project::dependency::DependencyError),
     /// An error of [restricted file access](file_access), or of an operation
     /// on files.
     #[error(transparent)]
@@ -69,7 +72,10 @@ impl Error {
     pub fn details(&self) -> Vec<&str> {
         match self {
             Error::Cache(error) => error.details(),
-            Error::Configuration(_) | Error::FileAccess(_) | Error::Library(_) => Vec::new(),
+            Error::Configuration(_)
+            | Error::Dependency(_)
+            | Error::FileAccess(_)
+            | Error::Library(_) => Vec::new(),
             Error::Git(error) => error.details(),
             Error::Init(error) => error.details(),
             Error::LockFile(error) => error.details(),

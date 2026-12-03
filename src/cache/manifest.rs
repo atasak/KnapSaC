@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use super::download::{check_commit, check_tag};
 use super::keys::RepoKey;
-use super::{Cache, CacheError, Entry, exists};
+use super::{Cache, CacheError, Entry, PartKind, Revision, Use, exists};
 use crate::file_access::{self, FileAccessError};
 use crate::git::Git;
 use crate::manifest::configuration::{Configuration, FILE_NAME, PackagePath};
@@ -31,14 +31,6 @@ pub enum ManifestFile {
     Contents(Vec<u8>),
     /// The commit has no such file, or a directory on the way is missing.
     Missing,
-    /// This part of the path, the file itself or a directory on the way, is
-    /// a symbolic link, which makes the file not valid (see "Symbolic links
-    /// in downloaded code" in `doc/design/central-cache.md`).
-    SymbolicLink(PackagePath),
-    /// This part of the path is neither a symbolic link nor what it must be,
-    /// a directory on the way or a file at the end, such as a submodule. This
-    /// makes the file not valid.
-    WrongType(PackagePath),
 }
 
 impl Manifest {
@@ -71,9 +63,14 @@ impl Cache {
     /// error. The tag is checked as by [`Cache::download_tag`]. Nothing is
     /// left in the cache when this fails.
     ///
-    /// A symbolic link or another type on the way to a file is only known
-    /// when the entry is made: the entry records nothing for such a file, so
-    /// it is [`ManifestFile::Missing`] when the entry is read later.
+    /// Each part of the path of a file, the directories on the way and the
+    /// file itself, is looked at without following a symbolic link. A
+    /// symbolic link, a submodule, or another part that is not what it must
+    /// be, is [`CacheError::NotAllowedOnTheWay`], also when the files are
+    /// read from the source entry. A part that is missing makes the file
+    /// [`ManifestFile::Missing`]. A source entry holds an empty directory for
+    /// a submodule, which Git never writes otherwise, so an empty directory
+    /// there counts as a submodule.
     ///
     /// ```
     /// use knapsac::cache::Cache;
@@ -107,7 +104,11 @@ impl Cache {
         package: &PackageName,
         output: &Output,
     ) -> Result<Manifest, CacheError> {
-        self.manifest(git, url, commit, output, |git_dir| {
+        let revision = Revision::Tag {
+            tag: tag.clone(),
+            commit: commit.clone(),
+        };
+        self.manifest(git, url, &revision, output, |git_dir| {
             let found = git.fetch_tag_without_contents(git_dir, tag)?;
             check_tag(url, tag, commit, package, found)
         })
@@ -123,28 +124,35 @@ impl Cache {
         commit: &Commit,
         output: &Output,
     ) -> Result<Manifest, CacheError> {
-        self.manifest(git, url, commit, output, |git_dir| {
+        let revision = Revision::Commit(commit.clone());
+        self.manifest(git, url, &revision, output, |git_dir| {
             let found = git.fetch_commit_without_contents(git_dir, commit)?;
             check_commit(url, commit, found)
         })
     }
 
-    /// Reads the files from the source entry or the manifest entry of
-    /// `commit`, or makes the manifest entry: creates the partial clone
-    /// `tmp/<entry>.git`, lets `fetch` fetch the commit into it and check
-    /// it, and reads the files from the commit's tree.
+    /// Reads the files from the source entry or the manifest entry of the
+    /// commit of `revision`, or makes the manifest entry: creates the partial
+    /// clone `tmp/<entry>.git`, lets `fetch` fetch the commit into it and
+    /// check it, and reads the files from the commit's tree. Reading the
+    /// source entry records its use.
     fn manifest(
         &self,
         git: &Git,
         url: &GitUrl,
-        commit: &Commit,
+        revision: &Revision,
         output: &Output,
         fetch: impl FnOnce(&Path) -> Result<(), CacheError>,
     ) -> Result<Manifest, CacheError> {
+        let commit = revision.commit();
         let repo = RepoKey::new(url);
-        let source = self.entry_path(&Entry::source(&repo, commit));
+        let at = At { url, revision };
+        let source_entry = Entry::source(&repo, commit);
+        let source = self.entry_path(&source_entry);
         if exists(&source)? {
-            return read_manifest(&DirTree(source));
+            let manifest = read_manifest(&DirTree(source), &at)?;
+            self.record_use(&source_entry, Use::Used)?;
+            return Ok(manifest);
         }
         let entry = Entry::manifest(&repo, commit);
         let short = &commit.as_str()[..8];
@@ -153,11 +161,14 @@ impl Cache {
         let path = self.make_entry(&entry, &activity, output, |tmp| {
             git.init_partial(&tmp.git, url)?;
             fetch(&tmp.git)?;
-            let manifest = read_manifest(&GitTree {
-                git,
-                git_dir: &tmp.git,
-                commit,
-            })?;
+            let manifest = read_manifest(
+                &GitTree {
+                    git,
+                    git_dir: &tmp.git,
+                    commit,
+                },
+                &at,
+            )?;
             file_access::create_dir(&tmp.entry)?;
             for (dir, file) in &manifest.files {
                 if let ManifestFile::Contents(contents) = file {
@@ -174,7 +185,7 @@ impl Cache {
         match made {
             Some(manifest) => Ok(manifest),
             // The entry existed, or another process made it.
-            None => read_manifest(&DirTree(path)),
+            None => read_manifest(&DirTree(path), &at),
         }
     }
 }
@@ -184,14 +195,20 @@ fn root_dir() -> PackagePath {
     PackagePath::new(".").expect("`.` is a valid path")
 }
 
+/// The repository and the version whose files are read, for errors.
+struct At<'a> {
+    url: &'a GitUrl,
+    revision: &'a Revision,
+}
+
 /// What a path in a tree is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Missing,
     Directory,
     File,
-    SymbolicLink,
-    Other,
+    /// A part that is neither missing, a directory nor a file.
+    Other(PartKind),
 }
 
 /// The files of a repository at one commit, in Git or on disk.
@@ -220,8 +237,9 @@ impl Tree for GitTree<'_> {
             None => Kind::Missing,
             Some("040000") => Kind::Directory,
             Some("100644" | "100755") => Kind::File,
-            Some("120000") => Kind::SymbolicLink,
-            Some(_) => Kind::Other,
+            Some("120000") => Kind::Other(PartKind::SymbolicLink),
+            Some("160000") => Kind::Other(PartKind::Submodule),
+            Some(_) => Kind::Other(PartKind::Other),
         })
     }
 
@@ -232,7 +250,9 @@ impl Tree for GitTree<'_> {
     }
 }
 
-/// The files in a directory: a source entry or a manifest entry.
+/// The files in a directory: a source entry or a manifest entry. An empty
+/// directory is a submodule: Git writes one for a submodule, and stores no
+/// empty directories otherwise, and a manifest entry has none.
 struct DirTree(PathBuf);
 
 impl Tree for DirTree {
@@ -241,13 +261,17 @@ impl Tree for DirTree {
             Ok(metadata) => {
                 let file_type = metadata.file_type();
                 Ok(if file_type.is_symlink() {
-                    Kind::SymbolicLink
+                    Kind::Other(PartKind::SymbolicLink)
                 } else if file_type.is_dir() {
-                    Kind::Directory
+                    if file_access::read_dir(&path.in_dir(&self.0))?.is_empty() {
+                        Kind::Other(PartKind::Submodule)
+                    } else {
+                        Kind::Directory
+                    }
                 } else if file_type.is_file() {
                     Kind::File
                 } else {
-                    Kind::Other
+                    Kind::Other(PartKind::Other)
                 })
             }
             Err(FileAccessError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
@@ -264,15 +288,15 @@ impl Tree for DirTree {
 
 /// Reads the root `KnapSaC.toml` of `tree`, and that of each directory that
 /// its `[packages]` lists, if the root's is valid.
-fn read_manifest(tree: &impl Tree) -> Result<Manifest, CacheError> {
-    let root = read_file(tree, &root_dir())?;
+fn read_manifest(tree: &impl Tree, at: &At) -> Result<Manifest, CacheError> {
+    let root = read_file(tree, &root_dir(), at)?;
     let mut files = BTreeMap::new();
     if let ManifestFile::Contents(contents) = &root {
         let configuration = std::str::from_utf8(contents)
             .ok()
             .and_then(|text| Configuration::parse(text, Path::new(FILE_NAME)).ok());
         for dir in configuration.iter().flat_map(|c| c.packages.values()) {
-            files.insert(dir.clone(), read_file(tree, dir)?);
+            files.insert(dir.clone(), read_file(tree, dir, at)?);
         }
     }
     files.insert(root_dir(), root);
@@ -280,22 +304,30 @@ fn read_manifest(tree: &impl Tree) -> Result<Manifest, CacheError> {
 }
 
 /// Reads the `KnapSaC.toml` in `dir`, looking at each part of its path
-/// without following symbolic links, and stopping at the first part that is
-/// missing or is not what it must be.
-fn read_file(tree: &impl Tree, dir: &PackagePath) -> Result<ManifestFile, CacheError> {
+/// without following symbolic links. It stops at the first part that is
+/// missing, and gives an error at the first part that is not what it must
+/// be.
+fn read_file(tree: &impl Tree, dir: &PackagePath, at: &At) -> Result<ManifestFile, CacheError> {
     let file = dir.join(FILE_NAME);
     let parts: Vec<&str> = file.parts().collect();
     let mut path = root_dir();
     for (index, part) in parts.iter().enumerate() {
         path = path.join(part);
         let last = index + 1 == parts.len();
-        match tree.kind(&path)? {
+        let found = match tree.kind(&path)? {
             Kind::Missing => return Ok(ManifestFile::Missing),
-            Kind::SymbolicLink => return Ok(ManifestFile::SymbolicLink(path)),
-            Kind::Directory if !last => {}
-            Kind::File if last => {}
-            _ => return Ok(ManifestFile::WrongType(path)),
-        }
+            Kind::Directory if !last => continue,
+            Kind::File if last => continue,
+            Kind::Directory => PartKind::Directory,
+            Kind::File => PartKind::File,
+            Kind::Other(kind) => kind,
+        };
+        return Err(CacheError::NotAllowedOnTheWay {
+            url: at.url.to_string(),
+            revision: at.revision.clone(),
+            part: path,
+            found,
+        });
     }
     Ok(ManifestFile::Contents(tree.read(&file)?))
 }

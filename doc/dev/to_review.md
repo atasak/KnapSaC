@@ -301,6 +301,72 @@ instructions.
       when one thread starts `git` or `sac2c` while another closes a lock,
       such as an entry's lock during a parallel build; it only delays, but
       prints `Waiting`.
+- **13I4, dependencies from Git and from a path.** First 13D1: a symbolic
+  link, a submodule, or another part that is not what it must be on the way
+  to a `KnapSaC.toml` is the new `CacheError::NotAllowedOnTheWay { url,
+  revision, part, found: PartKind }`, from `manifest_tag`, `manifest_commit`
+  and the reading of a source entry, and leaves no entry; `ManifestFile` has
+  only `Contents` and `Missing`. New in `cache`: `Revision` (`Tag { tag,
+  commit }` or `Commit`, shown as `blas-v1.4.0 (3147391d)` or the full
+  commit), `PartKind` and `Unversioned`, and the public module
+  `cache::package` (`src/cache/package.rs`) with `Cache::git_package(git,
+  url, revision, name, output) -> Lookup` (`Found(GitPackage { url,
+  revision, dir, package })` or `NotInVersion(reason)`, whose `Display` is
+  the reason for the warning that 14I1 prints) and `Cache::git_source(git,
+  package, output)`, which downloads the version, records `.used`, and
+  returns `src/<repo-key>/<commit>/<dir>`. A Git package with a path
+  dependency or one on a branch or `rev` is `CacheError::UnversionedDependency`.
+  New public module `project::dependency` (`src/project/dependency.rs`) with
+  `path_package(declared_in, name, path) -> PathPackage { dir, package }` and
+  its error `DependencyError` (`NoFile`, `OtherName`, `Configuration`,
+  `FileAccess`), which is `knapsac::Error::Dependency`. Reading a source
+  entry for its `KnapSaC.toml` files now records `.used`. Check:
+  `src/cache/package_test.rs` (11 tests), `src/project/dependency_test.rs`
+  (5 tests), the changed tests in `src/cache/manifest_test.rs`, and the new
+  sentence in *Symbolic links in downloaded code* on the cache page.
+  Small decisions:
+    - *A submodule in a source entry* is an empty directory, since
+      `checkout` writes one for a gitlink and Git stores no empty
+      directories. Reading a source entry therefore takes an empty directory
+      on the way, or as the `KnapSaC.toml`, for a submodule, so that it gives
+      the same error as the manifest entry. The cache page now says this in
+      one sentence.
+    - *The messages* of the other kinds of parts, which the design does not
+      give: `is a file, but must be a directory on the way to a KnapSaC.toml`,
+      `is a directory, but a KnapSaC.toml must be a file`, and `is neither a
+      file nor a directory, …`. A commit without a tag is named in full in
+      every message.
+    - *The messages of `UnversionedDependency`*: `fft in <url> at v1.0.0
+      (3147391d) has a path dependency on utils; only the project and its path
+      dependencies may have path dependencies`, and `… depends on fft on the
+      branch main; only the project and its path dependencies may depend on a
+      branch or a commit` (`at the commit <commit>` for `rev`). Only the first
+      such dependency, in the order of names, is reported.
+    - *A listed directory whose `[package]` has another name, or none,* is
+      `NotInVersion::OtherName`, not an error, as "`[packages]`" says ("the
+      package is not in that commit"). The other reasons are `NoRootFile`,
+      `RootNotValid`, `NotListed`, `NoFile` and `NotValid`; not valid is
+      `Invalid::NotUtf8` or `Invalid::Configuration(error)`.
+    - *What is left for 14I1:* choosing the tag, which form of tag skips
+      with or without a warning, and turning `NotInVersion` into an error for
+      a dependency on a branch or a `rev`, where there is no other version.
+      `git_package` only finds the package at the revision it is given; for a
+      branch, the caller asks `Git::branch_commit` first.
+    - *A path dependency*: `declared_in.join(path)`, so an absolute path
+      replaces it; the path is not normalized, so `project/../utils` stays as
+      it is. A missing directory and one without `KnapSaC.toml` are both
+      `NoFile`. A `[package]` with another name, or none, is `OtherName`,
+      since the key must equal the package's name.
+    - *Tests changed:* the 13I6 tests of links and of the wrong type now
+      expect the error, with no manifest entry (`a_symbolic_link_…_is_an_error`,
+      `a_file_on_the_way_or_a_directory_at_the_end_is_an_error`, now two
+      cases, since the first error stops). `the_source_entry_is_used_when_it_exists`
+      lost its link to `fft` (which is now an error) and also checks `.used`.
+      The test helper `remote` now builds on `add_version`, which commits a
+      further version, with submodules made by `git update-index --cacheinfo
+      160000,…`.
+    - The 13I6 entry above still mentions `SymbolicLink` and `WrongType`,
+      and `.used` as left for 13I4; both are done by this step.
 
 ## Review findings
 

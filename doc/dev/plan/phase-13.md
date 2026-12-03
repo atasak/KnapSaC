@@ -95,7 +95,7 @@ repositories, also as remotes, and a cache in a temporary directory.
   [the central cache](../../design/central-cache.md), under *Reading the
   configuration of a version* and *Symbolic links in downloaded code*, and in
   [versions and the lock file](../../design/versions-and-lock-file.md#versions-are-tags).
-- [ ] 13I4: **Dependencies from Git and from a path** (13D1, 10D3, 10D4, 10D5,
+- [x] 13I4: **Dependencies from Git and from a path** (13D1, 10D3, 10D4, 10D5,
   10D10, 10D20; after 13I6). First make a `KnapSaC.toml` behind a symbolic
   link or of another type an error, as 13D1 describes: `Cache::manifest_tag`,
   `Cache::manifest_commit` and the reading of a source entry return it, no

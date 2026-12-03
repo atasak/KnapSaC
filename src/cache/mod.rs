@@ -8,9 +8,11 @@
 //! is complete. [`Cache::download_tag`] and [`Cache::download_commit`] make a
 //! source entry by downloading a version with `git`. [`Cache::manifest_tag`]
 //! and [`Cache::manifest_commit`] read the `KnapSaC.toml` files of a version
-//! through a manifest entry, as a [`manifest::Manifest`]. [`keys`] computes
-//! `<repo-key>` and `<package-key>`. [`manage`] lists and removes entries,
-//! for `knapsac cache list` and `knapsac cache clean`.
+//! through a manifest entry, as a [`manifest::Manifest`].
+//! [`Cache::git_package`] finds a package in a version of a repository, and
+//! [`Cache::git_source`] gives its source code (see [`package`]). [`keys`]
+//! computes `<repo-key>` and `<package-key>`. [`manage`] lists and removes
+//! entries, for `knapsac cache list` and `knapsac cache clean`.
 //!
 //! The library takes the cache's location from its caller. Only the program
 //! reads `KNAPSAC_HOME` and the defaults, with [`location`].
@@ -27,6 +29,9 @@ mod manage_test;
 pub mod manifest;
 #[cfg(test)]
 mod manifest_test;
+pub mod package;
+#[cfg(test)]
+mod package_test;
 
 #[cfg(test)]
 mod cache_test;
@@ -38,6 +43,7 @@ use std::path::{Path, PathBuf};
 
 use crate::file_access::{self, FileAccessError};
 use crate::git::GitError;
+use crate::manifest::configuration::PackagePath;
 use crate::manifest::identifiers::{Commit, ModuleName, PackageName, RefName};
 use crate::output::Output;
 use keys::{PackageKey, RepoKey, ShortHash};
@@ -131,6 +137,41 @@ pub enum CacheError {
         /// The commit that was fetched.
         found: Commit,
     },
+    /// A part of the path of a `KnapSaC.toml` that KnapSaC reads, the file
+    /// itself or a directory on the way, is a symbolic link, a submodule, or
+    /// another kind of file than it must be.
+    #[error(
+        "{part} in {url} at {revision} is {}",
+        found.description()
+    )]
+    NotAllowedOnTheWay {
+        /// The repository.
+        url: String,
+        /// The version.
+        revision: Revision,
+        /// The part, relative to the root of the repository.
+        part: PackagePath,
+        /// What the part is.
+        found: PartKind,
+    },
+    /// A package from a Git repository has a dependency that only the
+    /// project and its path dependencies may have: a path dependency, or a
+    /// dependency on a branch or a commit.
+    #[error(
+        "{package} in {url} at {revision} {}; only the project and its path dependencies may {}",
+        dependency.description(),
+        dependency.rule()
+    )]
+    UnversionedDependency {
+        /// The package.
+        package: PackageName,
+        /// Its repository.
+        url: String,
+        /// Its version.
+        revision: Revision,
+        /// The dependency.
+        dependency: Box<Unversioned>,
+    },
     /// Running `git` failed.
     #[error(transparent)]
     Git(#[from] GitError),
@@ -152,6 +193,107 @@ pub struct ExpectedTag {
     /// The package that the version is downloaded for, which the error names
     /// in the command that it suggests.
     pub package: PackageName,
+}
+
+/// A version of a repository: a tag and the commit that it should point
+/// to, or a commit, as for a dependency on a branch or a commit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Revision {
+    /// A tag, which should point to `commit`.
+    Tag {
+        /// The tag.
+        tag: RefName,
+        /// The commit that the tag should point to.
+        commit: Commit,
+    },
+    /// A commit.
+    Commit(Commit),
+}
+
+impl Revision {
+    /// The commit.
+    pub fn commit(&self) -> &Commit {
+        match self {
+            Revision::Tag { commit, .. } | Revision::Commit(commit) => commit,
+        }
+    }
+}
+
+/// The tag with the first 8 digits of its commit, such as
+/// `blas-v1.4.0 (3147391d)`, or the full commit.
+impl std::fmt::Display for Revision {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Revision::Tag { tag, commit } => write!(f, "{tag} ({})", &commit.as_str()[..8]),
+            Revision::Commit(commit) => write!(f, "{commit}"),
+        }
+    }
+}
+
+/// What a part of the path of a `KnapSaC.toml` is, when it is not what it
+/// must be, for [`CacheError::NotAllowedOnTheWay`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PartKind {
+    /// A symbolic link.
+    SymbolicLink,
+    /// A submodule: in Git, a commit of another repository, and in a source
+    /// entry, an empty directory.
+    Submodule,
+    /// A file, where a directory must be on the way.
+    File,
+    /// A directory, where the `KnapSaC.toml` must be a file.
+    Directory,
+    /// Another kind, such as a special file.
+    Other,
+}
+
+impl PartKind {
+    fn description(self) -> &'static str {
+        match self {
+            PartKind::SymbolicLink => {
+                "a symbolic link; KnapSaC does not allow them on the way to a KnapSaC.toml"
+            }
+            PartKind::Submodule => {
+                "a submodule; KnapSaC does not allow them on the way to a KnapSaC.toml"
+            }
+            PartKind::File => "a file, but must be a directory on the way to a KnapSaC.toml",
+            PartKind::Directory => "a directory, but a KnapSaC.toml must be a file",
+            PartKind::Other => {
+                "neither a file nor a directory, which KnapSaC does not allow on the way to a KnapSaC.toml"
+            }
+        }
+    }
+}
+
+/// A dependency that only the project and its path dependencies may have,
+/// for [`CacheError::UnversionedDependency`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unversioned {
+    /// A path dependency on this package.
+    Path(PackageName),
+    /// A dependency on this package on a branch.
+    Branch(PackageName, RefName),
+    /// A dependency on this package at a commit.
+    Rev(PackageName, Commit),
+}
+
+impl Unversioned {
+    fn description(&self) -> String {
+        match self {
+            Unversioned::Path(name) => format!("has a path dependency on {name}"),
+            Unversioned::Branch(name, branch) => {
+                format!("depends on {name} on the branch {branch}")
+            }
+            Unversioned::Rev(name, commit) => format!("depends on {name} at the commit {commit}"),
+        }
+    }
+
+    fn rule(&self) -> &'static str {
+        match self {
+            Unversioned::Path(_) => "have path dependencies",
+            Unversioned::Branch(..) | Unversioned::Rev(..) => "depend on a branch or a commit",
+        }
+    }
 }
 
 impl CacheError {
