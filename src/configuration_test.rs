@@ -678,6 +678,23 @@ fn invalid_names_of_executables_profiles_and_packages_are_errors() {
 }
 
 #[test]
+fn a_profile_called_exec_is_an_error_that_names_profiles() {
+    let (line, field, problem) = invalid(&with_executable("[profile.exec]\nsac2c = []\n"));
+    assert_eq!(
+        (line, field.as_str(), &problem),
+        (
+            8,
+            "profile.exec",
+            &Problem::Identifier(IdentifierError::ExecProfile)
+        )
+    );
+    assert_eq!(
+        problem.to_string(),
+        "`exec` is not a profile name, because profiles follow the rules for package names"
+    );
+}
+
+#[test]
 fn two_executables_with_the_same_name_are_an_error() {
     let (line, field, problem) = invalid(&with_executable(
         "[[executable]]\nname = \"p\"\nmain = \"other.sac\"\n",
@@ -761,6 +778,20 @@ fn a_directory_in_packages_must_be_inside_and_not_the_root() {
         (field.as_str(), problem),
         ("packages.fft", path_problem("./", PathProblem::Root))
     );
+}
+
+#[test]
+fn packages_must_not_list_the_name_of_the_own_package() {
+    let (line, field, problem) = invalid(&with_executable(
+        "[packages]\nblas = \"libs/blas\"\np = \"libs/p\"\n",
+    ));
+    assert_eq!(
+        (line, field.as_str(), problem),
+        (10, "packages.p", Problem::OwnPackage(name("p")))
+    );
+    // In a file without `[package]`, any name may be listed.
+    let configuration = parse("[packages]\np = \"libs/p\"\n").unwrap();
+    assert_eq!(configuration.packages.len(), 1);
 }
 
 #[test]

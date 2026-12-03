@@ -20,11 +20,14 @@ pub enum IdentifierError {
         "`{0}` is not a valid name: a name consists of lowercase ASCII letters, digits, `-` and `_`, starts with a letter and is at most 64 characters long"
     )]
     Name(String),
-    /// A package or profile is called `exec`.
+    /// A package is called `exec`.
     #[error(
         "`exec` is not a package name, because `knapsac debug exec/<name>` means an executable of the project"
     )]
     Exec,
+    /// A profile is called `exec`.
+    #[error("`exec` is not a profile name, because profiles follow the rules for package names")]
+    ExecProfile,
     /// A profile is called `default`.
     #[error("`default` is not a profile name, because `--profile default` means no profile")]
     Default,
@@ -142,8 +145,11 @@ impl ProfileName {
         if name == "default" {
             return Err(IdentifierError::Default);
         }
-        let name = PackageName::new(name)?;
-        Ok(ProfileName(name.0))
+        match PackageName::new(name) {
+            Ok(name) => Ok(ProfileName(name.0)),
+            Err(IdentifierError::Exec) => Err(IdentifierError::ExecProfile),
+            Err(error) => Err(error),
+        }
     }
 }
 

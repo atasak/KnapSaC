@@ -19,10 +19,11 @@ use std::path::{Path, PathBuf};
 use semver::Version;
 use toml_edit::{Document, Item, Key, TableLike, Value};
 
-use crate::configuration::{PackagePath, PathProblem};
+use crate::configuration::{PackagePath, PathProblem, dependency_path_problem};
 use crate::file_access::{self, FileAccessError};
 use crate::git_url::{GitUrl, GitUrlError};
 use crate::identifiers::{Commit, IdentifierError, PackageName, RefName};
+use crate::toml_reading::{self, describe, describe_value};
 
 /// The name of the lock file, next to the project's `KnapSaC.toml`.
 pub const FILE_NAME: &str = "KnapSaC.lock";
@@ -286,6 +287,19 @@ pub enum Problem {
     /// A name that is twice in `dependencies`.
     #[error("`{0}` is in the list twice")]
     DuplicateDependency(PackageName),
+    /// A second entry without `source`, `relative-path` and `absolute-path`.
+    #[error(
+        "`{0}` is already the project; the file has one project, and every other entry has `source`, `relative-path` or `absolute-path`"
+    )]
+    SecondProject(PackageName),
+    /// No entry is the project.
+    #[error(
+        "the file has no project: one entry, without `source`, `relative-path` and `absolute-path`, is the project"
+    )]
+    NoProject,
+    /// A name in `dependencies` without a `[[package]]`.
+    #[error("there is no `[[package]]` called `{0}` in the file")]
+    UnknownDependency(PackageName),
 }
 
 /// The fields of a `[[package]]`, in the order in which they are written.
@@ -400,8 +414,9 @@ impl LockFile {
 
     /// Writes the file at `path` without ever leaving a partly written file:
     /// the text goes to [`TEMPORARY_FILE_NAME`] in the same directory, which
-    /// is then renamed. A leftover of an interrupted write is removed first,
-    /// so that a symbolic link there is never followed.
+    /// is synced to the disk and then renamed. A leftover of an interrupted
+    /// write is removed first, so that a symbolic link there is never
+    /// followed.
     ///
     /// ```
     /// use knapsac::lock_file::{LockFile, LockedPackage, PackageKind};
@@ -435,7 +450,7 @@ impl LockFile {
             }
             Err(error) => return Err(error.into()),
         }
-        file_access::write(&temporary, self.to_text())?;
+        file_access::write_synced(&temporary, self.to_text())?;
         Ok(temporary)
     }
 }
@@ -451,28 +466,6 @@ fn push_field(text: &mut String, key: &str, value: &str) {
 /// A string as TOML writes it, quoted and escaped.
 fn toml_string(value: &str) -> String {
     Value::from(value).to_string()
-}
-
-/// What a value is, for errors.
-fn describe(item: &Item) -> &'static str {
-    match item {
-        Item::None => "nothing",
-        Item::Table(_) => "a table",
-        Item::ArrayOfTables(_) => "a list of tables",
-        Item::Value(value) => describe_value(value),
-    }
-}
-
-fn describe_value(value: &Value) -> &'static str {
-    match value {
-        Value::String(_) => "a string",
-        Value::Integer(_) => "an integer",
-        Value::Float(_) => "a float",
-        Value::Boolean(_) => "a boolean",
-        Value::Datetime(_) => "a date or time",
-        Value::Array(_) => "a list",
-        Value::InlineTable(_) => "a table",
-    }
 }
 
 /// Which rule of `dir` a directory breaks, if any.
@@ -523,6 +516,16 @@ impl<'a> Entry<'a> {
     }
 }
 
+/// A `[[package]]` that has been read.
+struct ReadPackage {
+    name: PackageName,
+    /// The line of `name`.
+    name_line: usize,
+    package: LockedPackage,
+    /// The names in `dependencies`, each with its line.
+    dependency_lines: Vec<(PackageName, usize)>,
+}
+
 /// Walks a parsed file, and gives errors with the file's name and lines.
 struct Reader<'a> {
     text: &'a str,
@@ -532,16 +535,7 @@ struct Reader<'a> {
 impl Reader<'_> {
     /// The line, from 1, where `span` starts, or `fallback` without a span.
     fn line(&self, span: Option<Range<usize>>, fallback: usize) -> usize {
-        match span {
-            Some(span) => {
-                let start = span.start.min(self.text.len());
-                1 + self.text.as_bytes()[..start]
-                    .iter()
-                    .filter(|&&byte| byte == b'\n')
-                    .count()
-            }
-            None => fallback,
-        }
+        toml_reading::line(self.text, span, fallback)
     }
 
     fn invalid(
@@ -622,7 +616,7 @@ impl Reader<'_> {
         }
         let mut lock_file = LockFile::default();
         let Some(item) = root.get("package") else {
-            return Ok(lock_file);
+            return Err(self.invalid(1, None, "package", Problem::NoProject));
         };
         let tables: Vec<(&dyn TableLike, usize)> = match item {
             Item::ArrayOfTables(tables) => tables
@@ -652,27 +646,55 @@ impl Reader<'_> {
                 return Err(self.invalid(root_line("package"), None, "package", problem));
             }
         };
+        let mut project: Option<PackageName> = None;
+        // The names in each `dependencies`, with their lines, in the order of
+        // the file, which are checked once every name is known.
+        let mut dependencies = Vec::new();
         for (table, line) in tables {
-            let (name, name_line, package) = self.package(table, line)?;
+            let read = self.package(table, line)?;
+            let name = read.name;
             if lock_file.packages.contains_key(&name) {
                 return Err(self.invalid(
-                    name_line,
+                    read.name_line,
                     Some(name.as_str()),
                     "name",
                     Problem::DuplicatePackage(name.clone()),
                 ));
             }
-            lock_file.packages.insert(name, package);
+            if read.package.kind == PackageKind::Project {
+                if let Some(first) = &project {
+                    return Err(self.invalid(
+                        line,
+                        Some(name.as_str()),
+                        "source",
+                        Problem::SecondProject(first.clone()),
+                    ));
+                }
+                project = Some(name.clone());
+            }
+            dependencies.push((name.clone(), read.dependency_lines));
+            lock_file.packages.insert(name, read.package);
+        }
+        for (name, names) in dependencies {
+            for (dependency, line) in names {
+                if !lock_file.packages.contains_key(&dependency) {
+                    return Err(self.invalid(
+                        line,
+                        Some(name.as_str()),
+                        "dependencies",
+                        Problem::UnknownDependency(dependency),
+                    ));
+                }
+            }
+        }
+        if project.is_none() {
+            return Err(self.invalid(root_line("package"), None, "package", Problem::NoProject));
         }
         Ok(lock_file)
     }
 
-    /// One `[[package]]`, with its name and the line of its name.
-    fn package(
-        &self,
-        table: &dyn TableLike,
-        line: usize,
-    ) -> Result<(PackageName, usize, LockedPackage), LockFileError> {
+    /// One `[[package]]`.
+    fn package(&self, table: &dyn TableLike, line: usize) -> Result<ReadPackage, LockFileError> {
         let mut entry = Entry {
             line,
             package: table.get("name").and_then(Item::as_str),
@@ -692,7 +714,11 @@ impl Reader<'_> {
         let name_field = self.required(&mut entry, "name")?;
         let name = PackageName::new(self.string(&entry, &name_field)?)
             .map_err(|error| self.field_error(&entry, &name_field, error))?;
-        let dependencies = self.dependencies(&mut entry)?;
+        let dependency_lines = self.dependencies(&mut entry)?;
+        let dependencies = dependency_lines
+            .iter()
+            .map(|(name, _)| name.clone())
+            .collect();
         let source = entry.take("source");
         let relative = entry.take("relative-path");
         let absolute = entry.take("absolute-path");
@@ -729,15 +755,24 @@ impl Reader<'_> {
         if let Some(field) = entry.fields.first() {
             return Err(self.field_error(&entry, field, Problem::NotForKind { kind: kind_name }));
         }
-        Ok((name, name_field.line, LockedPackage { kind, dependencies }))
+        Ok(ReadPackage {
+            name,
+            name_line: name_field.line,
+            package: LockedPackage { kind, dependencies },
+            dependency_lines,
+        })
     }
 
-    fn dependencies(&self, entry: &mut Entry<'_>) -> Result<BTreeSet<PackageName>, LockFileError> {
+    /// The names in `dependencies`, each with its line.
+    fn dependencies(
+        &self,
+        entry: &mut Entry<'_>,
+    ) -> Result<Vec<(PackageName, usize)>, LockFileError> {
         let field = self.required(entry, "dependencies")?;
         let Some(array) = field.item.as_array() else {
             return Err(self.wrong_type(entry, &field, "a list of strings"));
         };
-        let mut dependencies = BTreeSet::new();
+        let mut dependencies: Vec<(PackageName, usize)> = Vec::new();
         for value in array.iter() {
             let line = self.line(value.span(), field.line);
             let error =
@@ -749,10 +784,10 @@ impl Reader<'_> {
                 }));
             };
             let name = PackageName::new(text).map_err(|problem| error(problem.into()))?;
-            if dependencies.contains(&name) {
+            if dependencies.iter().any(|(other, _)| *other == name) {
                 return Err(error(Problem::DuplicateDependency(name)));
             }
-            dependencies.insert(name);
+            dependencies.push((name, line));
         }
         Ok(dependencies)
     }
@@ -897,16 +932,7 @@ impl Reader<'_> {
         absolute: bool,
     ) -> Result<String, LockFileError> {
         let text = self.string(entry, field)?;
-        let problem = if text.is_empty() {
-            Some(PathProblem::Empty)
-        } else if !absolute && text.starts_with('/') {
-            Some(PathProblem::Absolute)
-        } else if absolute && !text.starts_with('/') {
-            Some(PathProblem::NotAbsolute)
-        } else {
-            None
-        };
-        match problem {
+        match dependency_path_problem(text, absolute) {
             Some(problem) => Err(self.field_error(
                 entry,
                 field,

@@ -47,6 +47,9 @@ mod sac2c_test;
 pub mod testing;
 #[cfg(test)]
 mod testing_test;
+mod toml_reading;
+#[cfg(test)]
+mod toml_reading_test;
 
 /// An error of the library. Each area has its own error type, which a variant
 /// contains.

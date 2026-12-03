@@ -551,6 +551,20 @@ fn create_new_does_not_overwrite() {
 }
 
 #[test]
+fn write_synced_writes_the_file() {
+    let dir = TestDir::new();
+    let path = dir.file("file.txt", "old contents\n");
+    write_synced(&path, "new\n").unwrap();
+    assert_eq!(read_to_string(&path).unwrap(), "new\n");
+    let outside = Outside::new();
+    assert_outside(
+        write_synced(&outside.join("new.txt"), ""),
+        &outside.join("new.txt"),
+    );
+    assert!(!outside.join("new.txt").exists());
+}
+
+#[test]
 fn git_does_not_get_the_variables_that_name_a_repository() {
     let command = git_command();
     let envs: Vec<_> = command.get_envs().collect();

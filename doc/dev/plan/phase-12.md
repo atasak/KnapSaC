@@ -128,7 +128,7 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   or `GIT_WORK_TREE` from the environment; and that `init --verbose` prints
   the `git rev-parse` line.
 
-- [ ] 12I7: **Fixes to reading both files** (after 12I1, 12I2, 12I5).
+- [x] 12I7: **Fixes to reading both files** (after 12I1, 12I2, 12I5).
   Findings R4, R5, R6, R8 and R9.
   The lock file has exactly one project, and every name in `dependencies` has a
   `[[package]]`, as in the

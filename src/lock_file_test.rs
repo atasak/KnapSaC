@@ -64,8 +64,11 @@ fn file_with(fields: &[(&str, &str)]) -> String {
     text
 }
 
+/// The project `root`, which depends on `p`, as the last entry of a file.
+const ROOT: &str = "\n[[package]]\nname = \"root\"\ndependencies = [\"p\"]\n";
+
 /// [`GIT_FIELDS`] with some fields changed, added at the end, or removed
-/// (`None`).
+/// (`None`), followed by the project [`ROOT`].
 fn git_with(changes: &[(&str, Option<&str>)]) -> String {
     let mut fields: Vec<(&str, &str)> = GIT_FIELDS.to_vec();
     for (key, value) in changes {
@@ -78,7 +81,7 @@ fn git_with(changes: &[(&str, Option<&str>)]) -> String {
             (None, None) => panic!("test setup: no field `{key}` to remove"),
         }
     }
-    file_with(&fields)
+    file_with(&fields) + ROOT
 }
 
 /// The line of a field of [`git_with`], whose fields start on line 5. A field
@@ -192,6 +195,7 @@ fn the_example_of_the_design_is_read_and_written_back_unchanged() {
 fn a_package_with_a_rev_and_an_absolute_path_are_read_and_written_back() {
     let text = format!(
         "# Written by KnapSaC. Do not edit.\nversion = 1\n\n\
+         [[package]]\nname = \"bench\"\ndependencies = [\"blas\", \"tools\"]\n\n\
          [[package]]\nname = \"blas\"\nsource = \"git\"\ngit = \"https://gitlab.com/sac/numerics.git\"\ndir = \"libs/blas\"\ncommit = \"{COMMIT}\"\ndependencies = []\n\n\
          [[package]]\nname = \"tools\"\nabsolute-path = \"/home/me/tools\"\ndependencies = []\n"
     );
@@ -211,13 +215,13 @@ fn a_package_with_a_rev_and_an_absolute_path_are_read_and_written_back() {
 fn a_file_in_another_order_and_layout_is_written_sorted() {
     let text = "version = 1\n\
         [[package]]\ndependencies = [\"b\", \"a\"]\nname = \"c\"\n\
-        [[package]]\nname = \"a\"\ndependencies = []\n\
+        [[package]]\nname = \"a\"\nabsolute-path = \"/a\"\ndependencies = []\n\
         [[package]]\nrelative-path = 'x\\y \"z\"'\nname = \"b\"\ndependencies = []\n";
     let written = parse(text).unwrap().to_text();
     assert_eq!(
         written,
         "# Written by KnapSaC. Do not edit.\nversion = 1\n\n\
-         [[package]]\nname = \"a\"\ndependencies = []\n\n\
+         [[package]]\nname = \"a\"\nabsolute-path = \"/a\"\ndependencies = []\n\n\
          [[package]]\nname = \"b\"\nrelative-path = 'x\\y \"z\"'\ndependencies = []\n\n\
          [[package]]\nname = \"c\"\ndependencies = [\"a\", \"b\"]\n"
     );
@@ -235,7 +239,7 @@ fn a_path_with_special_characters_is_written_so_that_it_is_read_back() {
         "\u{0}",
         "é/ü",
     ] {
-        let mut lock_file = LockFile::default();
+        let mut lock_file = project("bench");
         lock_file.packages.insert(
             name("p"),
             LockedPackage {
@@ -248,11 +252,47 @@ fn a_path_with_special_characters_is_written_so_that_it_is_read_back() {
 }
 
 #[test]
-fn a_file_without_packages_is_valid() {
-    assert_eq!(parse("version = 1\n").unwrap(), LockFile::default());
+fn a_file_without_a_project_is_an_error() {
+    let (line, package, field, problem) = invalid("version = 1\n");
     assert_eq!(
-        LockFile::default().to_text(),
-        "# Written by KnapSaC. Do not edit.\nversion = 1\n"
+        (line, package, field.as_str(), problem),
+        (1, None, "package", Problem::NoProject)
+    );
+    let text = file_with(&[("relative-path", "\"../p\""), ("dependencies", "[]")]);
+    let (line, package, field, problem) = invalid(&text);
+    assert_eq!(
+        (line, package, field.as_str(), problem),
+        (3, None, "package", Problem::NoProject)
+    );
+}
+
+#[test]
+fn a_second_project_is_an_error() {
+    let text = "version = 1\n\n[[package]]\nname = \"a\"\ndependencies = []\n\n\
+                [[package]]\nname = \"b\"\ndependencies = []\n";
+    let (line, package, field, problem) = invalid(text);
+    assert_eq!(
+        (line, package.as_deref(), field.as_str()),
+        (7, Some("b"), "source")
+    );
+    assert_eq!(problem, Problem::SecondProject(name("a")));
+}
+
+#[test]
+fn a_name_in_dependencies_without_a_package_is_an_error() {
+    let text = format!(
+        "{}\n[[package]]\nname = \"blas\"\nrelative-path = \"../blas\"\ndependencies = []\n",
+        file_with(&[("dependencies", "[\"blas\",\n  \"ghost\"]")])
+    );
+    let (line, package, field, problem) = invalid(&text);
+    assert_eq!(
+        (line, package.as_deref(), field.as_str()),
+        (6, Some("p"), "dependencies")
+    );
+    assert_eq!(problem, Problem::UnknownDependency(name("ghost")));
+    assert_eq!(
+        problem.to_string(),
+        "there is no `[[package]]` called `ghost` in the file"
     );
 }
 
@@ -897,11 +937,10 @@ fn branch() -> impl Strategy<Value = RefName> {
         .prop_filter_map("a valid ref name", |name| RefName::new(&name).ok())
 }
 
-/// The choices for one package, which [`locked_package`] turns into a
-/// package for its name.
+/// The choices for one package other than the project, which
+/// [`locked_package`] turns into a package for its name.
 #[derive(Debug, Clone)]
 enum Choice {
-    Project,
     Repository {
         from_index: bool,
         git: GitUrl,
@@ -928,7 +967,6 @@ fn choice() -> impl Strategy<Value = Choice> {
         Just(ReferenceChoice::Rev),
     ];
     prop_oneof![
-        Just(Choice::Project),
         (any::<bool>(), git_url(), dir(), reference, commit()).prop_map(
             |(from_index, git, dir, reference, commit)| Choice::Repository {
                 from_index,
@@ -951,7 +989,6 @@ fn locked_package(
     dependencies: BTreeSet<PackageName>,
 ) -> LockedPackage {
     let kind = match choice {
-        Choice::Project => PackageKind::Project,
         Choice::RelativePath(path) => PackageKind::RelativePath(path),
         Choice::AbsolutePath(path) => PackageKind::AbsolutePath(path),
         Choice::Repository {
@@ -992,24 +1029,44 @@ fn locked_package(
     LockedPackage { kind, dependencies }
 }
 
+/// A valid lock file: one of its packages is the project, and each name in
+/// `dependencies` is one of its packages.
 fn lock_file() -> impl Strategy<Value = LockFile> {
-    proptest::collection::btree_map(
-        package_name(),
-        (
-            choice(),
-            proptest::collection::btree_set(package_name(), 0..4),
+    (
+        proptest::collection::btree_map(
+            package_name(),
+            (
+                choice(),
+                proptest::collection::vec(any::<prop::sample::Index>(), 0..4),
+            ),
+            1..6,
         ),
-        0..6,
+        any::<prop::sample::Index>(),
     )
-    .prop_map(|packages| LockFile {
-        packages: packages
-            .into_iter()
-            .map(|(name, (choice, dependencies))| {
-                let package = locked_package(&name, choice, dependencies);
-                (name, package)
-            })
-            .collect::<BTreeMap<_, _>>(),
-    })
+        .prop_map(|(packages, project)| {
+            let names: Vec<PackageName> = packages.keys().cloned().collect();
+            let project = project.get(&names).clone();
+            LockFile {
+                packages: packages
+                    .into_iter()
+                    .map(|(name, (choice, indices))| {
+                        let dependencies: BTreeSet<PackageName> = indices
+                            .iter()
+                            .map(|index| index.get(&names).clone())
+                            .collect();
+                        let package = if name == project {
+                            LockedPackage {
+                                kind: PackageKind::Project,
+                                dependencies,
+                            }
+                        } else {
+                            locked_package(&name, choice, dependencies)
+                        };
+                        (name, package)
+                    })
+                    .collect::<BTreeMap<_, _>>(),
+            }
+        })
 }
 
 /// `text` with its packages in the order of `keys`, and the names in each

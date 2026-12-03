@@ -19,6 +19,7 @@ use crate::git_url::{GitUrl, GitUrlError};
 use crate::identifiers::{
     Commit, ExecutableName, IdentifierError, PackageName, ProfileName, RefName,
 };
+use crate::toml_reading::{self, describe, describe_value};
 
 /// The name of the configuration file.
 pub const FILE_NAME: &str = "KnapSaC.toml";
@@ -211,6 +212,21 @@ pub enum PathProblem {
     Root,
 }
 
+/// Which rule for paths in `[dependencies]` the path of `relative-path`, or of
+/// `absolute-path` if `absolute`, breaks, if any. A path in `KnapSaC.lock`
+/// follows the same rules.
+pub(crate) fn dependency_path_problem(path: &str, absolute: bool) -> Option<PathProblem> {
+    if path.is_empty() {
+        Some(PathProblem::Empty)
+    } else if !absolute && path.starts_with('/') {
+        Some(PathProblem::Absolute)
+    } else if absolute && !path.starts_with('/') {
+        Some(PathProblem::NotAbsolute)
+    } else {
+        None
+    }
+}
+
 /// An error of reading `KnapSaC.toml`.
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigurationError {
@@ -274,6 +290,11 @@ pub enum Problem {
         /// The rule that it breaks.
         problem: PathProblem,
     },
+    /// `[packages]` lists the name of the file's own `[package]`.
+    #[error(
+        "`{0}` is the name of this file's own `[package]`, which is always found first, so this entry would never be used"
+    )]
+    OwnPackage(PackageName),
     /// Tables other than `[packages]` without `[package]`.
     #[error("it needs `[package]`; a file without `[package]` may only have `[packages]`")]
     WithoutPackage,
@@ -412,18 +433,9 @@ impl<'a> Node<'a> {
     /// What the value is, for errors.
     fn description(self) -> &'static str {
         match self {
-            Node::Item(Item::Table(_)) | Node::Table(_) => "a table",
-            Node::Item(Item::ArrayOfTables(_)) => "a list of tables",
-            Node::Item(Item::None) => "nothing",
-            Node::Item(Item::Value(value)) | Node::Value(value) => match value {
-                Value::String(_) => "a string",
-                Value::Integer(_) => "an integer",
-                Value::Float(_) => "a float",
-                Value::Boolean(_) => "a boolean",
-                Value::Datetime(_) => "a date or time",
-                Value::Array(_) => "a list",
-                Value::InlineTable(_) => "a table",
-            },
+            Node::Item(item) => describe(item),
+            Node::Table(_) => "a table",
+            Node::Value(value) => describe_value(value),
         }
     }
 }
@@ -476,16 +488,7 @@ struct Reader<'a> {
 impl Reader<'_> {
     /// The line, from 1, where `span` starts, or `fallback` without a span.
     fn line(&self, span: Option<Range<usize>>, fallback: usize) -> usize {
-        match span {
-            Some(span) => {
-                let start = span.start.min(self.text.len());
-                1 + self.text.as_bytes()[..start]
-                    .iter()
-                    .filter(|&&byte| byte == b'\n')
-                    .count()
-            }
-            None => fallback,
-        }
+        toml_reading::line(self.text, span, fallback)
     }
 
     fn invalid(&self, line: usize, field: String, problem: Problem) -> ConfigurationError {
@@ -618,10 +621,7 @@ impl Reader<'_> {
 
     fn configuration(&self, root: &dyn TableLike) -> Result<Configuration, ConfigurationError> {
         let mut root = self.fields(String::new(), 1, root, Some(ROOT_FIELDS))?;
-        let packages = match root.take("packages") {
-            Some(field) => self.packages(&field)?,
-            None => BTreeMap::new(),
-        };
+        let packages_field = root.take("packages");
         let package = match root.take("package") {
             Some(field) => Some(self.package(&field, &mut root)?),
             None => {
@@ -631,16 +631,26 @@ impl Reader<'_> {
                 None
             }
         };
+        let packages = match packages_field {
+            Some(field) => self.packages(&field, package.as_ref().map(|package| &package.name))?,
+            None => BTreeMap::new(),
+        };
         Ok(Configuration { package, packages })
     }
 
+    /// `[packages]`, in a file whose own `[package]` is called `own`, if it
+    /// has one.
     fn packages(
         &self,
         field: &Field<'_>,
+        own: Option<&PackageName>,
     ) -> Result<BTreeMap<PackageName, PackagePath>, ConfigurationError> {
         let mut packages = BTreeMap::new();
         for (name, field) in self.table(field, None)?.take_all() {
             let name = PackageName::new(name).map_err(|error| self.field_error(&field, error))?;
+            if own == Some(&name) {
+                return Err(self.field_error(&field, Problem::OwnPackage(name)));
+            }
             let dir = self.package_path(&field)?;
             if dir.is_package_dir() {
                 return Err(self.path_error(&field, self.string(&field)?, PathProblem::Root));
@@ -855,22 +865,14 @@ impl Reader<'_> {
                     return Err(not_for("on a path", field));
                 }
                 let text = self.string(path_field)?;
-                let problem = if text.is_empty() {
-                    Some(PathProblem::Empty)
-                } else if key == "relative-path" && text.starts_with('/') {
-                    Some(PathProblem::Absolute)
-                } else if key == "absolute-path" && !text.starts_with('/') {
-                    Some(PathProblem::NotAbsolute)
-                } else {
-                    None
-                };
-                if let Some(problem) = problem {
+                let absolute = key == "absolute-path";
+                if let Some(problem) = dependency_path_problem(text, absolute) {
                     return Err(self.path_error(path_field, text, problem));
                 }
-                Ok(if key == "relative-path" {
-                    Dependency::RelativePath(PathBuf::from(text))
-                } else {
+                Ok(if absolute {
                     Dependency::AbsolutePath(PathBuf::from(text))
+                } else {
+                    Dependency::RelativePath(PathBuf::from(text))
                 })
             }
         }

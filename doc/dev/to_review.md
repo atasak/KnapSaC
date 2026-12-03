@@ -66,6 +66,47 @@ Open points of phase 12's steps. Their small decisions were approved.
     - *Not tested:* the removal of the variables in a build with
       `real-directories`, which has no tests; `cargo clippy --release
       --features real-directories` passes.
+- **12I7, fixes to reading both files** (findings R4, R5, R6, R8, R9).
+    - *Lock file:* new `lock_file::Problem` variants. `SecondProject(first)`
+      for a second entry without `source`, `relative-path` and
+      `absolute-path`, on the line of its `[[package]]`, with the field
+      `source`; `NoProject`, without a package, with the field `package`, on
+      the line of `package` (1 if there is none); `UnknownDependency(name)`
+      on the line of the name in `dependencies`. The names in `dependencies`
+      are checked after every entry is read, in the order of the file, and
+      before the check for a missing project. Check the fields named for the
+      first two, since the design only says "names the package and the field".
+    - *`[packages]`:* `configuration::Problem::OwnPackage(name)` on the line of
+      `packages.<name>`. `[packages]` is now read after `[package]`, so in a
+      file with errors in both, the one in `[package]` comes first.
+    - *Shared code:* new private module `toml_reading` (`line`, `describe`,
+      `describe_value`), with `toml_reading_test.rs`; new
+      `configuration::dependency_path_problem(path, absolute)`, which
+      `lock_file.rs` calls. The second `use std::path::Path` in `main.rs` is
+      gone.
+    - *Profiles:* new `IdentifierError::ExecProfile`: "`exec` is not a profile
+      name, because profiles follow the rules for package names".
+    - *Sync:* new `file_access::write_synced` (create or truncate, write,
+      `sync_all`), used for `.KnapSaC.lock.tmp`. The directory is not synced.
+    - *Tests:* new `a_file_without_a_project_is_an_error`,
+      `a_second_project_is_an_error`,
+      `a_name_in_dependencies_without_a_package_is_an_error`,
+      `packages_must_not_list_the_name_of_the_own_package`,
+      `a_profile_called_exec_is_an_error_that_names_profiles`,
+      `exec_is_not_a_profile_name_because_profiles_follow_the_rules_for_package_names`,
+      `write_synced_writes_the_file` and the two tests of `toml_reading`.
+      Changed, because the design now requires one project and known
+      dependencies: `a_file_without_packages_is_valid` is replaced by
+      `a_file_without_a_project_is_an_error`; `git_with` adds a project
+      `root` that depends on `p`; `a_package_with_a_rev_and_an_absolute_path_are_read_and_written_back`
+      gets a project `bench`; in `a_file_in_another_order_and_layout_is_written_sorted`,
+      `a` is now an `absolute-path`, since it was a second project;
+      `a_path_with_special_characters_is_written_so_that_it_is_read_back`
+      adds a project; and the property tests' `lock_file()` makes one of
+      at least one package the project, and takes each dependency from the
+      file's names. `exec_is_not_a_package_name_but_an_executable_may_be_called_exec`
+      no longer checks profiles, which the new test does.
+    - *Not tested:* that the data reaches the disk before the rename.
 
 ## Review findings
 

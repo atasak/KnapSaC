@@ -85,7 +85,6 @@ fn main() -> ExitCode {
     #[cfg(not(feature = "real-directories"))]
     {
         use knapsac::file_access::{self, FileAccessError};
-        use std::path::Path;
 
         // Before anything else, so that it also comes before the help and
         // every error. The options are not read yet, so it has no colours.

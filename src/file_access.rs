@@ -351,6 +351,18 @@ pub fn write(path: &Path, contents: impl AsRef<[u8]>) -> Result<(), FileAccessEr
     fs::write(path, contents).map_err(io_error("write", path))
 }
 
+/// Writes a file, like [`std::fs::write`], after the check, and waits until
+/// its contents are on the disk, so that a rename after it never gives a file
+/// that is empty or partly written after a power failure.
+pub fn write_synced(path: &Path, contents: impl AsRef<[u8]>) -> Result<(), FileAccessError> {
+    use std::io::Write;
+    check_path(path)?;
+    let mut file = fs::File::create(path).map_err(io_error("write", path))?;
+    file.write_all(contents.as_ref())
+        .map_err(io_error("write", path))?;
+    file.sync_all().map_err(io_error("sync", path))
+}
+
 /// Creates a new file with `contents`, after the check. If something already
 /// exists at `path`, also a symbolic link, it is left as it is, and the error
 /// has the kind [`io::ErrorKind::AlreadyExists`]. If writing fails after the

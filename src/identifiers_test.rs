@@ -40,8 +40,17 @@ fn names_follow_the_general_rules() {
 fn exec_is_not_a_package_name_but_an_executable_may_be_called_exec() {
     assert_eq!(PackageName::new("exec"), Err(IdentifierError::Exec));
     assert_eq!(ExecutableName::new("exec").unwrap().as_str(), "exec");
-    assert_eq!(ProfileName::new("exec"), Err(IdentifierError::Exec));
     assert!(PackageName::new("exec2").is_ok());
+}
+
+#[test]
+fn exec_is_not_a_profile_name_because_profiles_follow_the_rules_for_package_names() {
+    let error = ProfileName::new("exec").unwrap_err();
+    assert_eq!(error, IdentifierError::ExecProfile);
+    assert_eq!(
+        error.to_string(),
+        "`exec` is not a profile name, because profiles follow the rules for package names"
+    );
 }
 
 #[test]
