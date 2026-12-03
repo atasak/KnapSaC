@@ -236,7 +236,7 @@ instructions.
       that removes the remote before `cat-file`; this also shows that the
       fetch had no contents. The test of an unreadable file in a source
       entry (mode 000) returns early when it runs as root.
-- **13I5, managing the cache (done as 13I10; 13I11 is open).** New public
+- **13I5, managing the cache (done as 13I10 and 13I11).** New public
   module `cache::manage` (`src/cache/manage.rs`): `Cache::open_existing`
   (shared lock) and `Cache::open_for_removal` (exclusive lock), which return
   `None` for a missing cache and never create it; `Cache::entries()`, a
@@ -324,12 +324,6 @@ instructions.
   (5 tests), the changed tests in `src/cache/manifest_test.rs`, and the new
   sentence in *Symbolic links in downloaded code* on the cache page.
   Small decisions:
-    - *A submodule in a source entry* is an empty directory, since
-      `checkout` writes one for a gitlink and Git stores no empty
-      directories. Reading a source entry therefore takes an empty directory
-      on the way, or as the `KnapSaC.toml`, for a submodule, so that it gives
-      the same error as the manifest entry. The cache page now says this in
-      one sentence.
     - *The messages* of the other kinds of parts, which the design does not
       give: `is a file, but must be a directory on the way to a KnapSaC.toml`,
       `is a directory, but a KnapSaC.toml must be a file`, and `is neither a
@@ -409,11 +403,6 @@ instructions.
   now says this, with the version and the script. No code changed. Check: the
   paragraph in `doc/design/central-cache.md`, and the output's *Summary*.
   Small decisions:
-    - *The output is committed* next to the script, as
-      `dev/experiments/13I11-macos-last-access-output.txt`, unchanged, as the
-      record of the check that the cache page names. It contains the Mac's
-      host name (in the `uname` line) and its temporary directory; remove
-      them before you push if you do not want them in the history.
     - *The script is named in code, without a link*, since the script is
       outside the book in `doc/`.
     - *The behaviour of `cat`* is recorded in one sentence too, because it

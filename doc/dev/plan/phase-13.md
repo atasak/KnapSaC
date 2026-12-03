@@ -3,7 +3,7 @@
 This phase downloads versions of packages into the
 [central cache](../../design/central-cache.md). It has no *Design steps* item or design
 check, because [phase 10](../done/phase-10.md) designs it; 13D1 settles a gap
-found while implementing. Tests only use temporary local
+found while implementing, and 13D2 one found in the full review. Tests only use temporary local
 repositories, also as remotes, and a cache in a temporary directory.
 
 - [x] 13I9: **Module layout** (stands alone). Group the library's modules into
@@ -173,7 +173,41 @@ repositories, also as remotes, and a cache in a temporary directory.
   that uses a function of the standard library that is newer than
   `rust-version`.
 
-- [ ] **Full review** (*Procedures* in doc/dev/claude.md).
+- [x] **Full review** (*Procedures* in doc/dev/claude.md).
+
+- [ ] 13D2: **Only a cache is managed** (10D4, 10D8; review finding R2).
+  `knapsac cache list` and `clean` use any existing directory as the cache,
+  also one without `version`, and create `cache.lock` in it, so that a
+  mistaken `KNAPSAC_HOME=$HOME` with `clean --all` would delete `~/tmp`,
+  `~/locks/*` and every `~/src/<a>/<b>`. Describe on
+  [the central cache](../../design/central-cache.md) and in
+  [the command-line interface](../../design/command-line-interface.md) that a
+  directory without `version` is no cache: `cache list` and `cache clean`
+  treat it as an empty or missing cache (or give an error that says it is not
+  a KnapSaC cache; choose one, recommended first), and create nothing in it.
+- [ ] 13I12: **Cleaning only removes what it should** (13D2; after 13I10).
+  Review findings R1 and R2. `remove_empty_dirs` in `src/cache/manage.rs`
+  only removes empty directories above the entries (`src/<repo-key>/`,
+  `manifest/<repo-key>/`, `scan/<package-key>/<commit>/`, `scan/<package-key>/`,
+  `build/<package-key>/<module>/`, `build/<package-key>/` and the top-level
+  directories), never inside a kept entry. Apply 13D2 to
+  `Cache::open_without_creating` and `cache.lock`. *Done when:* tests show that
+  `clean --unused-days` keeps a source entry with a submodule's empty
+  directory and a build entry with an empty directory unchanged, and that
+  `list` and `clean` on a directory without `version` behave as 13D2 says and
+  create and remove nothing in it.
+- [ ] 13I13: **Less repetition in the cache** (stands alone; after 13I12).
+  Review finding R3, with no change in behaviour: one table of entry kinds and
+  their uses, which `manage` uses too, instead of `manage::Kind`; one
+  `with_suffix` and one metadata helper that gives `None` for a missing path,
+  in `cache/mod.rs`; one function that reads and checks `version`;
+  `manifest::root_dir` used by `package`; and a `Git::run_bytes` that
+  `Git::run` and `Git::read_file` build on. *Done when:* the repeated pieces
+  that R3 lists are gone and all checks pass with the same tests.
+- [ ] 13I14: **`proptest` 1.12** (stands alone; after 13I13). Review finding
+  R5. Update `proptest` to 1.12.0 with `cargo update`, and raise its
+  requirement in `Cargo.toml`. *Done when:* `Cargo.lock` has proptest 1.12.0
+  and all checks pass.
 
 - [ ] **All checks** (*Procedures* in doc/dev/claude.md).
 

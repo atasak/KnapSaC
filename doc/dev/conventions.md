@@ -78,7 +78,8 @@ Reviews check new and changed code against this page.
     4. `git`: [running `git`](../design/central-cache.md#talking-to-git),
        with its own error, for the URLs that `manifest` checks. The cache, the
        index and building use it.
-    5. `project`: finding the project, and the modules of its packages
+    5. `project`: finding the project, its path dependencies
+       (`project::dependency`), and the modules of its packages
        (`project::library`).
     6. The areas, such as `sac2c` and the cache, each with its own module.
     7. `commands`: one module for each command, such as `commands::init`.

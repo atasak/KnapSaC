@@ -41,7 +41,8 @@ already decided:
 - **Rust:** the latest stable version, updated and printed in each run.
 
 Not decided yet: also building with the minimum version in `Cargo.toml`'s
-`rust-version` (1.100). KnapSaC has never been built with it.
+`rust-version` (1.100). All checks build and test with it, or with a stable
+version that matches it; the question is whether CI does too.
 
 ## Before the first release
 
