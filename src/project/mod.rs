@@ -1,7 +1,7 @@
 //! The project that a command works on: [finding it](find_project) (see
 //! "Finding the project" in `doc/design/command-line-interface.md`), its
-//! path dependencies ([`dependency`]), and finding the modules of its
-//! packages ([`library`]).
+//! [project lock](ProjectLock), its path dependencies ([`dependency`]), and
+//! finding the modules of its packages ([`library`]).
 
 pub mod dependency;
 #[cfg(test)]
@@ -12,10 +12,13 @@ mod library_test;
 #[cfg(test)]
 mod project_test;
 
+use std::fs::{File, TryLockError};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::file_access::{self, FileAccessError};
 use crate::manifest::configuration::FILE_NAME;
+use crate::output::Output;
 
 /// An error of finding the project.
 #[derive(Debug, thiserror::Error)]
@@ -25,6 +28,15 @@ pub enum ProjectError {
     NotFound {
         /// The directory where the search started.
         dir: PathBuf,
+    },
+    /// The project lock cannot be locked.
+    #[error("cannot lock `{}`", path.display())]
+    Lock {
+        /// The lock file, `target/build.lock`.
+        path: PathBuf,
+        /// The error of the lock.
+        #[source]
+        source: io::Error,
     },
     /// A file cannot be checked.
     #[error(transparent)]
@@ -39,8 +51,67 @@ impl ProjectError {
             ProjectError::NotFound { .. } => {
                 vec!["To make this directory into a new project, run `knapsac init`."]
             }
-            ProjectError::FileAccess(_) => Vec::new(),
+            ProjectError::Lock { .. } | ProjectError::FileAccess(_) => Vec::new(),
         }
+    }
+}
+
+/// The project lock, `target/build.lock` (see "The project lock" in
+/// `doc/design/building-and-running.md`), held until it is dropped.
+///
+/// A command takes it before it reads `KnapSaC.lock`, and before it opens
+/// the central cache, so that two commands in one project never both choose
+/// versions and write the lock file.
+#[derive(Debug)]
+pub struct ProjectLock {
+    project_dir: PathBuf,
+    _lock: File,
+}
+
+impl ProjectLock {
+    /// Takes the project lock of the project in `project_dir`. A project
+    /// without `target/` gets one, with only `build.lock`. While another
+    /// process holds the lock, this prints once `Waiting for another KnapSaC
+    /// process that uses this project`, and waits without a time limit.
+    ///
+    /// ```
+    /// use knapsac::project::ProjectLock;
+    /// use knapsac::testing::{TestDir, no_output};
+    ///
+    /// let dir = TestDir::new();
+    /// let lock = ProjectLock::take(dir.path(), &no_output()).unwrap();
+    /// assert!(dir.path().join("target/build.lock").is_file());
+    /// assert_eq!(lock.project_dir(), dir.path());
+    /// ```
+    pub fn take(project_dir: &Path, output: &Output) -> Result<ProjectLock, ProjectError> {
+        let target = project_dir.join("target");
+        file_access::create_dir_all(&target)?;
+        let path = target.join("build.lock");
+        let file = file_access::open_lock_file(&path)?;
+        let lock_error = |source| ProjectError::Lock {
+            path: path.clone(),
+            source,
+        };
+        match file.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => {
+                output.status(
+                    "Waiting",
+                    "for another KnapSaC process that uses this project",
+                );
+                file.lock().map_err(lock_error)?;
+            }
+            Err(TryLockError::Error(source)) => return Err(lock_error(source)),
+        }
+        Ok(ProjectLock {
+            project_dir: project_dir.to_path_buf(),
+            _lock: file,
+        })
+    }
+
+    /// The project's directory.
+    pub fn project_dir(&self) -> &Path {
+        &self.project_dir
     }
 }
 

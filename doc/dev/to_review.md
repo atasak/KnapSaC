@@ -295,6 +295,83 @@ directories) and `grep -n -A 25 "^RSCprintConfigEntry"
 /home/niek/sac/KnapSaC/vendor/sac2c/src/libsac2c/global/resource.c` (auto
 mode). `setting` assumes the line break, and removes one `\n` or `\r\n`.
 
+### 14I3, split; part 14I8: whether the lock file fits
+
+14I3 was too large for one session, so it is split into 14I8 (the library:
+whether the lock file fits, choosing again, `--locked` and the project lock,
+done here) and 14I9 (`knapsac update`, with names, `--dry-run`, and the
+errors of a moved or missing locked tag when choosing again), as parts in the
+phase file. Check that the two parts' *Done when* cover all of 14I3's.
+
+What it did:
+
+- `knapsac::project::ProjectLock::take(project_dir, output)`: creates
+  `target/` if needed and takes `target/build.lock` exclusively, printing
+  `Waiting for another KnapSaC process that uses this project` once while it
+  waits. New `ProjectError::Lock`.
+- New module `knapsac::resolution::locking` with
+  `lock_versions(project_lock, project, locked, git, cache, output) ->
+  LockFile`, for 15I2 (and 14I9) to call. It takes the `ProjectLock` as proof
+  that the lock is held, reads `KnapSaC.lock` and walks the build from the
+  project: each declaration (with the project's sources, and the project's
+  name as the project) must match the locked package's source, branch or
+  `rev`, and requirement; a path dependency is read from disk, and a Git
+  package from its manifest entry at the locked tag or commit, whose `dir`
+  must be the locked one; each package's `dependencies` must be its declared
+  names; and every locked package must be reached. If it fits, the lock file
+  is returned unchanged. Otherwise `choose_versions` runs with the old lock
+  file (which keeps the locked versions that still fit), each change is
+  printed, and the file is written (only if it differs).
+- New `ResolutionError` variants: `NoLockFile` (the design's text),
+  `LockedDoesNotFit { details }` and `LockFile(Box<LockFileError>)`.
+- `choice::normalize`, `choice::requirement_text` and `modules::describe` are
+  now `pub(super)`, for the new module.
+
+Small decisions:
+
+- The names `locking`, `lock_versions`, `ProjectLock`, `take`,
+  `project_dir`, `NoLockFile`, `LockedDoesNotFit`.
+- The text of `--locked` for a lock file that does not fit, which the design
+  does not give:
+
+  ```text
+  error: KnapSaC.lock no longer fits, and --locked does not allow changing it
+    matrix requires fft ^2, but KnapSaC.lock has fft 1.0.0
+    Run `knapsac build` without --locked, and add KnapSaC.lock to Git.
+  ```
+
+  Only the first thing that does not fit is named. The other reasons:
+  `matrix depends on window, which KnapSaC.lock does not have`;
+  `matrix depends on fft from another source than the one in KnapSaC.lock`;
+  `KnapSaC.lock has blas in libs/lapack, but <url> at blas-v1.0.0 (3147391d)
+  has it in libs/blas`; `<url> at <revision> does not give the package blas:
+  <reason>`; `the dependencies of fft 1.0.0 in KnapSaC.lock are not those
+  that its KnapSaC.toml declares`; `oldfft 0.2.9 in KnapSaC.lock is no longer
+  needed`; `KnapSaC.lock is not that of the project matrix`. Both errors say
+  `knapsac build`, as the design's text does, also for `knapsac run`.
+- A locked version whose `KnapSaC.toml` has a path, branch or `rev`
+  dependency, and a lock file whose requirement no longer parses, are
+  handled as by choosing: the first does not fit, the second is the error
+  for an invalid requirement. A dependency from the index is the error that
+  the index is not supported yet.
+- Changes are printed only for packages from the index or Git (the project
+  and path dependencies have no version): `Adding fft v1.0.0`,
+  `Removing blas v1.0.0`, `Updating fft v1.0.0 -> v1.1.0`,
+  `Updating plot main 5d2b8f1e -> 0a9c7e5b`, a rev as its short commit, and
+  only the URLs when only the URL changed. A change of only `dir` or
+  `dependencies` prints nothing. Without a lock file, every package is
+  `Adding`.
+- In the library tests, the `Waiting` line is left out of the compared
+  messages: a test that starts `git` at that moment holds a copy of the lock
+  in the new process until it runs `git`, so a lock can wait briefly.
+- Until 14I9, choosing again does not notice a locked tag that moved or is
+  gone (a comment in `lock_versions` says so).
+
+What to check: the tests in `src/resolution/locking_test.rs`, one per case
+of 14I8's *Done when*, and the two new tests in
+`src/project/project_test.rs` (only `build.lock` in a new `target/`, and the
+waiting message). No tests were changed or removed.
+
 ## Review findings
 
 Findings from the current design check or full review.

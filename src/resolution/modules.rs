@@ -374,7 +374,7 @@ fn version(lock: &LockFile, name: &PackageName) -> Option<String> {
 
 /// A package with its version, such as `fft 0.3.2`, or only its name if it
 /// has no version.
-fn describe(lock: &LockFile, name: &PackageName) -> String {
+pub(super) fn describe(lock: &LockFile, name: &PackageName) -> String {
     match version(lock, name) {
         Some(version) => format!("{name} {version}"),
         None => name.to_string(),

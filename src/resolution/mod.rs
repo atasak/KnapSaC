@@ -5,13 +5,18 @@
 //! [`tags`] finds the versions of a package from the tags of its
 //! repository, and finds a version that is tried through its manifest entry,
 //! skipping the tags that are not versions of the package. [`choice`]
-//! chooses the versions with `pubgrub`. [`modules`] checks, on every build,
+//! chooses the versions with `pubgrub`. [`locking`] keeps `KnapSaC.lock` up
+//! to date, and chooses again only when it no longer fits. [`modules`]
+//! checks, on every build,
 //! that the packages in the build have no modules with the same name, and
 //! none with the name of a module that `sac2c` finds itself.
 
 pub mod choice;
 #[cfg(test)]
 mod choice_test;
+pub mod locking;
+#[cfg(test)]
+mod locking_test;
 pub mod modules;
 #[cfg(test)]
 mod modules_test;
@@ -26,6 +31,7 @@ use crate::cache::CacheError;
 use crate::cache::package::NotInVersion;
 use crate::git::{GitError, Tag};
 use crate::manifest::identifiers::{Commit, ModuleName, PackageName};
+use crate::manifest::lock_file::LockFileError;
 use crate::project::dependency::DependencyError;
 use crate::project::library::LibraryError;
 
@@ -158,6 +164,20 @@ pub enum ResolutionError {
         /// depends on it.
         details: Vec<String>,
     },
+    /// `--locked` without a lock file (see "When the lock file changes" in
+    /// `doc/design/versions-and-lock-file.md`).
+    #[error("there is no KnapSaC.lock, and --locked does not allow writing one")]
+    NoLockFile,
+    /// `--locked` with a lock file that no longer fits.
+    #[error("KnapSaC.lock no longer fits, and --locked does not allow changing it")]
+    LockedDoesNotFit {
+        /// The lines below the `error:` line: what does not fit, and the
+        /// suggestion.
+        details: Vec<String>,
+    },
+    /// `KnapSaC.lock` cannot be read or written.
+    #[error(transparent)]
+    LockFile(Box<LockFileError>),
     /// The modules of a package in the build cannot be found.
     #[error(transparent)]
     Library(Box<LibraryError>),
@@ -184,9 +204,14 @@ impl ResolutionError {
             | ResolutionError::TwoSources { details, .. }
             | ResolutionError::ModuleClash { details, .. }
             | ResolutionError::FoundBySac2c { details, .. }
-            | ResolutionError::NoLibrary { details, .. } => {
+            | ResolutionError::NoLibrary { details, .. }
+            | ResolutionError::LockedDoesNotFit { details } => {
                 details.iter().map(String::as_str).collect()
             }
+            ResolutionError::NoLockFile => {
+                vec!["Run `knapsac build` without --locked, and add KnapSaC.lock to Git."]
+            }
+            ResolutionError::LockFile(error) => error.details(),
             ResolutionError::Cache(error) => error.details(),
             ResolutionError::Git(error) => error.details(),
             ResolutionError::IndexNotSupported { .. }

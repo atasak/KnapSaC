@@ -167,6 +167,42 @@ for PubGrub, which 14D1 makes.
   and prints that it waits, and that it creates `target/` with only
   `build.lock` in a project without one. These
   tests use the library, except those of `knapsac update`.
+  The step is split into two parts, because it is too large for one session:
+  - [x] 14I8: **Whether the lock file fits** (10D5, 10D12, 10D21, 14D2; after
+    14I1). In the library: take the project lock, check whether the lock file
+    still fits, as described in *When the lock file changes*, with the `dir` of
+    each package found again from its manifest entry, and its `dependencies`
+    compared with its `KnapSaC.toml`, and choose again only then, keeping every
+    locked package that still fits, print each change and write the lock file,
+    or fail with `--locked`. *Done when:* library tests show that a new
+    version of a dependency does not change the lock file by itself, that a
+    changed requirement changes only the packages that no longer fit, that an
+    unused package is removed, that a `dir` changed by hand to another package
+    of the repository, or to one the root `KnapSaC.toml` does not list, makes
+    the lock file not fit, so that it is written again with the right `dir` and
+    `--locked` fails, that `--locked` fails instead of writing, that `--locked`
+    without a lock file is an error, that a `dependencies` list changed by hand
+    makes the lock file not fit, that checking the lock file with every locked
+    version in the cache does not contact the remote, and that the project
+    lock creates `target/` with only `build.lock` in a project without one.
+  - [ ] 14I9: **`knapsac update`** (10D5, 10D12, 10D21, 14D2; after 14I8,
+    12I4). The command with its forms and `--dry-run`, holding the project
+    lock, which prints each change; with names, every other locked package
+    offered only its locked version, the conflict error with the command that
+    also changes the locked packages in it, and a name that is not in the build
+    refused. The errors of a moved or missing locked tag when choosing again,
+    accepted only by `knapsac update` with no names or with the package's
+    name. *Done when:* the remaining tests of 14I3 pass: `knapsac update` and
+    `knapsac update <name>` move to newer versions and print the changes,
+    `--dry-run` writes nothing, a branch only moves with `knapsac update`, a
+    moved tag gives the design's error and is accepted by
+    `knapsac update <name>`, a locked tag that is gone while its commit is in
+    the cache gives the error when choosing again, `knapsac update <name>`
+    gives the error with the packages that would also have to change and the
+    command that changes them, naming the project or a path dependency changes
+    nothing, and `knapsac update` waits for another process that holds
+    `target/build.lock` and prints that it waits, and creates `target/` with
+    only `build.lock` in a project without one.
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
 

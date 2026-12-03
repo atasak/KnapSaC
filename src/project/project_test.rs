@@ -1,6 +1,50 @@
+use std::sync::mpsc;
+use std::time::Duration;
+
 use crate::file_access::{self, FileAccessError};
-use crate::project::{ProjectError, find_project};
-use crate::testing::TestDir;
+use crate::output::{Output, Verbosity};
+use crate::project::{ProjectError, ProjectLock, find_project};
+use crate::testing::{OutputBuffer, TestDir, no_output};
+
+#[test]
+fn the_project_lock_creates_target_with_only_build_lock() {
+    let dir = TestDir::new();
+    dir.file("KnapSaC.toml", "");
+    let _lock = ProjectLock::take(dir.path(), &no_output()).unwrap();
+    let names = file_access::read_dir(&dir.path().join("target")).unwrap();
+    assert_eq!(names, [dir.path().join("target/build.lock")]);
+}
+
+#[test]
+fn the_project_lock_waits_for_another_holder_and_says_so() {
+    let dir = TestDir::new();
+    let first = ProjectLock::take(dir.path(), &no_output()).unwrap();
+    let path = dir.path().to_path_buf();
+    let buffer = OutputBuffer::default();
+    let thread_buffer = buffer.clone();
+    let (taken, has_taken) = mpsc::channel();
+    let waiter = std::thread::spawn(move || {
+        let output = Output::to_writer(Verbosity::Normal, false, Box::new(thread_buffer));
+        let lock = ProjectLock::take(&path, &output).unwrap();
+        taken.send(()).unwrap();
+        drop(lock);
+    });
+    // The second lock says that it waits, and waits while the first is held.
+    for _ in 0..1000 {
+        if !buffer.text().is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(has_taken.recv_timeout(Duration::from_millis(100)).is_err());
+    drop(first);
+    has_taken.recv_timeout(Duration::from_secs(10)).unwrap();
+    waiter.join().unwrap();
+    assert_eq!(
+        buffer.text(),
+        "Waiting for another KnapSaC process that uses this project\n"
+    );
+}
 
 #[test]
 fn the_project_is_found_in_the_current_directory() {

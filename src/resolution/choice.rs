@@ -1211,7 +1211,7 @@ fn and_list(items: &[String]) -> String {
 }
 
 /// The version requirement of a dependency, if it has one.
-fn requirement_text(dependency: &Dependency) -> Option<&str> {
+pub(super) fn requirement_text(dependency: &Dependency) -> Option<&str> {
     match dependency {
         Dependency::Index { version }
         | Dependency::Git {
@@ -1223,7 +1223,7 @@ fn requirement_text(dependency: &Dependency) -> Option<&str> {
 }
 
 /// `path` without `.` and `..`, which remove the part before them, as text.
-fn normalize(path: &Path) -> PathBuf {
+pub(super) fn normalize(path: &Path) -> PathBuf {
     let mut normalized = PathBuf::new();
     for component in path.components() {
         match component {
