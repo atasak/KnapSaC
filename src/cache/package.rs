@@ -198,6 +198,7 @@ impl Cache {
                 package: name.clone(),
                 url: url.to_string(),
                 revision: revision.clone(),
+                dir: Box::new(dir),
                 dependency: Box::new(dependency),
             });
         }

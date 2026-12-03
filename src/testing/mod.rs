@@ -185,6 +185,21 @@ impl TestDir {
         path
     }
 
+    /// Commits on top of `HEAD` of the bare repository `remote`, made by
+    /// [`bare_remote`](TestDir::bare_remote), a commit that holds only
+    /// `files`, as `bare_remote` does for its first commit.
+    pub fn new_commit(&self, remote: &Path, files: &[(&str, &str)]) {
+        let name = remote
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("test setup: the remote has a name");
+        let work_tree = self.path.join(format!(".{name}.files"));
+        expect(file_access::create_dir(&work_tree));
+        commit(remote, &work_tree, files);
+        expect(file_access::remove_dir_all(&work_tree));
+        expect(file_access::remove_file(&remote.join("index")));
+    }
+
     /// Tags the commit `HEAD` of the repository `git_dir` (the `.git` of a
     /// [`repository`](TestDir::repository), or a
     /// [`bare_remote`](TestDir::bare_remote)) as `name`: an annotated tag

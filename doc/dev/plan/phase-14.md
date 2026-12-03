@@ -76,6 +76,35 @@ for PubGrub, which 14D1 makes.
   in the result, and a dependency of a Git package back on the project with
   its warning; and
   property tests check that every result fits all requirements.
+  The step is split into three parts, because it is too large for one
+  session:
+  - [x] 14I5: **Versions from tags** (10D5, 14D2; after 13I4). Find the
+    versions of a Git package from its tags, with both forms of tags, and
+    find a version that is tried through its manifest entry, with the
+    warnings and errors of the design for tags that are not versions of it,
+    each tag warned about once per command, and skipped versions remembered
+    for the whole command. *Done when:* tests with local repositories show a
+    skipped version without a `KnapSaC.toml` with its warning, a
+    `v<version>` tag of another root package skipped without a warning, a
+    `<name>-v<version>` tag without its package skipped with a warning, two
+    tags for one version on different commits giving the error only when
+    that version is tried, both forms on one commit giving the
+    `<name>-v<version>` tag, a release with a path dependency skipped with
+    its warning, a skipped tag warned about once when it is tried again,
+    and that the tags of a repository are listed once per command.
+  - [ ] 14I6: **Choosing with `pubgrub`** (10D5, 3D8, 14D1, 14D2; after
+    14I5, 12I2). Everything else of 14I1 except the text of the conflict
+    reports: the packages, sets of versions and `choose_version` of the
+    conventions, the locked versions, the dependencies of each version
+    that is tried, the rules for sources with the warnings for unchecked
+    requirements and the error for two sources, branch and `rev`
+    dependencies, and the error for the index. *Done when:* the tests of
+    14I1 that do not look at the text of a conflict report pass, and the
+    property tests.
+  - [ ] 14I7: **Conflict reports** (10D5, 14D1, 14D2; after 14I6). KnapSaC's
+    own walk of the `DerivationTree`, with the reports of the design's
+    examples. *Done when:* the tests of 14I1 for the conflict reports pass,
+    including a skipped version left out of a printed range.
 - [ ] 14I2: **Module clashes between packages** (10D2, 10D5, 10D18, 10D21, 14D2; after 14I1,
   13I3). On every build, after choosing the versions or finding that the lock
   file fits, fail if two packages in one build contain

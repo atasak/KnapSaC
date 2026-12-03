@@ -10,7 +10,7 @@
 //!
 //! The modules are layers, and each uses only the layers before it:
 //! [`output`], [`file_access`], [`manifest`], [`git`], [`project`], the areas
-//! such as [`sac2c`] and [`cache`], and [`commands`].
+//! such as [`sac2c`], [`cache`] and [`resolution`], and [`commands`].
 
 pub mod cache;
 pub mod commands;
@@ -23,6 +23,7 @@ pub mod output;
 #[cfg(test)]
 mod output_test;
 pub mod project;
+pub mod resolution;
 pub mod sac2c;
 #[cfg(test)]
 mod sac2c_test;
@@ -61,6 +62,9 @@ pub enum Error {
     /// An error of finding the project.
     #[error(transparent)]
     Project(#[from] project::ProjectError),
+    /// An error of version resolution.
+    #[error(transparent)]
+    Resolution(#[from] resolution::ResolutionError),
     /// An error of finding or running `sac2c`.
     #[error(transparent)]
     Sac2c(#[from] sac2c::Sac2cError),
@@ -80,6 +84,7 @@ impl Error {
             Error::Init(error) => error.details(),
             Error::LockFile(error) => error.details(),
             Error::Project(error) => error.details(),
+            Error::Resolution(error) => error.details(),
             Error::Sac2c(error) => error.details(),
         }
     }

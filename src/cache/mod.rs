@@ -179,6 +179,9 @@ pub enum CacheError {
         url: String,
         /// Its version.
         revision: Revision,
+        /// Its directory in the repository at this version, with `.` for
+        /// the root.
+        dir: Box<PackagePath>,
         /// The dependency.
         dependency: Box<Unversioned>,
     },
