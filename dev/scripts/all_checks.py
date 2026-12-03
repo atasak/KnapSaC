@@ -41,9 +41,9 @@ class Check:
 
 def checks():
     """Every check, in the order in which they run."""
-    python = sys.executable
+    link_check = ["--manifest-path", "dev/link_check/Cargo.toml"]
     return [
-        Check("links", [python, "dev/scripts/check_links.py"]),
+        Check("links", ["cargo", "run", "--quiet", *link_check]),
         Check("hook tests", ["node", "--test", ".claude/helpers/current-step.test.cjs"]),
         Check("book", ["mdbook", "build", "doc"]),
         Check("formatting", ["cargo", "fmt", "--", "--check"]),
@@ -58,6 +58,12 @@ def checks():
             env={"RUSTDOCFLAGS": "-D warnings"},
         ),
         Check("tests", ["cargo", "test"]),
+        Check("link check formatting", ["cargo", "fmt", *link_check, "--", "--check"]),
+        Check(
+            "link check clippy",
+            ["cargo", "clippy", *link_check, "--all-targets", "--", "-D", "warnings"],
+        ),
+        Check("link check tests", ["cargo", "test", *link_check]),
     ]
 
 

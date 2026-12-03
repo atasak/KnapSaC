@@ -1,0 +1,6 @@
+doc:1: no pages to check
+{root}/.claude/skills:1: no skills to check
+CLAUDE.md:1: missing file
+doc/SUMMARY.md:1: missing file
+doc/dev/procedures:1: no procedures to check
+1 files checked, 5 problems

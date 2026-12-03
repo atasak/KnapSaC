@@ -99,7 +99,7 @@ repositories, also as remotes, and a cache in a temporary directory.
   removed, that `cache clean` without `--unused-days` or `--all` exits with 2,
   that it waits for a process that holds the shared lock, and that a missing
   cache is not created.
-- [ ] 13I7: **The link check in Rust** (stands alone). Replace
+- [x] 13I7: **The link check in Rust** (stands alone). Replace
   `dev/scripts/check_links.py`, which contains its own partial Markdown parser,
   with a Rust program that uses `pulldown-cmark`. First check whether the
   installed mdBook uses it too, and with which version and options, and use the
@@ -115,15 +115,6 @@ repositories, also as remotes, and a cache in a temporary directory.
   program reports the same problems as the script on this repository and on a
   copy with a broken link and a broken anchor, `all_checks.py` runs the new
   checks, and no page or skill names `check_links.py` any more.
-  *Note:* the program is written in `target/link_check/`, which Git ignores,
-  while phase 12 ran. Its tests pass, Clippy gives no warnings, and it gives
-  the same output as the script on this repository, on the example projects,
-  and on 1800 random changes to a copy of the pages
-  (`target/link_check/compare.py`). It differs in two places on purpose,
-  because mdBook 0.5.4 does: smart punctuation is applied before a heading's id
-  is made (`a -- b` gives `a--b`, not `a----b`), and terms of definition lists get
-  ids. Left: move it to `dev/link_check/` without `compare.py`, and do the
-  rest of the step from `all_checks.py` on.
 - [ ] 13I8: **The minimum Rust version** (stands alone). `Cargo.toml` says
   `rust-version = "1.85"`, but no check builds with that version, while Cargo's
   resolver keeps dependencies at versions that support it (`proptest` 1.12

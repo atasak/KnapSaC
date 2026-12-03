@@ -71,8 +71,17 @@ In Claude Code, each procedure is also a skill with the same name.
 | [Running a phase](procedures/implement.md) (`/implement`) | When I ask for it, once a phase's design check is done |
 | [Reviewing the handed-over steps](procedures/review.md) (`/review`) | When I ask for it |
 
-Working in parallel sessions is **not** part of this workflow yet. See
-[unplanned work](unplanned-work.md#workflow).
+**Parallel sessions:** one session may run a phase while another plans or
+designs. The planning session changes only:
+
+- the phase files of phases that are not running;
+- [unplanned work](unplanned-work.md);
+- [the design draft](design-draft.md), for everything that is later moved into
+  the design, the work instructions or the procedures;
+- `doc/SUMMARY.md` and the [plan's index](plan/index.md), when I allow it.
+
+Both sessions commit only their own files, by path. I tell the running session
+about the parallel one.
 
 ## Discussing things
 
@@ -127,8 +136,11 @@ Working in parallel sessions is **not** part of this workflow yet. See
 
 ## Tools
 
-- **The check scripts** are in `dev/scripts/`: `check_links.py` and
-  `all_checks.py`, which runs [all checks](procedures/all-checks.md).
+- **The checks:** `dev/scripts/all_checks.py` runs
+  [all checks](procedures/all-checks.md). The link check is a separate Rust
+  package in `dev/link_check/`, with its own workspace, so that its
+  dependencies stay out of KnapSaC. Its tests run it on the example projects in
+  `dev/link_check/tests/examples/`.
 - **Graft** finds code with an index in `graft/`. Git ignores this directory, so
   each clone needs its own index. In Claude Code, graft's MCP tools have names
   that start with `mcp__graft__`, and may have to be loaded with ToolSearch first.

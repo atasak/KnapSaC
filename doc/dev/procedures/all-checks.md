@@ -13,7 +13,7 @@ it still runs the others. The output of each check goes to
 
 | Check | Command |
 |---|---|
-| Links | `python3 dev/scripts/check_links.py`: the links and their `#section` parts in `doc/`, `CLAUDE.md` and the skills, and the paths in backticks in `CLAUDE.md` and the skills. It reports links with a title, links in angle brackets and reference links as unsupported. Every page must be in `doc/SUMMARY.md`, and each procedure must have its own skill that names the correct page. The start of the script describes the exact rules |
+| Links | `cargo run --quiet --manifest-path dev/link_check/Cargo.toml`: the links and their `#section` parts in `doc/`, `CLAUDE.md` and the skills, and the paths in backticks in `CLAUDE.md` and the skills. It reads Markdown as mdBook does. It reports links with a title, links in angle brackets and reference links as unsupported. Every page must be in `doc/SUMMARY.md`, and each procedure must have its own skill that names the correct page. The start of `dev/link_check/src/lib.rs` describes the exact rules |
 | Session start hook | `node --test .claude/helpers/current-step.test.cjs` |
 | Book | `mdbook build doc`, which also needs `mdbook-mermaid` (see [Building the docs](../docs.md#setup)) |
 | Formatting | `cargo fmt -- --check` |
@@ -21,6 +21,7 @@ it still runs the others. The output of each check goes to
 | Build | `cargo build` |
 | API documentation | `cargo doc --no-deps`, without warnings |
 | All tests, including documentation tests | `cargo test` |
+| The link check's formatting, Clippy and tests | The same commands as above, with `--manifest-path dev/link_check/Cargo.toml` after `fmt`, `clippy` or `test` |
 
 **A missing tool is shown in one of two ways.** In both cases, the script exits
 with an error:

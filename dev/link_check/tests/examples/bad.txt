@@ -1,0 +1,28 @@
+doc/page.md:3: missing file: missing.md
+doc/page.md:3: missing section: page.md#nowhere
+doc/page.md:4: missing file: missing/
+doc/page.md:4: missing section: #nowhere
+doc/page.md:5: missing file: missing.png
+doc/page.md:7: unsupported link in angle brackets: <page.md>
+doc/page.md:7: unsupported link with a title: page.md
+doc/page.md:8: unsupported link in angle brackets: <page.md>
+doc/page.md:8: unsupported link with a title: <page.md>
+doc/page.md:10: unsupported reference link: [collapsed][]
+doc/page.md:10: unsupported reference link: [defined]
+doc/page.md:10: unsupported reference link: [full][label]
+doc/page.md:12: unsupported reference link: [reference over two lines][label]
+doc/page.md:14: unsupported definition of a reference link: [defined]
+CLAUDE.md:6: missing file: doc/missing.md
+CLAUDE.md:6: missing section: doc/page.md#nowhere
+CLAUDE.md:7: missing file: missing.toml
+CLAUDE.md:7: missing file: missing/
+.claude/skills/names-nothing/SKILL.md:1: the skill names no page
+.claude/skills/three/SKILL.md:7: missing file: doc/missing.md
+.claude/skills/three/SKILL.md:7: missing section: doc/page.md#nowhere
+doc/orphan.md:1: the page is not in doc/SUMMARY.md
+doc/dev/procedures/one.md:1: the procedure has no skill: one
+.claude/skills/three/SKILL.md:4: the skill names another procedure: doc/dev/procedures/two.md
+.claude/skills/three/SKILL.md:8: the skill names another procedure: doc/dev/procedures/one.md
+.claude/skills/two/SKILL.md:1: the skill does not name its procedure: doc/dev/procedures/two.md
+.claude/skills/two/SKILL.md:4: the skill names another procedure: doc/dev/procedures/three.md
+10 files checked, 27 problems

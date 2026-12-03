@@ -1,0 +1,16 @@
+[package]
+name = "link_check"
+version = "0.1.0"
+edition = "2024"
+description = "Checks the links in KnapSaC's documentation"
+publish = false
+
+# A separate workspace, so that this package and its dependencies stay out of
+# KnapSaC.
+[workspace]
+
+[dependencies]
+# The Markdown parser of mdBook 0.5.4, which builds the book. Keep the version
+# and the options in `markdown.rs` the same as mdBook's.
+pulldown-cmark = { version = "0.13.6", default-features = false }
+regex = "1.12.4"
