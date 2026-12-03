@@ -5,7 +5,26 @@ This phase downloads versions of packages into the
 check, because [phase 10](../done/phase-10.md) designs it. Tests only use temporary local
 repositories, also as remotes, and a cache in a temporary directory.
 
-- [ ] 13I1: **Layout and locking** (10D4, 10D10, 3D11; after 3I7). Create the cache at
+- [ ] 13I9: **Module layout** (stands alone). Group the library's modules into
+  directories, one for each layer, so that the cache and the later phases each
+  get their own directory: `file_access/` (`mod.rs`; `git.rs` with
+  `git_command`, `run_git`, `check_remote`, `repository_root` and the
+  environment they remove, moved out of `file_access.rs`; `guard.rs`, which
+  was `real_directories_guard.rs`), `manifest/` (`identifiers`, `git_url`,
+  `configuration`, `lock_file`, and `toml_reading` as `pub(super)`),
+  `project/` (`find_project` in `mod.rs`, and `library`), `commands/`
+  (`init`), and `testing/` (`mod.rs`, and `proptest_config`). `output` and
+  `sac2c` stay where they are. Each test file moves with its module. Add no
+  re-exports, so that each item has one path, and update every path that names
+  a moved item: in `main.rs`, the doc tests, `tests/` and the documents. Add
+  the layout to the [conventions](../conventions.md), with the rule that a
+  layer only uses the layers before it: `output`, `file_access`, `manifest`,
+  `project`, the areas such as the cache, `commands`, and then the program.
+  Add *manifest* to the [glossary](../../glossary.md). *Done when:* no module
+  is left directly in `src/` apart from `lib.rs`, `main.rs`, `output.rs` and
+  `sac2c.rs`, no module uses a later layer, and all checks pass with the same
+  tests as before, none changed apart from their paths.
+- [ ] 13I1: **Layout and locking** (10D4, 10D10, 3D11; after 3I7, 13I9). Create the cache at
   a path given by the caller, with its `version` file, and refuse a path with
   the characters that the design forbids. Make entries as described in
   *Making an entry*: the shared lock on `cache.lock`, a lock per entry, writing
@@ -24,7 +43,7 @@ repositories, also as remotes, and a cache in a temporary directory.
 - [ ] 13I2: **Listing versions** (10D4, 10D10, 10D21; after 13I1). Run `git` as described in
   *Talking to Git*, with an error if it is not installed, and check
   `git --version` once before the first other call. Move `run_git` and the
-  errors `GitMissing` and `GitFailed` from `knapsac::file_access` into a Git
+  errors `GitMissing` and `GitFailed` from `knapsac::file_access::git` into a Git
   module with its own `GitError` in `knapsac::Error`, as the
   [conventions](../conventions.md#errors) describe; `git_command`'s
   environment and `check_remote` stay in file access. Check each URL as
