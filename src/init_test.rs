@@ -8,7 +8,7 @@ use crate::identifiers::{IdentifierError, ModuleName, PackageName};
 use crate::init::{InitError, InitOptions, init, module_name};
 use crate::library::find_modules;
 use crate::output::{Output, Verbosity};
-use crate::testing::{OutputBuffer, TestDir};
+use crate::testing::{OutputBuffer, TestDir, no_output};
 
 const EXECUTABLE_TOML: &str = "[package]\nname = \"matrix\"\n\n[[executable]]\nname = \"matrix\"\nmain = \"src/main.sac\"\n\n[dependencies]\n";
 const MAIN: &str = "int main()\n{\n    return 42;\n}\n";
@@ -55,7 +55,10 @@ fn names(dir: &Path) -> Vec<String> {
 }
 
 fn is_repository_root(dir: &Path) -> bool {
-    file_access::repository_root(dir).unwrap().as_deref() == Some(dir)
+    file_access::repository_root(dir, &no_output())
+        .unwrap()
+        .as_deref()
+        == Some(dir)
 }
 
 #[test]
@@ -433,7 +436,10 @@ fn no_git_makes_no_repository_and_no_gitignore() {
     };
     run(&options).unwrap();
     assert_eq!(names(&dir), ["KnapSaC.toml", "src"]);
-    assert_eq!(file_access::repository_root(&dir).unwrap(), None);
+    assert_eq!(
+        file_access::repository_root(&dir, &no_output()).unwrap(),
+        None
+    );
 }
 
 #[test]
@@ -455,7 +461,10 @@ fn a_failed_git_init_undoes_everything_but_keeps_an_existing_git() {
         eprintln!("skipped: `.git` can be written although it is read-only");
         return;
     }
-    assert_eq!(file_access::repository_root(&dir).unwrap(), None);
+    assert_eq!(
+        file_access::repository_root(&dir, &no_output()).unwrap(),
+        None
+    );
     let options = InitOptions {
         existing_project: true,
         ..options(dir.clone())
@@ -473,4 +482,115 @@ fn a_failed_git_init_undoes_everything_but_keeps_an_existing_git() {
     assert_eq!(names(&dir.join("src")), ["Other.sac"]);
     assert_eq!(read(&dir.join("src/Other.sac")), "mine\n");
     assert!(names(&git_dir).is_empty());
+}
+
+#[test]
+fn a_path_with_dots_is_read_as_text_also_when_a_part_is_missing() {
+    let test_dir = TestDir::new();
+    // `new/.` is `new`, which is created.
+    let new = InitOptions {
+        git: false,
+        ..options(test_dir.join("new").join("."))
+    };
+    assert_eq!(run(&new).unwrap().as_str(), "new");
+    assert_eq!(names(test_dir.path()), ["new"]);
+    assert_eq!(
+        read(&test_dir.join("new").join("KnapSaC.toml"))
+            .lines()
+            .nth(1),
+        Some("name = \"new\"")
+    );
+    // `matrix/new/..` is `matrix`; `new` is never created.
+    let parent = InitOptions {
+        git: false,
+        ..options(test_dir.join("matrix").join("new").join(".."))
+    };
+    assert_eq!(run(&parent).unwrap().as_str(), "matrix");
+    assert_eq!(names(&test_dir.join("matrix")), ["KnapSaC.toml", "src"]);
+    assert_eq!(
+        read(&test_dir.join("matrix").join("KnapSaC.toml")),
+        EXECUTABLE_TOML
+    );
+}
+
+/// Runs `init` in a directory that is not empty, with an `ask` that answers
+/// yes after `change`.
+fn run_with_change(dir: &Path, change: impl Fn()) -> Result<PackageName, InitError> {
+    let mut ask = |_: &Path| {
+        change();
+        Ok(true)
+    };
+    init(&options(dir.to_path_buf()), Some(&mut ask), &output().0)
+}
+
+#[test]
+fn a_configuration_file_that_appears_during_the_question_is_kept() {
+    let test_dir = TestDir::new();
+    let dir = not_empty(&test_dir);
+    let error = run_with_change(&dir, || {
+        file_access::write(&dir.join("KnapSaC.toml"), "# mine\n").unwrap();
+    })
+    .unwrap_err();
+    assert!(
+        matches!(&error, InitError::Exists { path } if *path == dir.join("KnapSaC.toml")),
+        "{error:?}"
+    );
+    // The new `src/` is removed, and the file is kept.
+    assert_eq!(names(&dir), ["KnapSaC.toml", "notes.txt"]);
+    assert_eq!(read(&dir.join("KnapSaC.toml")), "# mine\n");
+}
+
+#[test]
+fn a_source_file_that_appears_during_the_question_is_kept() {
+    let test_dir = TestDir::new();
+    let dir = not_empty(&test_dir);
+    file_access::create_dir(&dir.join("src")).unwrap();
+    let error = run_with_change(&dir, || {
+        file_access::write(&dir.join("src/main.sac"), "mine\n").unwrap();
+    })
+    .unwrap_err();
+    assert!(
+        matches!(&error, InitError::Exists { path } if *path == dir.join("src/main.sac")),
+        "{error:?}"
+    );
+    // The new `KnapSaC.toml` is removed, and the file is kept.
+    assert_eq!(names(&dir), ["notes.txt", "src"]);
+    assert_eq!(names(&dir.join("src")), ["main.sac"]);
+    assert_eq!(read(&dir.join("src/main.sac")), "mine\n");
+}
+
+#[test]
+fn a_directory_that_appears_during_the_question_is_kept() {
+    let test_dir = TestDir::new();
+    let dir = not_empty(&test_dir);
+    let error = run_with_change(&dir, || {
+        file_access::create_dir(&dir.join("src")).unwrap();
+    })
+    .unwrap_err();
+    match &error {
+        InitError::FileAccess(FileAccessError::Io { path, source, .. }) => {
+            assert_eq!(*path, dir.join("src"));
+            assert_eq!(source.kind(), io::ErrorKind::AlreadyExists);
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(names(&dir), ["notes.txt", "src"]);
+    assert!(names(&dir.join("src")).is_empty());
+}
+
+#[test]
+fn a_change_to_gitignore_during_the_question_is_kept() {
+    let test_dir = TestDir::new();
+    // A changed `.gitignore`, and one that appears.
+    for (old, changed) in [(Some("*.o\n"), "*.o\n*.a\n"), (None, "*.a\n")] {
+        let dir = not_empty(&test_dir);
+        let gitignore = dir.join(".gitignore");
+        if let Some(old) = old {
+            file_access::write(&gitignore, old).unwrap();
+        }
+        run_with_change(&dir, || file_access::write(&gitignore, changed).unwrap()).unwrap();
+        assert_eq!(read(&gitignore), format!("{changed}/target/\n"), "{old:?}");
+        assert!(is_repository_root(&dir));
+        file_access::remove_dir_all(&dir).unwrap();
+    }
 }

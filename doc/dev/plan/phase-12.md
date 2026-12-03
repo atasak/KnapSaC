@@ -106,7 +106,7 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   the upstream fix) passes for both `Configuration::parse` and
   `LockFile::parse`, and the minimum Rust version is still 1.85.
 
-- [ ] 12I6: **Safe files, paths and Git in `knapsac init`** (after 12I3).
+- [x] 12I6: **Safe files, paths and Git in `knapsac init`** (after 12I3).
   Findings R1, R2 and R10.
   `init` creates every new file with a `file_access` function that uses
   `OpenOptions::create_new`, so that a file that appears while the question is

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use knapsac::file_access::{self, WARNING};
-use knapsac::testing::TestDir;
+use knapsac::testing::{TestDir, no_output};
 
 /// Runs `knapsac init` in `current_dir`, without a terminal, `NO_COLOR` and
 /// `sac2c`.
@@ -85,7 +85,7 @@ fn init_makes_the_current_directory_into_a_project() {
         [".git", ".gitignore", "KnapSaC.toml", "src"]
     );
     assert_eq!(
-        file_access::repository_root(&project).unwrap(),
+        file_access::repository_root(&project, &no_output()).unwrap(),
         Some(project.clone())
     );
 }
@@ -106,7 +106,7 @@ fn path_is_relative_to_the_current_directory_and_lib_makes_a_library() {
 }
 
 #[test]
-fn verbose_shows_the_call_of_git_init() {
+fn verbose_shows_the_calls_of_git() {
     let dir = TestDir::new();
     let output = run(&mut knapsac(
         &dir,
@@ -115,15 +115,48 @@ fn verbose_shows_the_call_of_git_init() {
     ));
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let stderr = stderr(&output);
-    let running = stderr.lines().next().unwrap();
-    assert!(running.starts_with("Running git "), "{stderr}");
+    let lines: Vec<&str> = stderr.lines().collect();
+    assert_eq!(lines.len(), 3, "{stderr}");
+    // `matrix` does not exist yet, so Git searches from its parent.
+    assert!(lines[0].starts_with("Running git "), "{stderr}");
     assert!(
-        running.ends_with(&format!(
+        lines[0].ends_with(&format!(
+            " -C {} rev-parse --show-toplevel",
+            dir.path().display()
+        )),
+        "{stderr}"
+    );
+    assert!(lines[1].starts_with("Running git "), "{stderr}");
+    assert!(
+        lines[1].ends_with(&format!(
             " init --quiet --end-of-options {}",
             dir.join("matrix").display()
         )),
         "{stderr}"
     );
+    assert!(lines[2].starts_with("Created package matrix "), "{stderr}");
+}
+
+#[test]
+fn git_does_not_use_git_dir_and_git_work_tree_from_the_environment() {
+    let dir = TestDir::new();
+    let other = dir.repository("other", &[("README", "Another repository\n")]);
+    let project = dir.dir("matrix");
+    let output = run(knapsac(&dir, &project, &[])
+        .env("GIT_DIR", other.join(".git"))
+        .env("GIT_WORK_TREE", &other));
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    // With the variables, `git` would find `other`, and `init` would not run
+    // `git init`.
+    assert_eq!(
+        names(&project),
+        [".git", ".gitignore", "KnapSaC.toml", "src"]
+    );
+    assert_eq!(
+        file_access::repository_root(&project, &no_output()).unwrap(),
+        Some(project.clone())
+    );
+    assert_eq!(names(&other), [".git", "README"]);
 }
 
 #[test]

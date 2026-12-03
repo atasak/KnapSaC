@@ -3,8 +3,9 @@
 //!
 //! [`init`] checks everything before it changes anything. Once it starts to
 //! change the directory, a failure undoes what it did: it removes only what
-//! did not exist before, and gives an existing `.gitignore` its old contents
-//! back.
+//! it created, and gives an existing `.gitignore` its old contents back. Each
+//! file is created only if it does not exist yet, so a file that appears
+//! while `init` asks its question is never overwritten.
 
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -109,9 +110,13 @@ pub type Ask<'a> = &'a mut dyn FnMut(&Path) -> io::Result<bool>;
 
 /// Makes `options.dir` into a new project, and returns the package's name.
 ///
+/// `.` and `..` are first removed from `options.dir` as text, so that
+/// `new/..` is the directory that contains `new`, also when `new` does not
+/// exist.
+///
 /// `ask` is `None` without a terminal. It is only called for a directory
-/// that is not empty, without `--existing-project`. `output` gets the call of
-/// `git init` with `--verbose`, warnings for what could not be undone after a
+/// that is not empty, without `--existing-project`. `output` gets the calls of
+/// `git` with `--verbose`, warnings for what could not be undone after a
 /// failure, and the status line at the end.
 ///
 /// ```
@@ -137,12 +142,16 @@ pub fn init(
     ask: Option<Ask<'_>>,
     output: &Output,
 ) -> Result<PackageName, InitError> {
+    let options = &InitOptions {
+        dir: without_dots(&options.dir),
+        ..options.clone()
+    };
     let dir = &options.dir;
     let name = match &options.name {
         Some(name) => name.clone(),
         None => default_name(dir)?,
     };
-    let plan = Plan::check(options, &name)?;
+    let plan = Plan::check(options, &name, output)?;
     if !plan.empty && !options.existing_project {
         let yes = match ask {
             None => return Err(InitError::NotEmpty { dir: dir.clone() }),
@@ -222,11 +231,11 @@ fn source_file(name: &PackageName, lib: bool) -> (String, String) {
     }
 }
 
-/// The base name of the directory, after removing `.` and `..` from its path
-/// as text, as the package's name.
-fn default_name(dir: &Path) -> Result<PackageName, InitError> {
+/// The path without `.` and `..`, which are removed as text: `..` removes the
+/// part before it, without looking at the file system.
+fn without_dots(path: &Path) -> PathBuf {
     let mut normal = PathBuf::new();
-    for component in dir.components() {
+    for component in path.components() {
         match component {
             Component::CurDir => {}
             Component::ParentDir => {
@@ -235,7 +244,13 @@ fn default_name(dir: &Path) -> Result<PackageName, InitError> {
             other => normal.push(other),
         }
     }
-    let base = normal
+    normal
+}
+
+/// The base name of the directory, whose path has no `.` and `..`, as the
+/// package's name.
+fn default_name(dir: &Path) -> Result<PackageName, InitError> {
+    let base = dir
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
@@ -281,8 +296,6 @@ struct Plan {
     empty: bool,
     /// Whether `src/` must be created.
     create_src: bool,
-    /// The contents of an existing `.gitignore`.
-    gitignore: Option<Vec<u8>>,
     /// Whether to run `git init`.
     git_init: bool,
     /// Whether `.git` existed before.
@@ -291,7 +304,11 @@ struct Plan {
 
 impl Plan {
     /// Checks the directory and Git, without changing anything.
-    fn check(options: &InitOptions, name: &PackageName) -> Result<Plan, InitError> {
+    fn check(
+        options: &InitOptions,
+        name: &PackageName,
+        output: &Output,
+    ) -> Result<Plan, InitError> {
         let dir = &options.dir;
         let mut missing = Vec::new();
         let mut existing = dir.as_path();
@@ -312,7 +329,6 @@ impl Plan {
             missing,
             empty: true,
             create_src: true,
-            gitignore: None,
             git_init: false,
             git_existed: false,
         };
@@ -334,20 +350,24 @@ impl Plan {
                     return Err(InitError::Exists { path: source });
                 }
             }
+            // A `.gitignore` that cannot be read is an error before anything
+            // changes. It is read again after the question.
             let gitignore = dir.join(".gitignore");
             if lstat(&gitignore)?.is_some() {
-                plan.gitignore = Some(file_access::read(&gitignore)?);
+                file_access::read(&gitignore)?;
             }
             plan.git_existed = lstat(&dir.join(".git"))?.is_some();
             plan.empty = file_access::read_dir(dir)?.is_empty();
         }
         if options.git {
-            plan.git_init = file_access::repository_root(existing)?.is_none();
+            plan.git_init = file_access::repository_root(existing, output)?.is_none();
         }
         Ok(plan)
     }
 
-    /// Makes the project, and records in `undo` what it changes.
+    /// Makes the project, and records in `undo` what it changes. A file or
+    /// directory is recorded only once `init` created it, so that one that
+    /// appeared after the check is an error and is kept.
     fn carry_out(
         &self,
         name: &PackageName,
@@ -357,24 +377,25 @@ impl Plan {
     ) -> Result<(), InitError> {
         let dir = &options.dir;
         for missing in &self.missing {
-            undo.created.push(Created::Dir(missing.clone()));
             file_access::create_dir(missing)?;
+            undo.created.push(Created::Dir(missing.clone()));
         }
         let src = dir.join("src");
         if self.create_src {
-            undo.created.push(Created::Dir(src.clone()));
             file_access::create_dir(&src)?;
+            undo.created.push(Created::Dir(src.clone()));
         }
         let configuration = dir.join(FILE_NAME);
-        undo.created.push(Created::File(configuration.clone()));
-        file_access::write(&configuration, configuration_text(name, options.lib))?;
+        create_file(&configuration, configuration_text(name, options.lib), undo)?;
         let (file_name, contents) = source_file(name, options.lib);
-        let source = src.join(file_name);
-        undo.created.push(Created::File(source.clone()));
-        file_access::write(&source, contents)?;
+        create_file(&src.join(file_name), contents, undo)?;
 
         let gitignore = dir.join(".gitignore");
-        match &self.gitignore {
+        let old = match lstat(&gitignore)? {
+            Some(_) => Some(file_access::read(&gitignore)?),
+            None => None,
+        };
+        match &old {
             Some(old) => {
                 if !old
                     .split(|&byte| byte == b'\n')
@@ -391,10 +412,9 @@ impl Plan {
                 }
             }
             None if self.git_init => {
-                undo.created.push(Created::File(gitignore.clone()));
                 let mut new = IGNORE_TARGET.to_vec();
                 new.push(b'\n');
-                file_access::write(&gitignore, new)?;
+                create_file(&gitignore, new, undo)?;
             }
             None => {}
         }
@@ -412,6 +432,25 @@ impl Plan {
             run_git(&mut command)?;
         }
         Ok(())
+    }
+}
+
+/// Creates a new file, and records it in `undo`. A file that already exists
+/// is the error [`InitError::Exists`], and is not recorded.
+fn create_file(path: &Path, contents: impl AsRef<[u8]>, undo: &mut Undo) -> Result<(), InitError> {
+    match file_access::create_new(path, contents) {
+        Ok(()) => {
+            undo.created.push(Created::File(path.to_path_buf()));
+            Ok(())
+        }
+        Err(FileAccessError::Io { source, .. })
+            if source.kind() == io::ErrorKind::AlreadyExists =>
+        {
+            Err(InitError::Exists {
+                path: path.to_path_buf(),
+            })
+        }
+        Err(error) => Err(error.into()),
     }
 }
 

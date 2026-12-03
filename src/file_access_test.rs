@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::{env, process};
 
 use crate::file_access::*;
-use crate::testing::TestDir;
+use crate::testing::{TestDir, no_output};
 
 /// A temporary directory that is not in the set of test directories: the
 /// place "outside" for these tests. The tests make its contents with `std`.
@@ -357,7 +357,7 @@ fn local_remotes_must_be_inside_a_test_directory() {
 #[test]
 fn git_leaves_out_the_user_s_configuration() {
     let dir = TestDir::new();
-    assert_eq!(repository_root(dir.path()).unwrap(), None);
+    assert_eq!(repository_root(dir.path(), &no_output()).unwrap(), None);
     let output = run_git(
         git_command()
             .env("GIT_CEILING_DIRECTORIES", dir.path())
@@ -377,14 +377,20 @@ fn git_leaves_out_the_user_s_configuration() {
 fn git_finds_the_repository_root_inside_the_test_directory() {
     let dir = TestDir::new();
     let plain = dir.dir("plain");
-    assert_eq!(repository_root(&plain).unwrap(), None);
+    assert_eq!(repository_root(&plain, &no_output()).unwrap(), None);
     let repository = dir.repository(
         "repository",
         &[("src/main.sac", "int main() { return 0; }\n")],
     );
     let sub = repository.join("src");
-    assert_eq!(repository_root(&sub).unwrap(), Some(repository.clone()));
-    assert_eq!(repository_root(&repository).unwrap(), Some(repository));
+    assert_eq!(
+        repository_root(&sub, &no_output()).unwrap(),
+        Some(repository.clone())
+    );
+    assert_eq!(
+        repository_root(&repository, &no_output()).unwrap(),
+        Some(repository)
+    );
 }
 
 #[test]
@@ -517,4 +523,41 @@ fn list_dir_gives_name_size_and_time_of_change_outside() {
     assert_eq!(snapshot(&outside.path), before);
     // Nothing else outside is read.
     assert_outside(read_dir(&outside.path), &outside.path);
+}
+
+#[test]
+fn create_new_does_not_overwrite() {
+    let dir = TestDir::new();
+    let path = dir.join("new.txt");
+    create_new(&path, "new\n").unwrap();
+    assert_eq!(read_to_string(&path).unwrap(), "new\n");
+    match create_new(&path, "other\n") {
+        Err(FileAccessError::Io { source, .. }) => {
+            assert_eq!(source.kind(), std::io::ErrorKind::AlreadyExists);
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(read_to_string(&path).unwrap(), "new\n");
+    // A symbolic link is not followed, also when its target is missing.
+    let link = dir.join("link");
+    symlink(dir.join("missing"), &link).unwrap();
+    assert!(create_new(&link, "new\n").is_err());
+    assert!(!exists(&dir.join("missing")).unwrap());
+    let outside = Outside::new();
+    assert_outside(
+        create_new(&outside.join("new.txt"), ""),
+        &outside.join("new.txt"),
+    );
+}
+
+#[test]
+fn git_does_not_get_the_variables_that_name_a_repository() {
+    let command = git_command();
+    let envs: Vec<_> = command.get_envs().collect();
+    for variable in ["GIT_DIR", "GIT_WORK_TREE"] {
+        assert!(
+            envs.contains(&(OsStr::new(variable), None)),
+            "{variable}: {envs:?}"
+        );
+    }
 }

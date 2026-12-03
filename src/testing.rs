@@ -34,7 +34,8 @@ const AUTHOR: [&str; 4] = [
 ///
 /// let dir = TestDir::new();
 /// let repository = dir.repository("package", &[("README", "A package\n")]);
-/// let root = knapsac::file_access::repository_root(&repository).unwrap();
+/// let output = knapsac::testing::no_output();
+/// let root = knapsac::file_access::repository_root(&repository, &output).unwrap();
 /// assert_eq!(root, Some(repository));
 /// ```
 #[derive(Debug)]
@@ -126,7 +127,7 @@ impl TestDir {
         let path = self.dir(name);
         init(&path, false);
         assert_eq!(
-            expect(file_access::repository_root(&path)),
+            expect(file_access::repository_root(&path, &no_output())),
             Some(path.clone()),
             "test setup: Git finds another repository root"
         );
@@ -208,6 +209,12 @@ impl Write for OutputBuffer {
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
+}
+
+/// An [`Output`](crate::output::Output) that prints nothing, for a test that
+/// does not look at the messages.
+pub fn no_output() -> crate::output::Output {
+    crate::output::Output::to_writer(crate::output::Verbosity::Quiet, false, Box::new(io::sink()))
 }
 
 fn expect<T>(result: Result<T, file_access::FileAccessError>) -> T {

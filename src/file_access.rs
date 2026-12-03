@@ -351,6 +351,26 @@ pub fn write(path: &Path, contents: impl AsRef<[u8]>) -> Result<(), FileAccessEr
     fs::write(path, contents).map_err(io_error("write", path))
 }
 
+/// Creates a new file with `contents`, after the check. If something already
+/// exists at `path`, also a symbolic link, it is left as it is, and the error
+/// has the kind [`io::ErrorKind::AlreadyExists`]. If writing fails after the
+/// file was created, the file is removed again.
+pub fn create_new(path: &Path, contents: impl AsRef<[u8]>) -> Result<(), FileAccessError> {
+    use std::io::Write;
+    check_path(path)?;
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(io_error("create", path))?;
+    file.write_all(contents.as_ref()).map_err(|source| {
+        drop(file);
+        // Only the new file is removed, which nobody else has seen yet.
+        let _ = fs::remove_file(path);
+        io_error("write", path)(source)
+    })
+}
+
 /// Creates a directory, like [`std::fs::create_dir`], after the check.
 pub fn create_dir(path: &Path) -> Result<(), FileAccessError> {
     check_path(path)?;
@@ -541,10 +561,9 @@ fn local_remote_path(url: &str) -> Option<PathBuf> {
     Some(PathBuf::from(url))
 }
 
-/// The variables that would make `git` use another repository or other
-/// settings than the ones that KnapSaC gives.
-#[cfg(not(feature = "real-directories"))]
-const GIT_VARIABLES: &[&str] = &[
+/// The variables that would make `git` use another repository than the one
+/// that KnapSaC names, which every build removes.
+const REPOSITORY_VARIABLES: &[&str] = &[
     "GIT_DIR",
     "GIT_WORK_TREE",
     "GIT_COMMON_DIR",
@@ -552,6 +571,13 @@ const GIT_VARIABLES: &[&str] = &[
     "GIT_OBJECT_DIRECTORY",
     "GIT_ALTERNATE_OBJECT_DIRECTORIES",
     "GIT_NAMESPACE",
+];
+
+/// The variables that would make `git` search for a repository elsewhere, or
+/// use other settings than the ones that KnapSaC gives, which a build without
+/// the feature also removes.
+#[cfg(not(feature = "real-directories"))]
+const TEST_GIT_VARIABLES: &[&str] = &[
     "GIT_CEILING_DIRECTORIES",
     "GIT_DISCOVERY_ACROSS_FILESYSTEM",
     "GIT_CONFIG",
@@ -562,15 +588,18 @@ const GIT_VARIABLES: &[&str] = &[
 
 /// A command that runs `git`.
 ///
-/// Without the feature, it leaves out the user's and the system's Git
-/// configuration, allows no protocol except `file`, and removes the variables
-/// that would make `git` use another repository.
+/// It removes the variables that would make `git` use another repository,
+/// such as `GIT_DIR` from a Git hook. Without the feature, it also leaves out
+/// the user's and the system's Git configuration, and allows no protocol
+/// except `file`.
 pub fn git_command() -> Command {
-    #[cfg_attr(feature = "real-directories", expect(unused_mut))]
     let mut command = Command::new("git");
+    for variable in REPOSITORY_VARIABLES {
+        command.env_remove(variable);
+    }
     #[cfg(not(feature = "real-directories"))]
     {
-        for variable in GIT_VARIABLES {
+        for variable in TEST_GIT_VARIABLES {
             command.env_remove(variable);
         }
         command
@@ -606,12 +635,16 @@ fn git_failed(command: &Command, output: &Output) -> FileAccessError {
 }
 
 /// The root of the repository that `git rev-parse --show-toplevel` finds in
-/// `dir` or its parents, or `None` if it finds none.
+/// `dir` or its parents, or `None` if it finds none. `output` shows the call
+/// with `--verbose`.
 ///
 /// Without the feature, the search stops at the test directory
 /// (`GIT_CEILING_DIRECTORIES`), and a root outside the test directories is an
 /// error.
-pub fn repository_root(dir: &Path) -> Result<Option<PathBuf>, FileAccessError> {
+pub fn repository_root(
+    dir: &Path,
+    output: &crate::output::Output,
+) -> Result<Option<PathBuf>, FileAccessError> {
     let resolved = checked(dir)?;
     let mut command = git_command();
     #[cfg(not(feature = "real-directories"))]
@@ -632,15 +665,16 @@ pub fn repository_root(dir: &Path) -> Result<Option<PathBuf>, FileAccessError> {
         .arg("-C")
         .arg(&resolved)
         .args(["rev-parse", "--show-toplevel"]);
-    let output = command.output().map_err(FileAccessError::GitMissing)?;
-    if !output.status.success() {
-        return if String::from_utf8_lossy(&output.stderr).contains("not a git repository") {
+    output.running(&command);
+    let result = command.output().map_err(FileAccessError::GitMissing)?;
+    if !result.status.success() {
+        return if String::from_utf8_lossy(&result.stderr).contains("not a git repository") {
             Ok(None)
         } else {
-            Err(git_failed(&command, &output))
+            Err(git_failed(&command, &result))
         };
     }
-    let root = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim_end_matches('\n'));
+    let root = PathBuf::from(String::from_utf8_lossy(&result.stdout).trim_end_matches('\n'));
     match check_path(&root) {
         Ok(()) => Ok(Some(root)),
         Err(FileAccessError::Outside { .. }) => Err(FileAccessError::RepositoryOutside {

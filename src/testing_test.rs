@@ -2,7 +2,7 @@ use std::panic::{UnwindSafe, catch_unwind};
 use std::path::Path;
 
 use crate::file_access::{git_command, is_test_dir, read_to_string, repository_root, run_git};
-use crate::testing::TestDir;
+use crate::testing::{TestDir, no_output};
 
 /// Runs `f`, which must panic with a message that contains `expected`.
 fn assert_panics_with<T>(f: impl FnOnce() -> T + UnwindSafe, expected: &str) {
@@ -70,7 +70,7 @@ fn a_repository_has_one_commit_and_git_finds_its_root() {
     let dir = TestDir::new();
     let repository = dir.repository("repository", &[("a", "A\n"), ("sub/b", "B\n")]);
     assert_eq!(
-        repository_root(&repository).unwrap(),
+        repository_root(&repository, &no_output()).unwrap(),
         Some(repository.clone())
     );
     let git_dir = repository.join(".git");
