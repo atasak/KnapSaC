@@ -164,6 +164,60 @@ same cases with their reports; the property test accepts `NoKnownVersion` as
 well as `Conflict` for a universe without a solution, and checks that a
 conflict ends with the "So" line.
 
+### 14I2: module clashes between packages
+
+What it did:
+
+- New module `knapsac::resolution::modules`: `check_modules(project_dir,
+  project, lock, git, cache, output) -> BTreeMap<PackageName, BuildPackage>`,
+  for 15I2 to call on every build after choosing or after 14I3 finds that the
+  lock file fits. A `BuildPackage` is the package's directory (project, path
+  dependency, or its directory in the source entry), its `Package` and its
+  modules from `find_modules`, so that 14I4 and 15I5 can use them.
+- It first reads the `KnapSaC.toml` of every package in the lock file (Git
+  packages through their manifest entry, at the locked tag or commit), nearest
+  to the project first, and fails for a dependency without a library before
+  anything is downloaded. Then it downloads each Git package's source with
+  `Cache::git_source`, which records `.used`, finds the modules, and compares
+  them by `ModuleName::folded`.
+- New `ResolutionError` variants: `ModuleClash { module, also, packages,
+  details }`, `NoLibrary { package, details }` and `Library(Box<LibraryError>)`.
+- `choice::shortest_chains` is now generic, so that it also works on the lock
+  file's names.
+
+Small decisions:
+
+- The names `modules`, `check_modules`, `BuildPackage`, `ModuleClash`,
+  `NoLibrary`, `clash_heading`, `or_list`.
+- The text of the error for a dependency without a library, which the design
+  does not give:
+
+  ```text
+  error: tool 1.0.0 has no library, so it cannot be a dependency
+    matrix → solvers depends on tool
+  ```
+
+  It could be added to `configuration-file.md` as an example.
+- In the clash report: packages are ordered by the length of their chain,
+  then by name (the design's example has `fft` before `fastfourier`); the
+  first package's form of the name is the main one, the others are in
+  `(also …)`; the columns are padded to the longest left part plus 4 spaces,
+  as in the example; the "top of a chain" is each chain's second name, and the
+  project itself (chain `(matrix)`) has none; the line about `=` is left out
+  when no package in the clash has a version (only the project and path,
+  branch or `rev` dependencies); with more than two packages the heading says
+  `is in 3 packages` and lists them all. Only the clash with the lowest name
+  (without case) is reported.
+- A locked Git package whose version no longer contains it is
+  `ResolutionError::NotInCommit`; 14I3's check of `dir` normally finds this
+  first.
+
+What to check: the tests in `src/resolution/modules_test.rs`: the design's
+example with its chains, `Fft` and `FFT`, a dependency on a package with only
+an executable (and that nothing was downloaded), a module added to a path
+dependency while the same lock file is used, and the download with `.used`.
+No tests were changed or removed.
+
 ## Review findings
 
 Findings from the current design check or full review.

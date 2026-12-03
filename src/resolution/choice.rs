@@ -1177,13 +1177,14 @@ fn eliminated(tree: &Tree) -> Option<PackageId> {
 
 /// The shortest chain of names from `root` to each package that can be
 /// reached through `dependencies`, such as `matrix → solvers`. Among chains
-/// of one length, the one through the lowest packages wins.
-fn shortest_chains(
-    root: &PackageId,
-    dependencies: impl Fn(&PackageId) -> Vec<PackageId>,
-) -> BTreeMap<PackageId, Vec<String>> {
+/// of one length, the one through the lowest packages wins. A package is
+/// named by its `Display`.
+pub(super) fn shortest_chains<T: Ord + Clone + fmt::Display>(
+    root: &T,
+    dependencies: impl Fn(&T) -> Vec<T>,
+) -> BTreeMap<T, Vec<String>> {
     let mut chains = BTreeMap::new();
-    chains.insert(root.clone(), vec![root.name.to_string()]);
+    chains.insert(root.clone(), vec![root.to_string()]);
     let mut queue = VecDeque::from([root.clone()]);
     while let Some(package) = queue.pop_front() {
         let mut next = dependencies(&package);
@@ -1191,7 +1192,7 @@ fn shortest_chains(
         for target in next {
             if !chains.contains_key(&target) {
                 let mut chain: Vec<String> = chains[&package].clone();
-                chain.push(target.name.to_string());
+                chain.push(target.to_string());
                 chains.insert(target.clone(), chain);
                 queue.push_back(target);
             }

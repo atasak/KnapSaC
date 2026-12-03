@@ -5,11 +5,15 @@
 //! [`tags`] finds the versions of a package from the tags of its
 //! repository, and finds a version that is tried through its manifest entry,
 //! skipping the tags that are not versions of the package. [`choice`]
-//! chooses the versions with `pubgrub`.
+//! chooses the versions with `pubgrub`. [`modules`] checks, on every build,
+//! that the packages in the build have no modules with the same name.
 
 pub mod choice;
 #[cfg(test)]
 mod choice_test;
+pub mod modules;
+#[cfg(test)]
+mod modules_test;
 pub mod tags;
 #[cfg(test)]
 mod tags_test;
@@ -20,8 +24,9 @@ use semver::Version;
 use crate::cache::CacheError;
 use crate::cache::package::NotInVersion;
 use crate::git::{GitError, Tag};
-use crate::manifest::identifiers::{Commit, PackageName};
+use crate::manifest::identifiers::{Commit, ModuleName, PackageName};
 use crate::project::dependency::DependencyError;
+use crate::project::library::LibraryError;
 
 /// An error of version resolution.
 #[derive(Debug, thiserror::Error)]
@@ -113,6 +118,34 @@ pub enum ResolutionError {
         /// Why.
         reason: Box<NotInVersion>,
     },
+    /// Two or more packages in one build contain a module with the same
+    /// name, compared without case (see "A module in two packages" in
+    /// `doc/design/versions-and-lock-file.md`).
+    #[error("{}", modules::clash_heading(module, also, *packages))]
+    ModuleClash {
+        /// The module's name, in the first package.
+        module: ModuleName,
+        /// The other forms of the name, such as `FFT` for `Fft`.
+        also: Vec<ModuleName>,
+        /// How many packages contain it.
+        packages: usize,
+        /// The lines below the `error:` line: each package with its file and
+        /// its chain, and the suggestions.
+        details: Vec<String>,
+    },
+    /// A dependency on a package without a library (see "`[dependencies]`"
+    /// in `doc/design/configuration-file.md`).
+    #[error("{package} has no library, so it cannot be a dependency")]
+    NoLibrary {
+        /// The package, with its version if it has one.
+        package: String,
+        /// The lines below the `error:` line: the chain of packages that
+        /// depends on it.
+        details: Vec<String>,
+    },
+    /// The modules of a package in the build cannot be found.
+    #[error(transparent)]
+    Library(Box<LibraryError>),
     /// An error of a path dependency.
     #[error(transparent)]
     Dependency(Box<DependencyError>),
@@ -133,7 +166,9 @@ impl ResolutionError {
             ResolutionError::TwoTags { details, .. }
             | ResolutionError::Conflict { details, .. }
             | ResolutionError::NoKnownVersion { details, .. }
-            | ResolutionError::TwoSources { details, .. } => {
+            | ResolutionError::TwoSources { details, .. }
+            | ResolutionError::ModuleClash { details, .. }
+            | ResolutionError::NoLibrary { details, .. } => {
                 details.iter().map(String::as_str).collect()
             }
             ResolutionError::Cache(error) => error.details(),
@@ -141,6 +176,7 @@ impl ResolutionError {
             ResolutionError::IndexNotSupported { .. }
             | ResolutionError::Requirement { .. }
             | ResolutionError::NotInCommit { .. }
+            | ResolutionError::Library(_)
             | ResolutionError::Dependency(_) => Vec::new(),
         }
     }

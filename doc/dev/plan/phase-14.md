@@ -105,7 +105,7 @@ for PubGrub, which 14D1 makes.
     own walk of the `DerivationTree`, with the reports of the design's
     examples. *Done when:* the tests of 14I1 for the conflict reports pass,
     including a skipped version left out of a printed range.
-- [ ] 14I2: **Module clashes between packages** (10D2, 10D5, 10D18, 10D21, 14D2; after 14I1,
+- [x] 14I2: **Module clashes between packages** (10D2, 10D5, 10D18, 10D21, 14D2; after 14I1,
   13I3). On every build, after choosing the versions or finding that the lock
   file fits, fail if two packages in one build contain
   a module with the same name, compared without case, with the chains of dependencies and the
