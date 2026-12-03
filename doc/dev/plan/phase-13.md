@@ -201,7 +201,7 @@ repositories, also as remotes, and a cache in a temporary directory.
   that `list` and `clean` on an empty directory, and on one with only
   `cache.lock`, `locks/version.lock` and `tmp/version`, create nothing; and
   that `Cache::open` creates the cache in both.
-- [ ] 13I13: **Less repetition in the cache** (stands alone; after 13I12).
+- [x] 13I13: **Less repetition in the cache** (stands alone; after 13I12).
   Review finding R3, with no change in behaviour: one table of entry kinds and
   their uses, which `manage` uses too, instead of `manage::Kind`; one
   `with_suffix` and one metadata helper that gives `None` for a missing path,

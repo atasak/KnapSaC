@@ -8,8 +8,8 @@
 use std::path::Path;
 use std::time::SystemTime;
 
-use crate::cache::manage::{Kind, Listed, day};
-use crate::cache::{Cache, CacheError};
+use crate::cache::manage::{Listed, day};
+use crate::cache::{Cache, CacheError, EntryKind};
 use crate::output::Output;
 
 /// What `knapsac cache clean` removes.
@@ -81,7 +81,7 @@ pub fn clean(
     }
     let builds = entries
         .iter()
-        .filter(|entry| entry.kind == Kind::Build)
+        .filter(|entry| entry.kind == EntryKind::Build)
         .count();
     if builds > 0 {
         output.warning(

@@ -14,44 +14,17 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::{
-    Cache, CacheError, Mode, RootKind, check_location, create_parent, lock, metadata_if_exists,
-    remove, root_kind,
+    Cache, CacheError, EntryKind, Mode, RootKind, check_location, create_parent, lock,
+    metadata_if_exists, remove, root_kind, with_suffix,
 };
 use crate::file_access::{self, FileAccessError};
 use crate::output::Output;
-
-/// The kinds of entries that [`Cache::entries`] lists.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Kind {
-    /// `src/<repo-key>/<commit>`.
-    Source,
-    /// `build/<package-key>/<module>/<build-key>`.
-    Build,
-    /// `manifest/<repo-key>/<commit>`.
-    Manifest,
-    /// `scan/<package-key>/<commit>/<identity>.toml`.
-    Scan,
-    /// `index`, the copy of the package index.
-    Index,
-}
-
-impl Kind {
-    /// The suffixes of the files next to an entry of this kind that record
-    /// its use.
-    fn use_suffixes(self) -> &'static [&'static str] {
-        match self {
-            Kind::Source => &[".used"],
-            Kind::Build => &[".compiled", ".ran"],
-            Kind::Manifest | Kind::Scan | Kind::Index => &[],
-        }
-    }
-}
 
 /// An entry of the cache, as `knapsac cache list` shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listed {
     /// The kind of the entry.
-    pub kind: Kind,
+    pub kind: EntryKind,
     /// The path relative to the cache, such as `src/<repo-key>/<commit>`, or
     /// `index`.
     pub path: PathBuf,
@@ -140,15 +113,7 @@ impl Cache {
             mode,
             _lock: lock,
         };
-        let contents = file_access::read(&root.join("version"))?;
-        let found = String::from_utf8_lossy(&contents);
-        let found = found.strip_suffix('\n').unwrap_or(&found);
-        if found != super::FORMAT {
-            return Err(CacheError::WrongFormat {
-                path: root.to_path_buf(),
-                found: found.to_string(),
-            });
-        }
+        cache.check_version()?;
         Ok(Some(cache))
     }
 
@@ -210,8 +175,8 @@ impl Cache {
             let in_tmp = tmp.join(&entry.path);
             create_parent(&in_tmp)?;
             file_access::rename(&path, &in_tmp)?;
-            for suffix in entry.kind.use_suffixes() {
-                remove(&self.root.join(with_suffix(&entry.path, suffix)))?;
+            for use_kind in entry.kind.uses() {
+                remove(&self.root.join(with_suffix(&entry.path, use_kind.suffix())))?;
             }
             remove(&in_tmp)?;
         }
@@ -235,24 +200,24 @@ impl Cache {
     fn walk(&self) -> Result<Walk, CacheError> {
         let mut walk = Walk::default();
         for (repo, _) in dirs(&self.root.join("src"))? {
-            self.add_level(&mut walk, Kind::Source, &repo)?;
+            self.add_level(&mut walk, EntryKind::Source, &repo)?;
         }
         for (repo, _) in dirs(&self.root.join("manifest"))? {
-            self.add_level(&mut walk, Kind::Manifest, &repo)?;
+            self.add_level(&mut walk, EntryKind::Manifest, &repo)?;
         }
         for (package, _) in dirs(&self.root.join("scan"))? {
             for (commit, _) in dirs(&package)? {
                 for (path, metadata) in children(&commit)? {
                     if metadata.is_file() {
                         walk.entries
-                            .push(self.listed(Kind::Scan, &path, &metadata)?);
+                            .push(self.listed(EntryKind::Scan, &path, &metadata)?);
                     }
                 }
             }
         }
         for (package, _) in dirs(&self.root.join("build"))? {
             for (module, _) in dirs(&package)? {
-                self.add_level(&mut walk, Kind::Build, &module)?;
+                self.add_level(&mut walk, EntryKind::Build, &module)?;
             }
         }
         let index = self.root.join("index");
@@ -260,7 +225,7 @@ impl Cache {
             && metadata.is_dir()
         {
             walk.entries
-                .push(self.listed(Kind::Index, &index, &metadata)?);
+                .push(self.listed(EntryKind::Index, &index, &metadata)?);
         }
         Ok(walk)
     }
@@ -268,7 +233,7 @@ impl Cache {
     /// Adds the entries of `kind` in `parent`, which are directories, and
     /// the files next to them that record the use of an entry that does not
     /// exist.
-    fn add_level(&self, walk: &mut Walk, kind: Kind, parent: &Path) -> Result<(), CacheError> {
+    fn add_level(&self, walk: &mut Walk, kind: EntryKind, parent: &Path) -> Result<(), CacheError> {
         for (path, metadata) in children(parent)? {
             if metadata.is_dir() {
                 walk.entries.push(self.listed(kind, &path, &metadata)?);
@@ -282,10 +247,16 @@ impl Cache {
     }
 
     /// An entry with its last use and its size.
-    fn listed(&self, kind: Kind, path: &Path, metadata: &Metadata) -> Result<Listed, CacheError> {
-        let last_use = match kind {
-            Kind::Source | Kind::Build => Some(self.last_use(kind, path, metadata)?),
-            Kind::Manifest | Kind::Scan | Kind::Index => None,
+    fn listed(
+        &self,
+        kind: EntryKind,
+        path: &Path,
+        metadata: &Metadata,
+    ) -> Result<Listed, CacheError> {
+        let last_use = if kind.uses().is_empty() {
+            None
+        } else {
+            Some(self.last_use(kind, path, metadata)?)
         };
         Ok(Listed {
             kind,
@@ -303,18 +274,18 @@ impl Cache {
     /// the time of change of the entry itself.
     fn last_use(
         &self,
-        kind: Kind,
+        kind: EntryKind,
         path: &Path,
         metadata: &Metadata,
     ) -> Result<SystemTime, CacheError> {
         let mut times = Vec::new();
-        for suffix in kind.use_suffixes() {
-            let use_file = with_suffix(path, suffix);
+        for use_kind in kind.uses() {
+            let use_file = with_suffix(path, use_kind.suffix());
             if let Some(metadata) = metadata_if_exists(&use_file)? {
                 times.push(modified(&use_file, &metadata)?);
             }
         }
-        if kind == Kind::Build {
+        if kind == EntryKind::Build {
             let module = path
                 .parent()
                 .and_then(Path::file_name)
@@ -340,11 +311,11 @@ struct Walk {
 
 /// The entry that a file records the use of, if its name has the suffix of
 /// a use of `kind`.
-fn entry_of_use_file(kind: Kind, path: &Path) -> Option<PathBuf> {
+fn entry_of_use_file(kind: EntryKind, path: &Path) -> Option<PathBuf> {
     let name = path.file_name()?.to_str()?;
-    kind.use_suffixes()
+    kind.uses()
         .iter()
-        .find_map(|suffix| name.strip_suffix(suffix))
+        .find_map(|use_kind| name.strip_suffix(use_kind.suffix()))
         .filter(|entry| !entry.is_empty())
         .map(|entry| path.with_file_name(entry))
 }
@@ -447,11 +418,4 @@ fn io_error(operation: &'static str, path: &Path) -> impl FnOnce(io::Error) -> C
         }
         .into()
     }
-}
-
-/// A path with `suffix` added to its last part.
-fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
-    let mut path = OsString::from(path.as_os_str());
-    path.push(suffix);
-    PathBuf::from(path)
 }

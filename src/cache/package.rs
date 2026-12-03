@@ -12,7 +12,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use super::keys::RepoKey;
-use super::manifest::{Manifest, ManifestFile};
+use super::manifest::{Manifest, ManifestFile, root_dir};
 use super::{Cache, CacheError, Entry, Revision, Unversioned, Use};
 use crate::git::Git;
 use crate::manifest::configuration::{
@@ -234,7 +234,7 @@ impl Cache {
 
 /// Finds the package `name` in `manifest`, with its directory.
 fn find(manifest: &Manifest, name: &PackageName) -> Result<(PackagePath, Package), NotInVersion> {
-    let root = PackagePath::new(".").expect("`.` is a valid path");
+    let root = root_dir();
     let root_configuration = match parse(manifest.root(), &root) {
         Parsed::Missing => return Err(NotInVersion::NoRootFile),
         Parsed::Invalid(invalid) => return Err(NotInVersion::RootNotValid(invalid)),

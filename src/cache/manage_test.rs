@@ -4,8 +4,8 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::cache::keys::{PackageKey, RepoKey, ShortHash};
-use crate::cache::manage::{Kind, Listed};
-use crate::cache::{Cache, CacheError, Entry, Use};
+use crate::cache::manage::Listed;
+use crate::cache::{Cache, CacheError, Entry, EntryKind, Use};
 use crate::file_access;
 use crate::manifest::git_url::GitUrl;
 use crate::manifest::identifiers::{Commit, ModuleName, PackageName};
@@ -127,7 +127,7 @@ fn fill(cache: &Cache) -> Filled {
     Filled { now, library }
 }
 
-fn listed(kind: Kind, entry: &Entry, last_use: Option<SystemTime>, size: u64) -> Listed {
+fn listed(kind: EntryKind, entry: &Entry, last_use: Option<SystemTime>, size: u64) -> Listed {
     Listed {
         kind,
         path: entry.path().to_path_buf(),
@@ -140,13 +140,13 @@ fn listed(kind: Kind, entry: &Entry, last_use: Option<SystemTime>, size: u64) ->
 fn filled_entries(filled: &Filled) -> Vec<Listed> {
     let now = filled.now;
     vec![
-        listed(Kind::Source, &source(OLD), Some(now - 30 * DAY), 5),
-        listed(Kind::Build, &build(), Some(now - 5 * DAY), 12),
-        listed(Kind::Source, &source(NEW), Some(now - DAY), 7),
-        listed(Kind::Manifest, &manifest(), None, 3),
-        listed(Kind::Scan, &scan(), None, 10),
+        listed(EntryKind::Source, &source(OLD), Some(now - 30 * DAY), 5),
+        listed(EntryKind::Build, &build(), Some(now - 5 * DAY), 12),
+        listed(EntryKind::Source, &source(NEW), Some(now - DAY), 7),
+        listed(EntryKind::Manifest, &manifest(), None, 3),
+        listed(EntryKind::Scan, &scan(), None, 10),
         Listed {
-            kind: Kind::Index,
+            kind: EntryKind::Index,
             path: PathBuf::from("index"),
             last_use: None,
             size: 5,
@@ -191,7 +191,7 @@ fn the_last_access_of_a_module_library_is_a_use_of_its_build() {
             .entries()
             .unwrap()
             .into_iter()
-            .find(|entry| entry.kind == Kind::Build)
+            .find(|entry| entry.kind == EntryKind::Build)
             .unwrap()
             .last_use
     };
@@ -228,7 +228,7 @@ fn a_source_entry_used_only_to_check_module_clashes_counts_as_used() {
 #[test]
 fn unused_for_counts_whole_days() {
     let now = SystemTime::now();
-    let entry = |last_use| listed(Kind::Source, &source(OLD), last_use, 0);
+    let entry = |last_use| listed(EntryKind::Source, &source(OLD), last_use, 0);
     assert!(!entry(Some(now)).unused_for(0, now));
     assert!(entry(Some(now - DAY)).unused_for(0, now));
     assert!(!entry(Some(now - 10 * DAY)).unused_for(10, now));

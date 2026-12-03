@@ -408,19 +408,37 @@ fn check_location(path: &Path) -> Result<(), CacheError> {
 /// `src/<repo-key>/<commit>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
-    kind: EntryKind,
+    /// `None` for the file `version`, which is made like an entry.
+    kind: Option<EntryKind>,
     path: PathBuf,
 }
 
-/// The kinds of entries.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum EntryKind {
+/// The kinds of entries, in the order in which `knapsac cache list` shows
+/// the entries with the same last use, and those without one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum EntryKind {
+    /// `src/<repo-key>/<commit>`.
     Source,
-    Manifest,
-    Scan,
+    /// `build/<package-key>/<module>/<build-key>`.
     Build,
-    /// The file `version`, which is made like an entry.
-    Version,
+    /// `manifest/<repo-key>/<commit>`.
+    Manifest,
+    /// `scan/<package-key>/<commit>/<identity>.toml`.
+    Scan,
+    /// `index`, the copy of the package index.
+    Index,
+}
+
+impl EntryKind {
+    /// The uses that an entry of this kind records, each in a file next to
+    /// it.
+    pub fn uses(self) -> &'static [Use] {
+        match self {
+            EntryKind::Source => &[Use::Used],
+            EntryKind::Build => &[Use::Compiled, Use::Ran],
+            EntryKind::Manifest | EntryKind::Scan | EntryKind::Index => &[],
+        }
+    }
 }
 
 /// A file next to an entry that records a use of it (see "Layout" in
@@ -438,11 +456,12 @@ pub enum Use {
 }
 
 impl Use {
-    fn extension(self) -> &'static str {
+    /// The suffix that the name of the file adds to that of the entry.
+    fn suffix(self) -> &'static str {
         match self {
-            Use::Used => "used",
-            Use::Compiled => "compiled",
-            Use::Ran => "ran",
+            Use::Used => ".used",
+            Use::Compiled => ".compiled",
+            Use::Ran => ".ran",
         }
     }
 }
@@ -493,7 +512,7 @@ impl Entry {
 
     fn new<'a>(kind: EntryKind, parts: impl IntoIterator<Item = &'a str>) -> Self {
         Entry {
-            kind,
+            kind: Some(kind),
             path: parts.into_iter().collect(),
         }
     }
@@ -503,20 +522,9 @@ impl Entry {
         &self.path
     }
 
-    /// The uses that this kind of entry records.
+    /// The uses that this entry records.
     fn uses(&self) -> &'static [Use] {
-        match self.kind {
-            EntryKind::Source => &[Use::Used],
-            EntryKind::Build => &[Use::Compiled, Use::Ran],
-            EntryKind::Manifest | EntryKind::Scan | EntryKind::Version => &[],
-        }
-    }
-
-    /// The path relative to the cache of `<entry>` with `suffix` added.
-    fn with_suffix(&self, suffix: &str) -> PathBuf {
-        let mut path = OsString::from(self.path.as_os_str());
-        path.push(suffix);
-        PathBuf::from(path)
+        self.kind.map_or(&[], EntryKind::uses)
     }
 }
 
@@ -614,13 +622,13 @@ impl Cache {
     /// records [`Use::Used`], and only a build entry [`Use::Compiled`] and
     /// [`Use::Ran`].
     pub fn use_path(&self, entry: &Entry, kind: Use) -> PathBuf {
-        assert!(
-            entry.uses().contains(&kind),
-            "a {:?} entry does not record {kind:?}",
-            entry.kind
-        );
-        self.root
-            .join(entry.with_suffix(&format!(".{}", kind.extension())))
+        if !entry.uses().contains(&kind) {
+            match entry.kind {
+                Some(entry_kind) => panic!("a {entry_kind:?} entry does not record {kind:?}"),
+                None => panic!("`version` does not record {kind:?}"),
+            }
+        }
+        self.root.join(with_suffix(entry.path(), kind.suffix()))
     }
 
     /// Records a use of an entry, by setting the time of change of its file
@@ -638,8 +646,8 @@ impl Cache {
         let tmp = self.root.join("tmp");
         TmpPaths {
             entry: tmp.join(entry.path()),
-            git: tmp.join(entry.with_suffix(".git")),
-            cwd: tmp.join(entry.with_suffix(".cwd")),
+            git: tmp.join(with_suffix(entry.path(), ".git")),
+            cwd: tmp.join(with_suffix(entry.path(), ".cwd")),
         }
     }
 
@@ -673,7 +681,10 @@ impl Cache {
         if exists(&path)? {
             return Ok(path);
         }
-        let lock_path = self.root.join("locks").join(entry.with_suffix(".lock"));
+        let lock_path = self
+            .root
+            .join("locks")
+            .join(with_suffix(entry.path(), ".lock"));
         create_parent(&lock_path)?;
         let _lock = lock(&lock_path, Mode::Exclusive, activity, output)?;
         if exists(&path)? {
@@ -722,10 +733,10 @@ impl Cache {
     /// half written.
     fn check_format(&self, output: &Output) -> Result<(), CacheError> {
         let version = Entry {
-            kind: EntryKind::Version,
+            kind: None,
             path: PathBuf::from("version"),
         };
-        let path = self.make_entry(
+        self.make_entry(
             &version,
             "creates the cache",
             output,
@@ -736,7 +747,12 @@ impl Cache {
                 )?)
             },
         )?;
-        let contents = file_access::read(&path)?;
+        self.check_version()
+    }
+
+    /// Checks that the cache's `version` holds [`FORMAT`].
+    fn check_version(&self) -> Result<(), CacheError> {
+        let contents = file_access::read(&self.root.join("version"))?;
         let found = String::from_utf8_lossy(&contents);
         let found = found.strip_suffix('\n').unwrap_or(&found);
         if found == FORMAT {
@@ -768,12 +784,9 @@ enum RootKind {
 /// changing anything. Symbolic links in it are not followed, except for the
 /// location itself.
 fn root_kind(root: &Path) -> Result<RootKind, CacheError> {
-    match file_access::metadata(root) {
-        Err(FileAccessError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
-            return Ok(RootKind::MayBecomeCache);
-        }
-        result => result?,
-    };
+    if none_if_missing(file_access::metadata(root))?.is_none() {
+        return Ok(RootKind::MayBecomeCache);
+    }
     if exists(&root.join("version"))? {
         return Ok(RootKind::Cache);
     }
@@ -857,19 +870,21 @@ fn lock(path: &Path, mode: Mode, activity: &str, output: &Output) -> Result<File
 
 /// Whether a path exists, without following a symbolic link.
 fn exists(path: &Path) -> Result<bool, CacheError> {
-    match file_access::symlink_metadata(path) {
-        Ok(_) => Ok(true),
-        Err(FileAccessError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
-            Ok(false)
-        }
-        Err(error) => Err(error.into()),
-    }
+    Ok(metadata_if_exists(path)?.is_some())
 }
 
 /// The metadata of a path without following a symbolic link, or `None` if
 /// it does not exist.
 fn metadata_if_exists(path: &Path) -> Result<Option<Metadata>, CacheError> {
-    match file_access::symlink_metadata(path) {
+    none_if_missing(file_access::symlink_metadata(path))
+}
+
+/// The result of reading the metadata of a path, with `None` if the path
+/// does not exist.
+fn none_if_missing(
+    result: Result<Metadata, FileAccessError>,
+) -> Result<Option<Metadata>, CacheError> {
+    match result {
         Ok(metadata) => Ok(Some(metadata)),
         Err(FileAccessError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
             Ok(None)
@@ -880,14 +895,18 @@ fn metadata_if_exists(path: &Path) -> Result<Option<Metadata>, CacheError> {
 
 /// Removes a file or a directory with its contents, if it exists.
 fn remove(path: &Path) -> Result<(), CacheError> {
-    match file_access::symlink_metadata(path) {
-        Ok(metadata) if metadata.is_dir() => Ok(file_access::remove_dir_all(path)?),
-        Ok(_) => Ok(file_access::remove_file(path)?),
-        Err(FileAccessError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
-            Ok(())
-        }
-        Err(error) => Err(error.into()),
+    match metadata_if_exists(path)? {
+        Some(metadata) if metadata.is_dir() => Ok(file_access::remove_dir_all(path)?),
+        Some(_) => Ok(file_access::remove_file(path)?),
+        None => Ok(()),
     }
+}
+
+/// A path with `suffix` added to its last part.
+fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut path = OsString::from(path.as_os_str());
+    path.push(suffix);
+    PathBuf::from(path)
 }
 
 /// Creates the parent directory of a path, with its missing parents.

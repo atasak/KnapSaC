@@ -170,9 +170,15 @@ impl<'a> Git<'a> {
     /// version of `git` if this is the first call, and returns its standard
     /// output if it succeeds.
     pub fn run(&self, command: &mut Command) -> Result<String, GitError> {
+        self.run_bytes(command)
+            .map(|stdout| String::from_utf8_lossy(&stdout).into_owned())
+    }
+
+    /// As [`run`](Git::run), but returns the standard output as it is.
+    fn run_bytes(&self, command: &mut Command) -> Result<Vec<u8>, GitError> {
         self.check_version()?;
         self.output.running(command);
-        run_git(command)
+        run_git_bytes(command)
     }
 
     /// Runs `git --version` once, and checks that it is 2.24 or newer.
@@ -433,9 +439,7 @@ impl<'a> Git<'a> {
             .arg(git_dir_option(git_dir))
             .args(["cat-file", "-p"])
             .arg(format!("{commit}:{path}"));
-        self.check_version()?;
-        self.output.running(&command);
-        run_git_bytes(&mut command)
+        self.run_bytes(&mut command)
     }
 
     /// Fetches the commit `commit` of the repository at `url` into the bare

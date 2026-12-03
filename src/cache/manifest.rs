@@ -2,13 +2,12 @@
 //! "Reading the configuration of a version" in `doc/design/central-cache.md`).
 
 use std::collections::BTreeMap;
-use std::io;
 use std::path::{Path, PathBuf};
 
 use super::download::{check_commit, check_tag};
 use super::keys::RepoKey;
-use super::{Cache, CacheError, Entry, PartKind, Revision, Use, exists};
-use crate::file_access::{self, FileAccessError};
+use super::{Cache, CacheError, Entry, PartKind, Revision, Use, exists, metadata_if_exists};
+use crate::file_access;
 use crate::git::Git;
 use crate::manifest::configuration::{Configuration, FILE_NAME, PackagePath};
 use crate::manifest::git_url::GitUrl;
@@ -191,7 +190,7 @@ impl Cache {
 }
 
 /// The directory of the root `KnapSaC.toml`.
-fn root_dir() -> PackagePath {
+pub(super) fn root_dir() -> PackagePath {
     PackagePath::new(".").expect("`.` is a valid path")
 }
 
@@ -257,28 +256,23 @@ struct DirTree(PathBuf);
 
 impl Tree for DirTree {
     fn kind(&self, path: &PackagePath) -> Result<Kind, CacheError> {
-        match file_access::symlink_metadata(&path.in_dir(&self.0)) {
-            Ok(metadata) => {
-                let file_type = metadata.file_type();
-                Ok(if file_type.is_symlink() {
-                    Kind::Other(PartKind::SymbolicLink)
-                } else if file_type.is_dir() {
-                    if file_access::read_dir(&path.in_dir(&self.0))?.is_empty() {
-                        Kind::Other(PartKind::Submodule)
-                    } else {
-                        Kind::Directory
-                    }
-                } else if file_type.is_file() {
-                    Kind::File
-                } else {
-                    Kind::Other(PartKind::Other)
-                })
+        let Some(metadata) = metadata_if_exists(&path.in_dir(&self.0))? else {
+            return Ok(Kind::Missing);
+        };
+        let file_type = metadata.file_type();
+        Ok(if file_type.is_symlink() {
+            Kind::Other(PartKind::SymbolicLink)
+        } else if file_type.is_dir() {
+            if file_access::read_dir(&path.in_dir(&self.0))?.is_empty() {
+                Kind::Other(PartKind::Submodule)
+            } else {
+                Kind::Directory
             }
-            Err(FileAccessError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
-                Ok(Kind::Missing)
-            }
-            Err(error) => Err(error.into()),
-        }
+        } else if file_type.is_file() {
+            Kind::File
+        } else {
+            Kind::Other(PartKind::Other)
+        })
     }
 
     fn read(&self, path: &PackagePath) -> Result<Vec<u8>, CacheError> {

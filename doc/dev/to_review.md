@@ -447,6 +447,38 @@ instructions.
       `cache.lock`, `locks/version.lock` and `tmp/version` plus one other
       file (at the top, in `locks/` or in `tmp/`) is shown to be no cache
       too.
+- **13I13, less repetition in the cache.** Review finding R3, with no change
+  in behaviour. `manage::Kind` is gone: the public `cache::EntryKind`
+  (`Source`, `Build`, `Manifest`, `Scan`, `Index`, in the old order of
+  `Kind`) with `EntryKind::uses()` is the one table of kinds and their uses,
+  used by `Entry`, `use_path`, making an entry, listing and removing;
+  `Listed::kind` is an `EntryKind`. One private `with_suffix(path, suffix)`
+  and one `metadata_if_exists` in `src/cache/mod.rs`, on which `exists`,
+  `remove` and `DirTree::kind` in `manifest.rs` now build. One
+  `Cache::check_version` reads and checks `version`, for `Cache::open` and
+  `open_without_creating`. `package::find` uses `manifest::root_dir`
+  (now `pub(super)`). `Git::run` and `Git::read_file` build on a new private
+  `Git::run_bytes`. Check: the diff of the step's commit. Tests: only
+  `src/cache/manage_test.rs` changed, its import and `Kind::…` to
+  `EntryKind::…`, the moved type's new path and name; all other tests are
+  unchanged and pass. Small decisions:
+    - *The name `EntryKind`* for the public type, which was the private
+      enum's name in `cache`; plain `Kind` would be unclear next to
+      `PartKind` and `RootKind`. It is not in the design or the glossary.
+    - *The file `version`* has no kind: `Entry::kind` is an
+      `Option<EntryKind>`, `None` for `version`, so that the public enum has
+      no variant that only the cache itself uses. A use asked of it panics
+      with `` `version` does not record … `` (it never is asked).
+    - *`Use::extension` became `Use::suffix`*, with the dot (`.used`), so
+      that the use files and the other suffixes (`.git`, `.cwd`, `.lock`)
+      go through the same `with_suffix`.
+    - *A listed entry has a last use* exactly when its kind records uses
+      (`uses()` is not empty), instead of a second match on the kinds.
+    - *`root_kind`*, which follows a symbolic link at the location, shares
+      the test for a missing path through a private `none_if_missing`, which
+      `metadata_if_exists` also uses.
+    - *`Git::run_bytes` is private*, as `run_git_bytes` was; `run_git` stays
+      for the setup of tests and the version check.
 
 ## Review findings
 
