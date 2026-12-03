@@ -214,6 +214,6 @@ repositories, also as remotes, and a cache in a temporary directory.
   requirement in `Cargo.toml`. *Done when:* `Cargo.lock` has proptest 1.12.0
   and all checks pass.
 
-- [ ] **All checks** (*Procedures* in doc/dev/claude.md).
+- [x] **All checks** (*Procedures* in doc/dev/claude.md).
 
 - [ ] **Wrap-up** (*Procedures* in doc/dev/claude.md).
