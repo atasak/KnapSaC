@@ -26,7 +26,7 @@ or two sentences, in terms of what a user of KnapSaC or a developer now sees.
 Then give its points:
 
 - **To check:** what only the user can judge, and how to check it, such as a
-  command to run with a temporary registry (see [Tests](../claude.md#tests)).
+  command to run with `KNAPSAC_TEST_DIR` (see [Tests](../claude.md#tests)).
 - **Decisions to review:** what the step decided, why, and a recommendation to
   keep or change it. Always name changed or removed tests.
 - **Left undone:** a part of the *Done when* that is not met, and a check that

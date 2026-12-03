@@ -55,8 +55,12 @@ already decided:
   SaC does not support it. Windows users can use WSL.
 - **Checks:** `cargo build --locked` and `cargo test --locked` on both
   platforms. Links, the session start
-  hook's tests and the book only on Linux, with a fixed version of `mdbook`. Add
-  formatting, Clippy and API documentation once 3I4 is done.
+  hook's tests and the book only on Linux, with a fixed version of `mdbook`.
+  Also formatting, Clippy and API documentation.
+- **Minimum Rust version:** `Cargo.toml` says `rust-version = "1.85"`, but no
+  check builds with 1.85, and Cargo's resolver keeps dependencies at versions
+  that support it (`proptest` 1.12 needs 1.88). Add a build with that version,
+  or decide on another minimum.
 - **When:** every push to a branch, pull requests from forks, and manual starts.
   A newer push cancels the older run on the same branch, except on `main`.
 - **Rust:** the latest stable version, updated and printed in each run.

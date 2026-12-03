@@ -62,9 +62,10 @@ something outside the step?
       step to the phase file;
     - a public interface that differs from the step's plan;
     - a name that enters the design or the [glossary](../../glossary.md);
-    - a new dependency;
-    - a change to a format that is stored on disk, such as the registry, a
-      manifest or the cache;
+    - a new dependency that the step, the design or the
+      [conventions](../conventions.md) do not name;
+    - a change to a format that is stored on disk, such as `KnapSaC.lock`, the
+      package index or the cache;
     - a change to the checks on data from files, users or other programs;
     - a change to the command-line interface that the
       [design](../../design/command-line-interface.md) does not describe.

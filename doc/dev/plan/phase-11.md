@@ -79,7 +79,36 @@ one is missing.
   and makes a repository and a remote whose root Git finds, also in a
   documentation example that shows its import.
 
-- [ ] **Full review** (*Procedures* in doc/dev/claude.md).
+- [x] **Full review** (*Procedures* in doc/dev/claude.md).
+
+- [ ] 11I1: **Fixes from the full review** (3D11; after 3I7). The fixes R5, R6,
+  R8 and R9 of the full review, and the files around the checks:
+    - `FileAccessError::GitFailed` gets a message without `git`'s output, and
+      keeps the standard error as details that `report` in `main.rs` prints
+      indented, in the
+      [form of errors](../../design/command-line-interface.md#errors-and-warnings).
+      The error of `rename` names both paths.
+    - The three tests in `src/testing_test.rs` that use
+      `catch_unwind(...).is_err()` check the panic message ("is not a single
+      name", "already exists", "is not a relative path"), and
+      `a_file_path_with_dot_dot_is_refused_in_a_commit` checks
+      `dir.join("escape")`.
+    - `add_test_dir` refuses a temporary directory that is `/`, relative, or
+      the home directory or one of its parents, as
+      [the test directories](../../design/file-access.md#the-test-directories)
+      describe.
+    - `proptest` with `default-features = false, features = ["std", "bit-set"]`.
+    - The formatting check without `--all`, in
+      [all checks](../procedures/all-checks.md) and `dev/scripts/all_checks.py`.
+    - Stop tracking `.idea/knapsac.iml` and `.idea/modules.xml`, which RustRover
+      makes from `Cargo.toml`: uncomment `.idea/modules.xml` and `.idea/*.iml`
+      in `.gitignore`, and `git rm --cached` both files.
+
+  *Done when:* tests show that a failed `git` gives one `error:` line with its
+  output indented below it, that `rename` names both paths, that each panic test
+  fails for another panic, and that a `TMPDIR` of `/`, `.` and the home
+  directory is refused; `cargo tree -i tempfile` finds nothing; all checks pass;
+  and `git ls-files .idea` lists only `.idea/.gitignore` and `.idea/vcs.xml`.
 
 - [ ] **All checks** (*Procedures* in doc/dev/claude.md).
 

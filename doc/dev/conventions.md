@@ -71,7 +71,9 @@ Reviews check new and changed code against this page.
 - **Tests of `foo.rs` are in `foo_test.rs`** next to it. The parent module
   declares them with `#[cfg(test)] mod foo_test;`. They use the module's
   non-private interface. Do not split a test file by topic.
-- **Tests of the program are in `tests/`**, one file for each command. They run
+- **Tests of the program are in `tests/`**, one file for each command.
+  Behaviour of every call, such as the help and file access, has its own file
+  there too. They run
   the program that Cargo built (`CARGO_BIN_EXE_knapsac`), with
   `KNAPSAC_TEST_DIR` set to the test's `TestDir`.
 - **Each test uses its own `TestDir`**, also in documentation tests. It is a

@@ -40,6 +40,10 @@ of them.
   `KNAPSAC_TEST_DIR` when it starts, and adds it to the set. Without the
   variable, it stops with an error that says that this build only works in a
   test directory, and that a build for real use needs `real-directories`.
+  It does this before it reads the command line, so that no command line
+  reaches the library without a test directory. Without the variable, also
+  `--help` and a wrong command line give this error, with exit code 1 instead
+  of the usual 2 (see [exit codes](command-line-interface.md#exit-codes)).
 - **Tests** add the directory of each `TestDir` when it is created, and remove
   it when it is dropped. `TestDir` is in the library's module
   `knapsac::testing`, which only exists without the feature, so it reaches the
@@ -52,6 +56,12 @@ of them.
 - **A directory is only added if** it is absolute and exists, it is inside the
   system's temporary directory (`std::env::temp_dir`), and no Git repository
   contains it. Otherwise, the program stops, or the test panics.
+    - The temporary directory is `TMPDIR` when that is set. It is refused if it
+      is `/`, relative, or the home directory or one of its parents, so that a
+      wrong `TMPDIR` cannot make real directories count as temporary.
+    - A repository is found by looking for `.git`, a directory or a file, in
+      the directory and each parent, without running `git`. A bare repository
+      above the directory is not noticed.
 - **The set is global** rather than passed to each function, so that the code
   for real use and for tests is the same. Threads that KnapSaC starts, such as
   the [parallel calls of `sac2c`](building-and-running.md#in-parallel), use the

@@ -45,7 +45,8 @@ implementation steps are done. In Claude Code: `/full-review`.
 2. Add the user's items from *Manual code review* in
    [unplanned work](../unplanned-work.md#manual-code-review).
 3. Discuss them with the user, at most 5 at a time.
-4. When all are decided, plan them in one go:
+4. When all are decided, plan them in one go, in as few steps as makes sense
+   (see [Steps and phases](../claude.md#steps-and-phases)):
    - Work for this phase becomes steps between *Full review* and *All checks*.
      Each step names its findings. Anything that needs design first becomes a
      design step.

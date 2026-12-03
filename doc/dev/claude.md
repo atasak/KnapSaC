@@ -34,6 +34,11 @@ mean the user; "you" means the AI.
   completed without it. Changes and fixes to KnapSaC's code start in phase 11.
 - **Keep steps small.** A step is one coherent piece of work with its tests and
   documents. Split it if it turns out to need a decision.
+- **But do not make more steps than needed.** When planning, combine work that
+  changes the same code or documents, or that is too small to review on its
+  own, such as the fixes from a review, into one step. Keep work apart only if
+  one part needs the result or a decision of another first, or if together it
+  would be too much for one session.
 - **Stop after each step** for my review, unless I ask for several at once.
 - **Tick an implementation step as soon as it is done**, without waiting for my
   approval. If something is wrong, I untick it or we add another step.
@@ -74,7 +79,7 @@ Working in parallel sessions is **not** part of this workflow yet. See
 - **Ask at most 5 questions or decisions at a time**, each with a
   recommendation. This includes review findings.
 - **Describe the exact situation** when you raise a problem: the command, the
-  files and registry contents involved, what happens, why it is wrong, and how
+  files and their contents involved, what happens, why it is wrong, and how
   to check it.
 
 ## Documentation

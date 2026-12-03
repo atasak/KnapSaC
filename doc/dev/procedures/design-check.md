@@ -35,7 +35,8 @@ existing code and the phase's implementation steps. It looks for:
 2. Add the user's items from *Manual code review* in
    [unplanned work](../unplanned-work.md#manual-code-review).
 3. Discuss them with the user, at most 5 at a time.
-4. When all are decided, plan them:
+4. When all are decided, plan them, in as few steps as makes sense (see
+   [Steps and phases](../claude.md#steps-and-phases)):
    - Design changes become design steps before the check. Repeat the check for
      those steps when they are done.
    - Code changes become new or revised implementation steps.
