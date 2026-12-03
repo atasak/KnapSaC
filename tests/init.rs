@@ -85,7 +85,9 @@ fn init_makes_the_current_directory_into_a_project() {
         [".git", ".gitignore", "KnapSaC.toml", "src"]
     );
     assert_eq!(
-        file_access::git::repository_root(&project, &no_output()).unwrap(),
+        knapsac::git::Git::new(&no_output())
+            .repository_root(&project)
+            .unwrap(),
         Some(project.clone())
     );
 }
@@ -116,25 +118,28 @@ fn verbose_shows_the_calls_of_git() {
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     let stderr = stderr(&output);
     let lines: Vec<&str> = stderr.lines().collect();
-    assert_eq!(lines.len(), 3, "{stderr}");
-    // `matrix` does not exist yet, so Git searches from its parent.
+    assert_eq!(lines.len(), 4, "{stderr}");
+    // The version of `git` is checked once, before its first other call.
     assert!(lines[0].starts_with("Running git "), "{stderr}");
+    assert!(lines[0].ends_with(" --version"), "{stderr}");
+    // `matrix` does not exist yet, so Git searches from its parent.
+    assert!(lines[1].starts_with("Running git "), "{stderr}");
     assert!(
-        lines[0].ends_with(&format!(
+        lines[1].ends_with(&format!(
             " -C {} rev-parse --show-toplevel",
             dir.path().display()
         )),
         "{stderr}"
     );
-    assert!(lines[1].starts_with("Running git "), "{stderr}");
+    assert!(lines[2].starts_with("Running git "), "{stderr}");
     assert!(
-        lines[1].ends_with(&format!(
+        lines[2].ends_with(&format!(
             " init --quiet --end-of-options {}",
             dir.join("matrix").display()
         )),
         "{stderr}"
     );
-    assert!(lines[2].starts_with("Created package matrix "), "{stderr}");
+    assert!(lines[3].starts_with("Created package matrix "), "{stderr}");
 }
 
 #[test]
@@ -153,7 +158,9 @@ fn git_does_not_use_git_dir_and_git_work_tree_from_the_environment() {
         [".git", ".gitignore", "KnapSaC.toml", "src"]
     );
     assert_eq!(
-        file_access::git::repository_root(&project, &no_output()).unwrap(),
+        knapsac::git::Git::new(&no_output())
+            .repository_root(&project)
+            .unwrap(),
         Some(project.clone())
     );
     assert_eq!(names(&other), [".git", "README"]);

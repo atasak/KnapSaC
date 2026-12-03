@@ -40,7 +40,7 @@ repositories, also as remotes, and a cache in a temporary directory.
   `version` and a path with a space are refused, and that two spellings of one
   URL give the same key, also for an scp-like URL, whose key differs from
   that of the `ssh://` URL.
-- [ ] 13I2: **Listing versions** (10D4, 10D10, 10D21; after 13I1). Run `git` as described in
+- [x] 13I2: **Listing versions** (10D4, 10D10, 10D21; after 13I1). Run `git` as described in
   *Talking to Git*, with an error if it is not installed, and check
   `git --version` once before the first other call. Move `run_git` and the
   errors `GitMissing` and `GitFailed` from `knapsac::file_access::git` into a

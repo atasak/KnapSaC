@@ -3,7 +3,7 @@ use std::ffi::OsStr;
 use super::file_access_test::{Outside, assert_outside};
 use crate::file_access::FileAccessError;
 use crate::file_access::git::*;
-use crate::testing::{TestDir, no_output};
+use crate::testing::TestDir;
 
 #[test]
 fn remotes_that_are_not_local_are_refused() {
@@ -45,65 +45,21 @@ fn local_remotes_must_be_inside_a_test_directory() {
 #[test]
 fn git_leaves_out_the_user_s_configuration() {
     let dir = TestDir::new();
-    assert_eq!(repository_root(dir.path(), &no_output()).unwrap(), None);
-    let output = run_git(
-        git_command()
-            .env("GIT_CEILING_DIRECTORIES", dir.path())
-            .arg("-C")
-            .arg(dir.path())
-            .args(["config", "--list", "--show-scope"]),
-    )
-    .unwrap();
+    let mut command = git_command();
+    let resolved = limit_repository_search(&mut command, dir.path()).unwrap();
+    assert_eq!(resolved, dir.path());
+    let output = command
+        .arg("-C")
+        .arg(dir.path())
+        .args(["config", "--list", "--show-scope"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
     // Only the settings of KnapSaC's command line are left.
     assert_eq!(
-        output,
+        String::from_utf8(output.stdout).unwrap(),
         "command\tprotocol.allow=never\ncommand\tprotocol.file.allow=always\n"
     );
-}
-
-#[test]
-fn git_finds_the_repository_root_inside_the_test_directory() {
-    let dir = TestDir::new();
-    let plain = dir.dir("plain");
-    assert_eq!(repository_root(&plain, &no_output()).unwrap(), None);
-    let repository = dir.repository(
-        "repository",
-        &[("src/main.sac", "int main() { return 0; }\n")],
-    );
-    let sub = repository.join("src");
-    assert_eq!(
-        repository_root(&sub, &no_output()).unwrap(),
-        Some(repository.clone())
-    );
-    assert_eq!(
-        repository_root(&repository, &no_output()).unwrap(),
-        Some(repository)
-    );
-}
-
-#[test]
-fn a_failed_git_command_is_an_error_with_its_output() {
-    let dir = TestDir::new();
-    let result = run_git(
-        git_command()
-            .arg("--git-dir")
-            .arg(dir.join("missing"))
-            .args(["rev-parse", "HEAD"]),
-    );
-    let error = result.unwrap_err();
-    let message = error.to_string();
-    assert!(!message.contains('\n'), "{message}");
-    match &error {
-        FileAccessError::GitFailed { stderr, .. } => {
-            assert!(!stderr.is_empty());
-            assert!(
-                !message.contains(stderr.lines().next().unwrap()),
-                "{message}"
-            );
-            assert_eq!(error.details(), stderr.lines().collect::<Vec<_>>());
-        }
-        other => panic!("{other:?}"),
-    }
 }
 
 #[test]

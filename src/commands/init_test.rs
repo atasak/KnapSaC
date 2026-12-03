@@ -55,7 +55,8 @@ fn names(dir: &Path) -> Vec<String> {
 }
 
 fn is_repository_root(dir: &Path) -> bool {
-    file_access::git::repository_root(dir, &no_output())
+    crate::git::Git::new(&no_output())
+        .repository_root(dir)
         .unwrap()
         .as_deref()
         == Some(dir)
@@ -437,7 +438,9 @@ fn no_git_makes_no_repository_and_no_gitignore() {
     run(&options).unwrap();
     assert_eq!(names(&dir), ["KnapSaC.toml", "src"]);
     assert_eq!(
-        file_access::git::repository_root(&dir, &no_output()).unwrap(),
+        crate::git::Git::new(&no_output())
+            .repository_root(&dir)
+            .unwrap(),
         None
     );
 }
@@ -462,7 +465,9 @@ fn a_failed_git_init_undoes_everything_but_keeps_an_existing_git() {
         return;
     }
     assert_eq!(
-        file_access::git::repository_root(&dir, &no_output()).unwrap(),
+        crate::git::Git::new(&no_output())
+            .repository_root(&dir)
+            .unwrap(),
         None
     );
     let options = InitOptions {
@@ -471,10 +476,7 @@ fn a_failed_git_init_undoes_everything_but_keeps_an_existing_git() {
     };
     let error = run(&options).unwrap_err();
     assert!(
-        matches!(
-            error,
-            InitError::FileAccess(FileAccessError::GitFailed { .. })
-        ),
+        matches!(error, InitError::Git(crate::git::GitError::Failed { .. })),
         "{error:?}"
     );
     assert_eq!(names(&dir), [".git", ".gitignore", "src"]);

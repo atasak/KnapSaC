@@ -10,8 +10,8 @@
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
-use crate::file_access::git::{git_command, run_git};
 use crate::file_access::{self, FileAccessError};
+use crate::git::{Git, GitError};
 use crate::manifest::configuration::FILE_NAME;
 use crate::manifest::identifiers::{IdentifierError, ModuleName, PackageName};
 use crate::output::Output;
@@ -67,9 +67,12 @@ pub enum InitError {
     /// The answer to the question cannot be read.
     #[error("cannot read the answer to the question")]
     Question(#[source] io::Error),
-    /// An operation on a file or `git` failed.
+    /// An operation on a file failed.
     #[error(transparent)]
     FileAccess(#[from] FileAccessError),
+    /// A call of `git` failed.
+    #[error(transparent)]
+    Git(#[from] GitError),
 }
 
 impl InitError {
@@ -83,7 +86,7 @@ impl InitError {
             InitError::NotEmpty { .. } => {
                 vec!["To add the project to it without asking, use `--existing-project`."]
             }
-            InitError::FileAccess(error) => error.details(),
+            InitError::Git(error) => error.details(),
             _ => Vec::new(),
         }
     }
@@ -152,7 +155,8 @@ pub fn init(
         Some(name) => name.clone(),
         None => default_name(dir)?,
     };
-    let plan = Plan::check(options, &name, output)?;
+    let git = Git::new(output);
+    let plan = Plan::check(options, &name, &git)?;
     if !plan.empty && !options.existing_project {
         let yes = match ask {
             None => return Err(InitError::NotEmpty { dir: dir.clone() }),
@@ -163,7 +167,7 @@ pub fn init(
         }
     }
     let mut undo = Undo::default();
-    match plan.carry_out(&name, options, output, &mut undo) {
+    match plan.carry_out(&name, options, &git, &mut undo) {
         Ok(()) => {
             let kind = if options.lib { "library" } else { "executable" };
             output.status(
@@ -305,11 +309,7 @@ struct Plan {
 
 impl Plan {
     /// Checks the directory and Git, without changing anything.
-    fn check(
-        options: &InitOptions,
-        name: &PackageName,
-        output: &Output,
-    ) -> Result<Plan, InitError> {
+    fn check(options: &InitOptions, name: &PackageName, git: &Git<'_>) -> Result<Plan, InitError> {
         let dir = &options.dir;
         let mut missing = Vec::new();
         let mut existing = dir.as_path();
@@ -361,7 +361,7 @@ impl Plan {
             plan.empty = file_access::read_dir(dir)?.is_empty();
         }
         if options.git {
-            plan.git_init = file_access::git::repository_root(existing, output)?.is_none();
+            plan.git_init = git.repository_root(existing)?.is_none();
         }
         Ok(plan)
     }
@@ -373,7 +373,7 @@ impl Plan {
         &self,
         name: &PackageName,
         options: &InitOptions,
-        output: &Output,
+        git: &Git<'_>,
         undo: &mut Undo,
     ) -> Result<(), InitError> {
         let dir = &options.dir;
@@ -425,12 +425,11 @@ impl Plan {
                 undo.git_dir = Some(dir.join(".git"));
             }
             file_access::check_path(dir)?;
-            let mut command = git_command();
+            let mut command = git.command();
             command
                 .args(["init", "--quiet", "--end-of-options"])
                 .arg(dir);
-            output.running(&command);
-            run_git(&mut command)?;
+            git.run(&mut command)?;
         }
         Ok(())
     }

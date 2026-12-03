@@ -35,7 +35,7 @@ impl ProjectError {
             ProjectError::NotFound { .. } => {
                 vec!["To make this directory into a new project, run `knapsac init`."]
             }
-            ProjectError::FileAccess(error) => error.details(),
+            ProjectError::FileAccess(_) => Vec::new(),
         }
     }
 }

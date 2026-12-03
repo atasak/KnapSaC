@@ -45,15 +45,19 @@ Reviews check new and changed code against this page.
   uses the layers before it, in this order:
     1. `output`: the messages of every command.
     2. `file_access`: [restricted file access](../design/file-access.md), with
-       `file_access::git` for the environment of `git` and the check of a
-       remote, and the guard against the feature in a test build.
+       `file_access::git` for the environment of `git`, the check of a remote
+       and the limits of the search for a repository, and the guard against
+       the feature in a test build.
     3. `manifest`: reading and writing `KnapSaC.toml` and `KnapSaC.lock`, and
        the identifiers and Git URLs in them.
-    4. `project`: finding the project, and the modules of its packages
+    4. `git`: [running `git`](../design/central-cache.md#talking-to-git),
+       with its own error, for the URLs that `manifest` checks. The cache, the
+       index and building use it.
+    5. `project`: finding the project, and the modules of its packages
        (`project::library`).
-    5. The areas, such as `sac2c` and the cache, each with its own module.
-    6. `commands`: one module for each command, such as `commands::init`.
-    7. The program, `src/main.rs`.
+    6. The areas, such as `sac2c` and the cache, each with its own module.
+    7. `commands`: one module for each command, such as `commands::init`.
+    8. The program, `src/main.rs`.
 - **`testing` is outside the layers.** It holds the help for tests, which may
   use every layer. No other module uses it, except in tests.
 - **Every item has one path.** A module does not re-export the items of

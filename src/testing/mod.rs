@@ -20,10 +20,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::{env, process};
 
-use crate::file_access::{
-    self,
-    git::{git_command, run_git},
-};
+use crate::file_access::{self, git::git_command};
+use crate::git::{Git, run_git};
 
 /// The name and e-mail address of the commits that [`TestDir`] makes.
 const AUTHOR: [&str; 4] = [
@@ -46,7 +44,8 @@ const AUTHOR: [&str; 4] = [
 /// let dir = TestDir::new();
 /// let repository = dir.repository("package", &[("README", "A package\n")]);
 /// let output = knapsac::testing::no_output();
-/// let root = knapsac::file_access::git::repository_root(&repository, &output).unwrap();
+/// let git = knapsac::git::Git::new(&output);
+/// let root = git.repository_root(&repository).unwrap();
 /// assert_eq!(root, Some(repository));
 /// ```
 #[derive(Debug)]
@@ -138,7 +137,7 @@ impl TestDir {
         let path = self.dir(name);
         init(&path, false);
         assert_eq!(
-            expect(file_access::git::repository_root(&path, &no_output())),
+            expect(Git::new(&no_output()).repository_root(&path)),
             Some(path.clone()),
             "test setup: Git finds another repository root"
         );
@@ -170,6 +169,24 @@ impl TestDir {
         expect(file_access::remove_dir_all(&work_tree));
         expect(file_access::remove_file(&path.join("index")));
         path
+    }
+
+    /// Tags the commit `HEAD` of the repository `git_dir` (the `.git` of a
+    /// [`repository`](TestDir::repository), or a
+    /// [`bare_remote`](TestDir::bare_remote)) as `name`: an annotated tag
+    /// with a message if `annotated`, else a lightweight one.
+    pub fn tag(&self, git_dir: &Path, name: &str, annotated: bool) {
+        expect(file_access::check_path(git_dir));
+        let mut command = git_command();
+        command
+            .arg("--git-dir")
+            .arg(git_dir)
+            .args(AUTHOR)
+            .arg("tag");
+        if annotated {
+            command.args(["--annotate", "--message", "Test tag"]);
+        }
+        expect(run_git(command.args(["--end-of-options", name, "HEAD"])));
     }
 }
 
@@ -228,7 +245,7 @@ pub fn no_output() -> crate::output::Output {
     crate::output::Output::to_writer(crate::output::Verbosity::Quiet, false, Box::new(io::sink()))
 }
 
-fn expect<T>(result: Result<T, file_access::FileAccessError>) -> T {
+fn expect<T, E: std::fmt::Display>(result: Result<T, E>) -> T {
     result.unwrap_or_else(|error| panic!("test setup: {error}"))
 }
 

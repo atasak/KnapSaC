@@ -9,12 +9,15 @@
 //! module [`testing`] helps tests to make them.
 //!
 //! The modules are layers, and each uses only the layers before it:
-//! [`output`], [`file_access`], [`manifest`], [`project`], the areas such as
-//! [`sac2c`] and [`cache`], and [`commands`].
+//! [`output`], [`file_access`], [`manifest`], [`git`], [`project`], the areas
+//! such as [`sac2c`] and [`cache`], and [`commands`].
 
 pub mod cache;
 pub mod commands;
 pub mod file_access;
+pub mod git;
+#[cfg(test)]
+mod git_test;
 pub mod manifest;
 pub mod output;
 #[cfg(test)]
@@ -37,9 +40,12 @@ pub enum Error {
     #[error(transparent)]
     Configuration(#[from] manifest::configuration::ConfigurationError),
     /// An error of [restricted file access](file_access), or of an operation
-    /// on files or `git`.
+    /// on files.
     #[error(transparent)]
     FileAccess(#[from] file_access::FileAccessError),
+    /// An error of running `git`.
+    #[error(transparent)]
+    Git(#[from] git::GitError),
     /// An error of `knapsac init`.
     #[error(transparent)]
     Init(#[from] commands::init::InitError),
@@ -62,13 +68,11 @@ impl Error {
     /// causes, such as the output of a failed command.
     pub fn details(&self) -> Vec<&str> {
         match self {
-            Error::Configuration(manifest::configuration::ConfigurationError::FileAccess(
-                error,
-            ))
-            | Error::Library(project::library::LibraryError::FileAccess(error))
-            | Error::Cache(cache::CacheError::FileAccess(error))
-            | Error::FileAccess(error) => error.details(),
-            Error::Cache(_) | Error::Configuration(_) | Error::Library(_) => Vec::new(),
+            Error::Cache(_)
+            | Error::Configuration(_)
+            | Error::FileAccess(_)
+            | Error::Library(_) => Vec::new(),
+            Error::Git(error) => error.details(),
             Error::Init(error) => error.details(),
             Error::LockFile(error) => error.details(),
             Error::Project(error) => error.details(),

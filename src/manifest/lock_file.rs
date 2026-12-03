@@ -188,9 +188,8 @@ impl LockFileError {
     /// that cannot be read, the suggestion to remove it.
     pub fn details(&self) -> Vec<&str> {
         match self {
-            LockFileError::FileAccess(error) => error.details(),
             LockFileError::Syntax { .. } | LockFileError::Invalid { .. } => vec![REMOVE],
-            LockFileError::Format { .. } => Vec::new(),
+            LockFileError::FileAccess(_) | LockFileError::Format { .. } => Vec::new(),
         }
     }
 }

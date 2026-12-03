@@ -10,7 +10,7 @@
 //! the file system says about files outside the test directories, and cannot
 //! write.
 //!
-//! The functions in [`git`] that run `git` leave out the user's Git
+//! The commands of [`git::git_command`] leave out the user's Git
 //! configuration, and [`git::check_remote`] only accepts local remotes inside
 //! a test directory.
 //!
@@ -38,8 +38,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 #[cfg(not(feature = "real-directories"))]
 pub const WARNING: &str = "warning: this KnapSaC is built without `real-directories` and only uses files in KNAPSAC_TEST_DIR; see doc/design/file-access.md in KnapSaC's repository";
 
-/// An error of restricted file access, or of an operation on files or `git`
-/// that the checks allowed.
+/// An error of restricted file access, or of an operation on files that the
+/// checks allowed.
 #[derive(Debug, thiserror::Error)]
 pub enum FileAccessError {
     /// The program was started without `KNAPSAC_TEST_DIR`.
@@ -89,20 +89,6 @@ pub enum FileAccessError {
         #[source]
         source: io::Error,
     },
-    /// The `git` program cannot be started.
-    #[error("cannot run `git`, which KnapSaC needs")]
-    GitMissing(#[source] io::Error),
-    /// A `git` command failed. Its standard error is not in the message, but
-    /// in the [details](FileAccessError::details).
-    #[error("`{command}` failed ({status})")]
-    GitFailed {
-        /// The command with its arguments.
-        command: String,
-        /// How `git` exited.
-        status: std::process::ExitStatus,
-        /// What `git` wrote on standard error.
-        stderr: String,
-    },
     /// Renaming a file or directory failed.
     #[error("cannot rename `{}` to `{}`", from.display(), to.display())]
     Rename {
@@ -114,18 +100,6 @@ pub enum FileAccessError {
         #[source]
         source: io::Error,
     },
-}
-
-impl FileAccessError {
-    /// The lines that the program prints below the `error:` line, before the
-    /// causes: the standard error of a failed `git` command, and nothing for
-    /// the other errors.
-    pub fn details(&self) -> Vec<&str> {
-        match self {
-            FileAccessError::GitFailed { stderr, .. } => stderr.lines().collect(),
-            _ => Vec::new(),
-        }
-    }
 }
 
 /// Why a directory cannot be a test directory.

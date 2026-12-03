@@ -107,6 +107,61 @@ instructions.
       for let chains and `as_chunks`; `file_access::git::local_remote_path`
       now uses a let chain (no change in behaviour).
 
+- **13I2, listing versions.** New layer `knapsac::git` (`src/git.rs`, after
+  `manifest`, in the conventions and `lib.rs`): `GitError` (`Missing`,
+  `Failed`, `TooOld`, `UnexpectedOutput`, `FileAccess`) in
+  `knapsac::Error::Git`; `Git`, the `git` of one command, with `command`,
+  `run` (checks `git --version` once before its first other call),
+  `repository_root` and `list_tags`, which returns `Tag { name: RefName,
+  commit: Commit }` sorted by name; and `run_git`, which no longer is in
+  `file_access`. `FileAccessError` loses `GitMissing`, `GitFailed` and
+  `details()`. `knapsac init` now runs `git` through `Git`. Check:
+  `src/git.rs`, `src/git_test.rs` (12 tests, among them the stand-in `git`
+  that logs its calls), and `src/file_access/git.rs`. Small decisions:
+    - *`repository_root` moved to `Git`*, because it runs `git` and gives
+      `Missing` and `Failed`, which a module of `file_access` can no longer
+      make. Its file-access parts stay as `file_access::git::
+      limit_repository_search` (resolves the directory, sets
+      `GIT_CEILING_DIRECTORIES`) and `check_repository_root`
+      (`RepositoryOutside`).
+    - *`git_command_with(program)`* in `file_access::git` makes the command
+      for another program than `git`; `git_command()` stays for `git`. A
+      stand-in is given with `Git::with_program`, so tests never change
+      `PATH`.
+    - *`Git::command` adds the settings of "Talking to Git"*:
+      `-c core.autocrlf=false -c core.eol=lf -c submodule.recurse=false`,
+      `GIT_LFS_SKIP_SMUDGE=1`, and `GIT_TERMINAL_PROMPT=0` unless
+      `with_terminal(true)` (default: no terminal; no command lists tags yet,
+      so `main.rs` does not set it).
+    - *`ls-remote` gets `--git-dir=/dev/null`*, which is no repository, so
+      that `git` does not use the repository (and its settings, such as
+      `insteadOf`) of the directory that KnapSaC runs in, following "every
+      command gets an explicit `--git-dir`". Git then runs without a
+      repository (checked with Git 2.56.1).
+    - *The version check* accepts `git version <major>.<minor>` with any
+      suffix, as the design says; one variant `TooOld` with the design's
+      message also covers output that is not a version. It is printed with
+      `--verbose`, like every call. A number too large for `u64` counts as
+      new enough.
+    - *A line of `ls-remote` that is not `<commit>\trefs/tags/<tag>[^{}]`*,
+      with a valid commit and ref name, is the error `UnexpectedOutput`,
+      rather than being skipped.
+    - *Variant names* `GitError::Missing` and `GitError::Failed` instead of
+      `GitMissing` and `GitFailed`.
+    - *Refused URLs:* `list_tags` takes a `GitUrl`, so a refused form cannot
+      reach `git`. The test checks each form's `Refusal` and that the
+      stand-in never ran, and also that a non-local URL and a path outside
+      the test directories are refused by `check_remote` before the version
+      check.
+    - *`TestDir::tag`* makes a lightweight or annotated tag of `HEAD`.
+  Changed tests: `verbose_shows_the_calls_of_git` in `tests/init.rs` expects
+  4 lines, the first `git --version` (the design requires the check). The
+  tests of the repository root and of a failed command moved from
+  `file_access/git_test.rs` to `git_test.rs`, using `Git`;
+  `git_leaves_out_the_user_s_configuration` now runs `git_command` directly
+  with `limit_repository_search`, since `file_access` cannot use `run_git`.
+  Other tests only changed their paths.
+
 ## Review findings
 
 Findings from the current design check or full review.
