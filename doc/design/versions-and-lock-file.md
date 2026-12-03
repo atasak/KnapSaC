@@ -120,7 +120,10 @@ name: the index, one Git repository, or one path.
   in the tree with a local copy that has a fix, as Cargo's `[patch]` does.
 - **Otherwise, all declarations of a name must agree.** Two path dependencies
   of the project that give different sources, or two packages from the index or
-  Git that do, are an [error](#another-source).
+  Git that do, are an [error](#another-source). KnapSaC finds it after
+  choosing the versions, when the result has two sources for one name, and
+  does not try other versions to avoid it, as for a
+  [module clash](#a-module-in-two-packages).
 - **Two declarations with the same normalized URL** (see
   [the central cache](central-cache.md#keys)) are the same source. A package
   from the index is the same source as a Git dependency on the URL that the
@@ -269,8 +272,13 @@ or through other packages:
 - **The highest version that fits all requirements** is chosen for each
   package. If that leads to a conflict further on, KnapSaC tries other versions
   (backtracking). It uses an algorithm like PubGrub, which explains a conflict
-  as a chain of reasons, as in the [examples](#conflicts). The design of the
-  code chooses the crate.
+  as a chain of reasons, as in the [examples](#conflicts). The
+  [conventions](../dev/conventions.md#the-crate) name the crate.
+- **A version that is not valid is skipped before it is tried**, with its
+  warning, such as a tag whose commit has no `KnapSaC.toml` or does not
+  contain the package. It never appears in a conflict report.
+- **Two tags of one version on different commits** are an
+  [error](#versions-are-tags) only when KnapSaC tries that version.
 - **Locked versions are preferred.** A package that is in the lock file keeps
   its version and commit as long as it fits, also when newer versions exist.
 - **The dependencies of each version** come from its `KnapSaC.toml`. To read

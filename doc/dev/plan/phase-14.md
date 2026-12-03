@@ -6,7 +6,7 @@ for PubGrub, which 14D1 makes.
 
 - [x] **Design steps** (*Steps and phases* in doc/dev/claude.md).
 
-- [ ] 14D1: **The PubGrub crate** (10D5, 3D8). Choose the crate that chooses
+- [x] 14D1: **The PubGrub crate** (10D5, 3D8). Choose the crate that chooses
   versions, and check that it can give the conflict reports of the
   [design](../../design/versions-and-lock-file.md#conflicts), or how KnapSaC
   turns its reports into them. Record the choice in the
@@ -19,11 +19,15 @@ for PubGrub, which 14D1 makes.
   of a package from its tags, with both forms of tags, and the warnings and
   errors of the design for tags that are not versions of it. Choose one version
   of each package that fits all requirements, the highest first, with Cargo's
-  meaning of requirements and pre-releases, and backtracking. Read the
+  meaning of requirements and pre-releases, and backtracking, with `pubgrub`
+  as the [conventions](../conventions.md#the-crate) describe: packages by
+  name and source, requirements as sets of known versions, and skipped
+  versions, tag errors and locked versions in `choose_version`. Read the
   dependencies of each version from its manifest entry, only for the versions
-  that are tried. Apply the rules for sources: the project decides, and the
-  warning for requirements that are not checked. Report conflicts as in the
-  design's examples. *Done when:* tests with local repositories show each
+  that are tried. Apply the rules for sources: the project decides, the
+  warning for requirements that are not checked, and two sources for one name
+  found in the result. Report conflicts as in the design's examples, with
+  KnapSaC's own walk of the `DerivationTree`. *Done when:* tests with local repositories show each
   example of a conflict in the design except module clashes, a choice that needs
   backtracking, a pre-release that is chosen only when required, a skipped
   version without a `KnapSaC.toml` with its warning, a `v<version>` tag of

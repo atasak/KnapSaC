@@ -34,6 +34,31 @@ Reviews check new and changed code against this page.
   `toml_edit` only writes each string, quoted and escaped.
 - **The keys of the central cache use SHA-256 from `sha2`**, without its
   default features.
+- **Versions are chosen with `pubgrub`**, the Rust implementation of PubGrub
+  that uv uses and that is meant to replace Cargo's resolver. It gives a
+  conflict as a `DerivationTree`, the chain of reasons that the
+  [conflict reports](../design/versions-and-lock-file.md#conflicts) need.
+  `resolvo`, a SAT solver, was not chosen, because its reports have their own
+  form, which is harder to turn into the design's. It is used like this:
+    - **A package is its name and its source.** Versions are
+      `semver::Version`, and sets of versions are `Ranges<semver::Version>`.
+    - **A requirement becomes the set of the package's known versions that
+      `VersionReq::matches` accepts**, so that pre-releases follow `semver`'s
+      rule exactly, which intervals cannot express. So the versions of a
+      dependency are listed before its requirement is converted.
+    - **`choose_version` goes through the known versions in the set**, the
+      locked version first if it is in the set, then from the highest down. It
+      reads the manifest entry of each one, skips a version that is not valid
+      with its warning, and returns an error for two tags of one version on
+      different commits. `pubgrub` never sees a skipped version.
+    - **KnapSaC writes the reports itself.** It calls `collapse_no_versions`
+      and walks the tree, instead of using `DefaultStringReporter`. The text of
+      each requirement comes from a table that `get_dependencies` fills, and a
+      set of versions on the depending side is printed from the known versions
+      in it, such as `1.2.0 to 1.4.1`.
+    - **Two sources for one name are found after choosing**, by two packages
+      with the same name in the result, as described in
+      [where a package comes from](../design/versions-and-lock-file.md#where-a-package-comes-from).
 - **`knapsac::testing` adds no dependencies.** `TestDir` makes its directory
   with `std`, and runs `git` with the same code as the rest of KnapSaC. A
   library that only tests use, such as `proptest`, is a development dependency.
