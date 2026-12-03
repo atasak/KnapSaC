@@ -4,7 +4,7 @@ This phase reads and writes `KnapSaC.toml` and `KnapSaC.lock`. It has no design
 steps or design check, because [phase 10](../done/phase-10.md) designs it. The steps are a
 starting point, which phase 10 revises. It adds a *Done when* to each step.
 
-- [ ] 12I1: **The configuration file** (10D3, 10D5, 10D9, 10D10, 10D18, 10D19,
+- [x] 12I1: **The configuration file** (10D3, 10D5, 10D9, 10D10, 10D18, 10D19,
   10D21, 3D8; after 3I4, 3I8, 3I7).
   Read `KnapSaC.toml` into a data model, with `[package]`, `[packages]`,
   `[library]` with `dirs` as a string or a list, `[[executable]]` with its `profile`, `[profile.<name>]` and the

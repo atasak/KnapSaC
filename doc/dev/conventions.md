@@ -20,6 +20,12 @@ Reviews check new and changed code against this page.
   would then build `knapsac` twice for its unit tests, each copy with its own
   [set of test directories](../design/file-access.md#the-test-directories), and
   `TestDir` would fill the wrong one.
+- **`KnapSaC.toml` and `KnapSaC.lock` are read and written with `toml_edit`**,
+  without `serde`. `toml_edit::Document::parse` keeps the position of every
+  key and value, and KnapSaC walks the document itself, so that every error
+  has KnapSaC's own wording, with the line and the field. The same crate keeps
+  comments and layout when a file is changed, which commands such as `add` and
+  `remove` need (see [unplanned work](unplanned-work.md#later-features)).
 - **`knapsac::testing` adds no dependencies.** `TestDir` makes its directory
   with `std`, and runs `git` with the same code as the rest of KnapSaC. A
   library that only tests use, such as `proptest`, is a development dependency.

@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 clap = { version = "4.6.10", features = ["derive"] }
 thiserror = "2.0.21"
+toml_edit = "0.25.15"
 
 [dev-dependencies]
 # Without the default features, which pull in `rusty-fork`, `tempfile` and

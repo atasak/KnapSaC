@@ -9,6 +9,82 @@ instructions.
 Steps that the user asked to review together: what each one did, what to check,
 any decisions, and anything left undone.
 
+### 12I1: the configuration file
+
+**What it did.** `KnapSaC.toml` is read with `toml_edit` 0.25.15 (your
+decision; named with its reason in the conventions under *The crate*), and
+the library's modules are found on disk. New library modules:
+
+- `knapsac::configuration`: `Configuration::read` and `::parse`, the data
+  model (`Configuration`, `Package`, `Library`, `Executable`, `Profile`,
+  `Dependency`, `GitReference`, `PackagePath`), `ConfigurationError`
+  (`Syntax`, `Invalid` with path, line, field and `Problem`) and `FILE_NAME`,
+  which `project.rs` now uses.
+- `knapsac::identifiers`: `PackageName`, `ExecutableName`, `ProfileName`,
+  `ModuleName`, `Commit` (made lowercase) and `RefName` (the rules of
+  `git check-ref-format`), with `IdentifierError`. 12I2 can use them.
+- `knapsac::git_url`: `GitUrl` with the five checks of the design, and
+  `GitUrlError` with a `Refusal`.
+- `knapsac::library::find_modules`, with `LibraryError`: the flat set of
+  modules, and the checks of each executable's `main`.
+
+Tests: `src/configuration_test.rs`, `src/identifiers_test.rs`,
+`src/git_url_test.rs`, `src/library_test.rs`, with property tests that
+reading any text, and any mix of pieces of a `KnapSaC.toml`, never panics.
+No existing test was changed or removed.
+
+**What to check.** `cargo test`; the error texts, for example:
+
+```text
+error: `/p/KnapSaC.toml`, line 9: invalid `dependencies.fft.git`
+  the URL `ext::sh` is refused
+  it has the form `ext::<address>`, for which `git` runs a helper program
+```
+
+**Small decisions.**
+
+- The form of an error: `` `<path>`, line <n>: invalid `<field>` `` with the
+  broken rule as its cause, and `` `<path>`, line <n>: this is not valid TOML:
+  <message> `` for a syntax error. The field is dotted
+  (`dependencies.fft.git`, `profile.fast.sac2c`), without an index for an
+  entry of a list (`executable.main`, `library.dirs`). A missing field gets
+  the line of its table.
+- `toml_edit` with its default features (`parse`, `display`); `display` is for
+  12I2 and later edits. Other forms of the same TOML are accepted, such as
+  `package = { … }`, `executable = [{ … }]` and dotted keys.
+- A file without `[package]` may only have `[packages]`, as the design says;
+  `[library]`, `[[executable]]`, `[profile]` or `[dependencies]` without it are
+  an error. An empty file reads as a file that describes no package; there is
+  no rule against it, and a command that needs the package reports it.
+- A profile called `exec` is refused, since profile names follow "the rules for
+  package names", which include `exec`.
+- Version requirements are kept as text; version resolution (phase 14) parses
+  them. The rule that only the project and its path dependencies may have path,
+  branch or `rev` dependencies needs to know where a file comes from; 13I4
+  applies it.
+- Paths in the package (`dirs`, `main`, `[packages]`) leave out `.` and empty
+  parts, so `./src/` is `src` and `.` is the package itself; overlap compares
+  whole parts (`src` and `src2` do not overlap). A `[packages]` directory must
+  not be the root. `relative-path` must not start with `/`, `absolute-path`
+  must, and neither may be empty.
+- A directory in `dirs` inside `target/` or `.git/` (such as `target/debug`)
+  is refused too, not only one that is or contains them, because it would
+  take in built files. A `.git` file, as in a worktree, counts.
+- `find_modules` also checks each `main`: no symbolic link on its way, a
+  regular file (a missing `main` is a file-access error), and not one of the
+  library's modules. The package directory itself may be reached through a
+  link.
+- URLs: a scheme is compared without case (`HTTPS://` is allowed, as the keys
+  lowercase it); a `<transport>::` is found as `git` does
+  (`is_urlschemechar`); an IPv6 host in `[…]` may hold hexadecimal digits, `:`
+  and `.`.
+- A ref name may start with `-`, as `git check-ref-format` allows; it is only
+  used after `refs/heads/` or `refs/tags/`.
+- The FIFO in the test is made with the `mkfifo` program, since `std` has no
+  call for it and `libc` is not a dependency.
+
+**Left undone.** Nothing of the step.
+
 ### 12I4: the rules of every command
 
 **What it did.** The program now has the global options `--quiet`,

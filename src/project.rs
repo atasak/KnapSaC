@@ -3,10 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::configuration::FILE_NAME;
 use crate::file_access::{self, FileAccessError};
-
-/// The name of the configuration file, which marks a project's directory.
-const CONFIGURATION_FILE: &str = "KnapSaC.toml";
 
 /// An error of finding the project.
 #[derive(Debug, thiserror::Error)]
@@ -53,7 +51,7 @@ impl ProjectError {
 /// ```
 pub fn find_project(current_dir: &Path) -> Result<PathBuf, ProjectError> {
     for (index, dir) in current_dir.ancestors().enumerate() {
-        match file_access::exists(&dir.join(CONFIGURATION_FILE)) {
+        match file_access::exists(&dir.join(FILE_NAME)) {
             Ok(true) => return Ok(dir.to_path_buf()),
             Ok(false) => {}
             // A parent outside the test directories ends the search.

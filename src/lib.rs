@@ -8,9 +8,21 @@
 //! `real-directories`, it only allows files in test directories, and the
 //! module [`testing`] helps tests to make them.
 
+pub mod configuration;
+#[cfg(test)]
+mod configuration_test;
 pub mod file_access;
 #[cfg(test)]
 mod file_access_test;
+pub mod git_url;
+#[cfg(test)]
+mod git_url_test;
+pub mod identifiers;
+#[cfg(test)]
+mod identifiers_test;
+pub mod library;
+#[cfg(test)]
+mod library_test;
 pub mod output;
 #[cfg(test)]
 mod output_test;
@@ -34,10 +46,16 @@ mod testing_test;
 /// contains.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// An error of reading `KnapSaC.toml`.
+    #[error(transparent)]
+    Configuration(#[from] configuration::ConfigurationError),
     /// An error of [restricted file access](file_access), or of an operation
     /// on files or `git`.
     #[error(transparent)]
     FileAccess(#[from] file_access::FileAccessError),
+    /// An error of finding a package's modules.
+    #[error(transparent)]
+    Library(#[from] library::LibraryError),
     /// An error of finding the project.
     #[error(transparent)]
     Project(#[from] project::ProjectError),
@@ -51,7 +69,10 @@ impl Error {
     /// causes, such as the output of a failed command.
     pub fn details(&self) -> Vec<&str> {
         match self {
-            Error::FileAccess(error) => error.details(),
+            Error::Configuration(configuration::ConfigurationError::FileAccess(error))
+            | Error::Library(library::LibraryError::FileAccess(error))
+            | Error::FileAccess(error) => error.details(),
+            Error::Configuration(_) | Error::Library(_) => Vec::new(),
             Error::Project(error) => error.details(),
             Error::Sac2c(error) => error.details(),
         }
