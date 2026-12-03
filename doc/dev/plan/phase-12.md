@@ -145,5 +145,7 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   names profiles, and all existing tests still pass after the code is moved.
 
 - [ ] **All checks** (*Procedures* in doc/dev/claude.md).
+  Also build with Rust 1.85, the minimum version, which 12I5 could not try
+  because no 1.85 toolchain was installed. Installing it is approved.
 
 - [ ] **Wrap-up** (*Procedures* in doc/dev/claude.md).

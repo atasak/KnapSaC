@@ -26,7 +26,7 @@ Open points of phase 12's steps. Their small decisions were approved.
   (`ignore_to_value_close` in `toml_parser`'s `parser/document.rs`). 1.1.7 also
   limits the depth of dotted keys, which `toml_edit` already limited.
   `toml_edit` 0.25.21 and `toml_parser` 1.1.7 both have `rust-version = "1.85"`;
-  no 1.85 toolchain is installed, so the build was not tried with it.
+  no 1.85 toolchain is installed, so the build with it is part of *All checks*.
 - **12I6, safe files, paths and Git in `init`** (findings R1, R2, R10).
     - *Files:* new `file_access::create_new`, which opens with
       `OpenOptions::create_new` (so it never follows a symbolic link) and, if
@@ -49,7 +49,7 @@ Open points of phase 12's steps. Their small decisions were approved.
       `GIT_NAMESPACE`), removed in every build, and `TEST_GIT_VARIABLES`
       (`GIT_CEILING_DIRECTORIES`, `GIT_DISCOVERY_ACROSS_FILESYSTEM` and the
       `GIT_CONFIG*` ones), removed only without the feature, since the design
-      uses the user's configuration in real use. Check this split.
+      uses the user's configuration in real use. This split is approved.
     - *Verbose:* `file_access::repository_root(dir, output)` now takes an
       `&Output` and prints `Running git … -C <dir> rev-parse --show-toplevel`.
       New `testing::no_output()`, a quiet `Output` for tests; every existing
@@ -74,8 +74,8 @@ Open points of phase 12's steps. Their small decisions were approved.
       the line of `package` (1 if there is none); `UnknownDependency(name)`
       on the line of the name in `dependencies`. The names in `dependencies`
       are checked after every entry is read, in the order of the file, and
-      before the check for a missing project. Check the fields named for the
-      first two, since the design only says "names the package and the field".
+      before the check for a missing project. The fields named for the first
+      two are approved.
     - *`[packages]`:* `configuration::Problem::OwnPackage(name)` on the line of
       `packages.<name>`. `[packages]` is now read after `[package]`, so in a
       file with errors in both, the one in `[package]` comes first.
