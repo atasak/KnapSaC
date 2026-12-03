@@ -110,6 +110,6 @@ one is missing.
   directory is refused; `cargo tree -i tempfile` finds nothing; all checks pass;
   and `git ls-files .idea` lists only `.idea/.gitignore` and `.idea/vcs.xml`.
 
-- [ ] **All checks** (*Procedures* in doc/dev/claude.md).
+- [x] **All checks** (*Procedures* in doc/dev/claude.md).
 
 - [ ] **Wrap-up** (*Procedures* in doc/dev/claude.md).
