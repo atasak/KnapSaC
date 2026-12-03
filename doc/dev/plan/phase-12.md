@@ -77,7 +77,7 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   subdirectory and its absence gives the error that suggests `knapsac init`,
   that `knapsac` without a command and an unknown option exit with 2, and that
   an error exits with 1.
-- [ ] 12I3: **`knapsac init`** (10D3, 10D16, 10D18, 3D11; after 12I1, 12I4, 3I7). Make a directory into
+- [x] 12I3: **`knapsac init`** (10D3, 10D16, 10D18, 3D11; after 12I1, 12I4, 3I7). Make a directory into
   a new project, as the
   [design](../../design/configuration-file.md#knapsac-init) describes: its
   options, the files with and without `--lib`, with `[library]` and

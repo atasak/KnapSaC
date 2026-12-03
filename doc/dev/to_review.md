@@ -221,6 +221,86 @@ it; this version reads format 1 `` (no suggestion).
 - An interrupted write is tested by stopping after the crate-private first
   half, `LockFile::write_temporary`.
 
+### 12I3: `knapsac init`
+
+**What it did.** The first command. New library module `knapsac::init`:
+`init(&InitOptions, Option<Ask>, &Output)`, `InitOptions` (`dir`, `name`,
+`lib`, `git`, `existing_project`), `Ask` (the question, `None` without a
+terminal), `module_name` (CamelCase), and `InitError` (`InvalidName`,
+`NotADirectory`, `AlreadyAPackage`, `Exists`, `NotEmpty`, `Cancelled`,
+`Question`, `FileAccess`) with its suggestions. `knapsac::Error` has a new
+variant `Init`. `main.rs` has the command `init` with its five options, and
+asks on the terminal. `init` checks everything first, then creates the
+missing directories, `src/`, `KnapSaC.toml`, the source file and
+`.gitignore`, and runs `git init` last; after a failure it undoes this.
+
+Tests: `src/init_test.rs` (22 tests: both kinds of project, read back with
+`Configuration::read` and `find_modules`, missing parents, empty and
+non-empty directories with both answers, a failed question and
+`--existing-project`, no terminal, an existing `KnapSaC.toml`,
+`src/main.sac`, `src/MyMatrix.sac` and `src/`, a file `src`, a path through
+a file, a working tree, invalid names and `exec`, `.gitignore` in six forms ×
+with `git init`, in a working tree and with `--no-git`, and a failed
+`git init` on a read-only, empty `.git`, which is kept) and `tests/init.rs`
+(9 tests of the program: the status line, `--path`, `--lib`, `--quiet`,
+`--verbose`, no terminal, `--name` and directory names, the help, and a failed
+`git init` with a fake `git` that makes `.git` and fails, both in a new
+directory with missing parents and in an existing one with `.gitignore`,
+`notes.txt` and `src/`). No existing test was changed or removed.
+
+**What to check.** `cargo test`; the messages, for example:
+
+```text
+Created package matrix (executable) in /p/matrix
+error: `/p/matrix` is not empty, and there is no terminal to ask whether to add the project to it
+  To add the project to it without asking, use `--existing-project`.
+error: the name of the directory `/p/My Project` is not a valid package name
+  To give the package another name, use `--name <name>`.
+  `My Project` is not a valid name: a name consists of …
+```
+
+**Small decisions.**
+
+- **Answering no is an error** (exit code 1): "cancelled, because `<dir>` is
+  not empty; nothing was changed". The design only says that it cancels.
+- **The status line** `Created package <name> (executable|library) in <dir>`;
+  the design names none for `init`.
+- **The question** goes to standard error: `` `<dir>` is not empty. Add the
+  project to it? [y/N] ``. Only `y` and `yes`, in any case, mean yes; an empty
+  line or the end of input is no. There is a terminal when standard input is
+  one.
+- **An invalid `--name`**, also `exec`, is a wrong argument and exits with 2
+  through `clap`, as the design's exit codes say for an invalid argument. An
+  invalid name of the directory exits with 1 and suggests `--name`.
+- **Every check comes before the question**, so the user is not asked and
+  then refused: `KnapSaC.toml`, the source file, reading `.gitignore`, and
+  Git. Two failures that `create_dir` would also give are reported before
+  anything changes: a `src` that is not a directory, and a `--path` through a
+  file (`` `<path>` is not a directory ``).
+- **`.gitignore` is written before `git init`**, so that `git init` comes
+  last, and a failed `git init` gives `.gitignore` its old contents back.
+  `/target/` counts as present only as an exact line (a trailing `\r` is
+  ignored); `target/` does not count. A missing newline at the end is added
+  first.
+- **The default name** is the base name of the path after removing `.` and
+  `..` as text, so `--path sub/..` gives the current directory's name.
+- **What cannot be undone** is printed as a warning, ``while undoing `init`:
+  cannot remove …``, with its cause, after which the error follows.
+- The test of a read-only `.git` prints "skipped" and passes when it runs as
+  root, where permissions do not stop `git`.
+
+**Left for later, please decide.**
+
+- `--verbose` shows `git init`, but not the `git rev-parse --show-toplevel`
+  that `file_access::repository_root` runs to look for a working tree, because
+  that function has no `Output`. The design says that `--verbose` shows every
+  call of `git`. Recommend: give `repository_root` the `Output` in the step
+  that next changes it, or now in a small step.
+- A `.git` file that points nowhere, a bare repository or a `.git` directory
+  as `--path` make `git rev-parse` fail with another error than "not a git
+  repository", so `init` stops with that `git` error before it changes
+  anything. That seems right, but the design does not say it.
+
 ## Review findings
 
 Findings from the current design check or full review.

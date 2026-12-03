@@ -3,11 +3,13 @@
 
 use std::error::Error as _;
 use std::ffi::OsString;
-use std::io::IsTerminal;
-use std::path::PathBuf;
+use std::io::{IsTerminal, Write as _};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
+use knapsac::identifiers::PackageName;
+use knapsac::init::{Ask, InitOptions, init};
 use knapsac::output::{ColorChoice, Output, Verbosity};
 
 /// A package manager and build system for Single Assignment C (SaC).
@@ -48,7 +50,31 @@ enum Color {
 
 /// The commands. Each one comes in its own step of the implementation plan.
 #[derive(Subcommand)]
-enum Command {}
+enum Command {
+    /// Make a directory into a new project
+    Init(InitArgs),
+}
+
+/// The options of `knapsac init` (see `doc/design/configuration-file.md`).
+#[derive(Args)]
+struct InitArgs {
+    /// The project's directory, created if it does not exist [default: the
+    /// current directory]
+    #[arg(long, value_name = "DIR")]
+    path: Option<PathBuf>,
+    /// The package's name [default: the base name of the project's directory]
+    #[arg(long, value_name = "NAME")]
+    name: Option<PackageName>,
+    /// Create a library instead of an executable
+    #[arg(long)]
+    lib: bool,
+    /// Do not run `git init`
+    #[arg(long)]
+    no_git: bool,
+    /// Add the project to a directory that is not empty, without asking
+    #[arg(long)]
+    existing_project: bool,
+}
 
 /// The exit code of an error.
 const ERROR: u8 = 1;
@@ -120,10 +146,6 @@ impl Context {
     }
 
     /// The directory that the program runs in.
-    #[expect(
-        dead_code,
-        reason = "the commands that use it come in their own steps, from 12I3 on"
-    )]
     fn current_dir() -> Result<PathBuf, knapsac::Error> {
         std::env::current_dir().map_err(|source| {
             knapsac::file_access::FileAccessError::Io {
@@ -162,12 +184,42 @@ impl Context {
 }
 
 /// Runs a command.
-#[expect(
-    unused_variables,
-    reason = "there are no commands yet; the first one comes in 12I3"
-)]
 fn run(command: Command, context: &Context) -> Result<(), knapsac::Error> {
-    match command {}
+    match command {
+        Command::Init(args) => {
+            let current_dir = Context::current_dir()?;
+            let options = InitOptions {
+                dir: match args.path {
+                    Some(path) => current_dir.join(path),
+                    None => current_dir,
+                },
+                name: args.name,
+                lib: args.lib,
+                git: !args.no_git,
+                existing_project: args.existing_project,
+            };
+            let mut ask = ask_on_terminal;
+            let ask: Option<Ask<'_>> = std::io::stdin().is_terminal().then_some(&mut ask);
+            init(&options, ask, &context.output)?;
+            Ok(())
+        }
+    }
+}
+
+/// Asks on the terminal whether to add the project to a directory that is not
+/// empty. Only `y` and `yes` mean yes, in any case.
+fn ask_on_terminal(dir: &Path) -> std::io::Result<bool> {
+    let mut stderr = std::io::stderr();
+    write!(
+        stderr,
+        "`{}` is not empty. Add the project to it? [y/N] ",
+        dir.display()
+    )?;
+    stderr.flush()?;
+    let mut answer = String::new();
+    std::io::stdin().read_line(&mut answer)?;
+    let answer = answer.trim().to_ascii_lowercase();
+    Ok(answer == "y" || answer == "yes")
 }
 
 /// Prints an error in the form of the design: the `error:` line, followed by

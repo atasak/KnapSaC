@@ -20,6 +20,9 @@ mod git_url_test;
 pub mod identifiers;
 #[cfg(test)]
 mod identifiers_test;
+pub mod init;
+#[cfg(test)]
+mod init_test;
 pub mod library;
 #[cfg(test)]
 mod library_test;
@@ -56,6 +59,9 @@ pub enum Error {
     /// on files or `git`.
     #[error(transparent)]
     FileAccess(#[from] file_access::FileAccessError),
+    /// An error of `knapsac init`.
+    #[error(transparent)]
+    Init(#[from] init::InitError),
     /// An error of finding a package's modules.
     #[error(transparent)]
     Library(#[from] library::LibraryError),
@@ -79,6 +85,7 @@ impl Error {
             | Error::Library(library::LibraryError::FileAccess(error))
             | Error::FileAccess(error) => error.details(),
             Error::Configuration(_) | Error::Library(_) => Vec::new(),
+            Error::Init(error) => error.details(),
             Error::LockFile(error) => error.details(),
             Error::Project(error) => error.details(),
             Error::Sac2c(error) => error.details(),
