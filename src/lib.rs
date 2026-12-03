@@ -7,49 +7,23 @@
 //! Messages go through [`output`]. Every operation on files goes through [`file_access`]. Without the feature
 //! `real-directories`, it only allows files in test directories, and the
 //! module [`testing`] helps tests to make them.
+//!
+//! The modules are layers, and each uses only the layers before it:
+//! [`output`], [`file_access`], [`manifest`], [`project`], the areas such as
+//! [`sac2c`], and [`commands`].
 
-pub mod configuration;
-#[cfg(test)]
-mod configuration_test;
+pub mod commands;
 pub mod file_access;
-#[cfg(test)]
-mod file_access_test;
-pub mod git_url;
-#[cfg(test)]
-mod git_url_test;
-pub mod identifiers;
-#[cfg(test)]
-mod identifiers_test;
-pub mod init;
-#[cfg(test)]
-mod init_test;
-pub mod library;
-#[cfg(test)]
-mod library_test;
-pub mod lock_file;
-#[cfg(test)]
-mod lock_file_test;
+pub mod manifest;
 pub mod output;
 #[cfg(test)]
 mod output_test;
 pub mod project;
-#[cfg(test)]
-mod project_test;
-#[cfg(test)]
-mod proptest_config;
-#[cfg(test)]
-mod proptest_config_test;
-mod real_directories_guard;
 pub mod sac2c;
 #[cfg(test)]
 mod sac2c_test;
 #[cfg(not(feature = "real-directories"))]
 pub mod testing;
-#[cfg(test)]
-mod testing_test;
-mod toml_reading;
-#[cfg(test)]
-mod toml_reading_test;
 
 /// An error of the library. Each area has its own error type, which a variant
 /// contains.
@@ -57,20 +31,20 @@ mod toml_reading_test;
 pub enum Error {
     /// An error of reading `KnapSaC.toml`.
     #[error(transparent)]
-    Configuration(#[from] configuration::ConfigurationError),
+    Configuration(#[from] manifest::configuration::ConfigurationError),
     /// An error of [restricted file access](file_access), or of an operation
     /// on files or `git`.
     #[error(transparent)]
     FileAccess(#[from] file_access::FileAccessError),
     /// An error of `knapsac init`.
     #[error(transparent)]
-    Init(#[from] init::InitError),
+    Init(#[from] commands::init::InitError),
     /// An error of finding a package's modules.
     #[error(transparent)]
-    Library(#[from] library::LibraryError),
+    Library(#[from] project::library::LibraryError),
     /// An error of reading or writing `KnapSaC.lock`.
     #[error(transparent)]
-    LockFile(#[from] lock_file::LockFileError),
+    LockFile(#[from] manifest::lock_file::LockFileError),
     /// An error of finding the project.
     #[error(transparent)]
     Project(#[from] project::ProjectError),
@@ -84,8 +58,10 @@ impl Error {
     /// causes, such as the output of a failed command.
     pub fn details(&self) -> Vec<&str> {
         match self {
-            Error::Configuration(configuration::ConfigurationError::FileAccess(error))
-            | Error::Library(library::LibraryError::FileAccess(error))
+            Error::Configuration(manifest::configuration::ConfigurationError::FileAccess(
+                error,
+            ))
+            | Error::Library(project::library::LibraryError::FileAccess(error))
             | Error::FileAccess(error) => error.details(),
             Error::Configuration(_) | Error::Library(_) => Vec::new(),
             Error::Init(error) => error.details(),

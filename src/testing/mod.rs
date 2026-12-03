@@ -3,7 +3,15 @@
 //! This module only exists without the feature `real-directories`, so builds
 //! for real use do not contain it. Unit tests, documentation tests and the
 //! tests of the program in `tests/` can all use it. A failed step of the setup
-//! panics, so that the test stops before it can do anything else.
+//! panics, so that the test stops before it can do anything else. Unit tests
+//! also have `proptest_config`, the shared configuration of the property tests.
+
+#[cfg(test)]
+pub(crate) mod proptest_config;
+#[cfg(test)]
+mod proptest_config_test;
+#[cfg(test)]
+mod testing_test;
 
 use std::fs;
 use std::io::{self, Write};
@@ -12,7 +20,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::{env, process};
 
-use crate::file_access::{self, git_command, run_git};
+use crate::file_access::{
+    self,
+    git::{git_command, run_git},
+};
 
 /// The name and e-mail address of the commits that [`TestDir`] makes.
 const AUTHOR: [&str; 4] = [
@@ -35,7 +46,7 @@ const AUTHOR: [&str; 4] = [
 /// let dir = TestDir::new();
 /// let repository = dir.repository("package", &[("README", "A package\n")]);
 /// let output = knapsac::testing::no_output();
-/// let root = knapsac::file_access::repository_root(&repository, &output).unwrap();
+/// let root = knapsac::file_access::git::repository_root(&repository, &output).unwrap();
 /// assert_eq!(root, Some(repository));
 /// ```
 #[derive(Debug)]
@@ -127,7 +138,7 @@ impl TestDir {
         let path = self.dir(name);
         init(&path, false);
         assert_eq!(
-            expect(file_access::repository_root(&path, &no_output())),
+            expect(file_access::git::repository_root(&path, &no_output())),
             Some(path.clone()),
             "test setup: Git finds another repository root"
         );

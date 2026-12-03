@@ -19,11 +19,11 @@ use std::path::{Path, PathBuf};
 use semver::Version;
 use toml_edit::{Document, Item, Key, TableLike, Value};
 
-use crate::configuration::{PackagePath, PathProblem, dependency_path_problem};
 use crate::file_access::{self, FileAccessError};
-use crate::git_url::{GitUrl, GitUrlError};
-use crate::identifiers::{Commit, IdentifierError, PackageName, RefName};
-use crate::toml_reading::{self, describe, describe_value};
+use crate::manifest::configuration::{PackagePath, PathProblem, dependency_path_problem};
+use crate::manifest::git_url::{GitUrl, GitUrlError};
+use crate::manifest::identifiers::{Commit, IdentifierError, PackageName, RefName};
+use crate::manifest::toml_reading::{self, describe, describe_value};
 
 /// The name of the lock file, next to the project's `KnapSaC.toml`.
 pub const FILE_NAME: &str = "KnapSaC.lock";
@@ -327,7 +327,7 @@ impl LockFile {
     /// Reads and checks a `KnapSaC.lock`, or gives `None` if there is none.
     ///
     /// ```
-    /// use knapsac::lock_file::LockFile;
+    /// use knapsac::manifest::lock_file::LockFile;
     /// use knapsac::testing::TestDir;
     ///
     /// let dir = TestDir::new();
@@ -370,7 +370,7 @@ impl LockFile {
     /// ```
     /// use std::path::Path;
     ///
-    /// use knapsac::lock_file::LockFile;
+    /// use knapsac::manifest::lock_file::LockFile;
     ///
     /// let text = "# Written by KnapSaC. Do not edit.\nversion = 1\n\n[[package]]\nname = \"bench\"\ndependencies = []\n";
     /// let lock_file = LockFile::parse(text, Path::new("KnapSaC.lock")).unwrap();
@@ -419,8 +419,8 @@ impl LockFile {
     /// followed.
     ///
     /// ```
-    /// use knapsac::lock_file::{LockFile, LockedPackage, PackageKind};
-    /// use knapsac::identifiers::PackageName;
+    /// use knapsac::manifest::lock_file::{LockFile, LockedPackage, PackageKind};
+    /// use knapsac::manifest::identifiers::PackageName;
     /// use knapsac::testing::TestDir;
     ///
     /// let dir = TestDir::new();

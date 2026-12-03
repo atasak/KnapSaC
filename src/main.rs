@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
-use knapsac::identifiers::PackageName;
-use knapsac::init::{Ask, InitOptions, init};
+use knapsac::commands::init::{Ask, InitOptions, init};
+use knapsac::manifest::identifiers::PackageName;
 use knapsac::output::{ColorChoice, Output, Verbosity};
 
 /// A package manager and build system for Single Assignment C (SaC).

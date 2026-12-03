@@ -1,7 +1,7 @@
 //! The shared configuration of the property tests.
 //!
 //! Every property test uses it, with
-//! `#![proptest_config(crate::proptest_config::config())]` at the start of its
+//! `#![proptest_config(crate::testing::proptest_config::config())]` at the start of its
 //! `proptest!` block.
 
 use proptest::test_runner::Config;

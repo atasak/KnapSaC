@@ -1,4 +1,4 @@
-use knapsac::file_access::{git_command, run_git};
+use knapsac::file_access::git::{git_command, run_git};
 use knapsac::output::{Output, Verbosity};
 use knapsac::project::find_project;
 use knapsac::testing::{OutputBuffer, TestDir};

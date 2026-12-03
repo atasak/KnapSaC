@@ -1,6 +1,6 @@
 use proptest::prelude::*;
 
-use crate::git_url::{GitUrl, Refusal};
+use crate::manifest::git_url::{GitUrl, Refusal};
 
 fn refusal(url: &str) -> Refusal {
     let error = GitUrl::new(url).unwrap_err();
@@ -102,7 +102,7 @@ fn the_error_names_the_url_and_the_reason() {
 }
 
 proptest! {
-    #![proptest_config(crate::proptest_config::config())]
+    #![proptest_config(crate::testing::proptest_config::config())]
 
     #[test]
     fn checking_any_url_never_panics(url in ".*") {

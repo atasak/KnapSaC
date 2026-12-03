@@ -2,7 +2,7 @@
 //!
 //! [`Configuration::read`] reads the file and checks every rule that the
 //! file alone decides. The rules that depend on the files on disk, such as
-//! the library's modules, are checked by [`crate::library::find_modules`].
+//! the library's modules, are checked by [`crate::project::library::find_modules`].
 //!
 //! The file is parsed with `toml_edit`, which keeps the position of every key
 //! and value, and walked here, so that each error names the line and the
@@ -15,11 +15,11 @@ use std::path::{Path, PathBuf};
 use toml_edit::{Document, Item, Key, Table, TableLike, Value};
 
 use crate::file_access::{self, FileAccessError};
-use crate::git_url::{GitUrl, GitUrlError};
-use crate::identifiers::{
+use crate::manifest::git_url::{GitUrl, GitUrlError};
+use crate::manifest::identifiers::{
     Commit, ExecutableName, IdentifierError, PackageName, ProfileName, RefName,
 };
-use crate::toml_reading::{self, describe, describe_value};
+use crate::manifest::toml_reading::{self, describe, describe_value};
 
 /// The name of the configuration file.
 pub const FILE_NAME: &str = "KnapSaC.toml";
@@ -364,7 +364,7 @@ impl Configuration {
     /// Reads and checks a `KnapSaC.toml`.
     ///
     /// ```
-    /// use knapsac::configuration::Configuration;
+    /// use knapsac::manifest::configuration::Configuration;
     /// use knapsac::testing::TestDir;
     ///
     /// let dir = TestDir::new();

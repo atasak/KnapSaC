@@ -1,6 +1,6 @@
 use proptest::prelude::*;
 
-use crate::identifiers::{
+use crate::manifest::identifiers::{
     Commit, ExecutableName, IdentifierError, ModuleName, PackageName, ProfileName, RefName,
 };
 
@@ -178,7 +178,7 @@ fn the_errors_explain_the_rules() {
 }
 
 proptest! {
-    #![proptest_config(crate::proptest_config::config())]
+    #![proptest_config(crate::testing::proptest_config::config())]
 
     #[test]
     fn checking_any_identifier_never_panics(text in ".*") {

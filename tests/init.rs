@@ -85,7 +85,7 @@ fn init_makes_the_current_directory_into_a_project() {
         [".git", ".gitignore", "KnapSaC.toml", "src"]
     );
     assert_eq!(
-        file_access::repository_root(&project, &no_output()).unwrap(),
+        file_access::git::repository_root(&project, &no_output()).unwrap(),
         Some(project.clone())
     );
 }
@@ -153,7 +153,7 @@ fn git_does_not_use_git_dir_and_git_work_tree_from_the_environment() {
         [".git", ".gitignore", "KnapSaC.toml", "src"]
     );
     assert_eq!(
-        file_access::repository_root(&project, &no_output()).unwrap(),
+        file_access::git::repository_root(&project, &no_output()).unwrap(),
         Some(project.clone())
     );
     assert_eq!(names(&other), [".git", "README"]);

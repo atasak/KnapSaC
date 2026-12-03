@@ -2,12 +2,12 @@ use std::path::{Path, PathBuf};
 
 use proptest::prelude::*;
 
-use crate::configuration::{
+use crate::file_access::FileAccessError;
+use crate::manifest::configuration::{
     Configuration, ConfigurationError, Dependency, GitReference, PackagePath, PathProblem, Problem,
 };
-use crate::file_access::FileAccessError;
-use crate::git_url::Refusal;
-use crate::identifiers::{Commit, IdentifierError, PackageName, ProfileName, RefName};
+use crate::manifest::git_url::Refusal;
+use crate::manifest::identifiers::{Commit, IdentifierError, PackageName, ProfileName, RefName};
 use crate::testing::TestDir;
 
 const PATH: &str = "/project/KnapSaC.toml";
@@ -17,7 +17,7 @@ fn parse(text: &str) -> Result<Configuration, ConfigurationError> {
 }
 
 /// The package of a file that must be valid.
-fn package(text: &str) -> crate::configuration::Package {
+fn package(text: &str) -> crate::manifest::configuration::Package {
     parse(text)
         .unwrap_or_else(|error| panic!("{error}: {error:?}"))
         .package
@@ -1073,7 +1073,7 @@ const PIECES: &[&str] = &[
 ];
 
 proptest! {
-    #![proptest_config(crate::proptest_config::config())]
+    #![proptest_config(crate::testing::proptest_config::config())]
 
     #[test]
     fn reading_any_text_never_panics(text in ".*") {

@@ -5,7 +5,7 @@ This phase downloads versions of packages into the
 check, because [phase 10](../done/phase-10.md) designs it. Tests only use temporary local
 repositories, also as remotes, and a cache in a temporary directory.
 
-- [ ] 13I9: **Module layout** (stands alone). Group the library's modules into
+- [x] 13I9: **Module layout** (stands alone). Group the library's modules into
   directories, one for each layer, so that the cache and the later phases each
   get their own directory: `file_access/` (`mod.rs`; `git.rs` with
   `git_command`, `run_git`, `check_remote`, `repository_root` and the

@@ -1,7 +1,8 @@
 use std::panic::{UnwindSafe, catch_unwind};
 use std::path::Path;
 
-use crate::file_access::{git_command, is_test_dir, read_to_string, repository_root, run_git};
+use crate::file_access::git::{git_command, repository_root, run_git};
+use crate::file_access::{is_test_dir, read_to_string};
 use crate::testing::{TestDir, no_output};
 
 /// Runs `f`, which must panic with a message that contains `expected`.

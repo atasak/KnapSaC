@@ -46,6 +46,11 @@ it is defined. A new term goes here when a design brings it.
 - **`KnapSaC.lock`**: the lock file, written by KnapSaC. It stores the exact
   version and commit of every package in a build
   ([versions and the lock file](design/versions-and-lock-file.md)).
+- **Manifest**: `KnapSaC.toml`, the file that declares a package, as in a
+  manifest entry of the central cache. The module `knapsac::manifest` reads it,
+  and also `KnapSaC.lock`
+  ([the configuration file](design/configuration-file.md),
+  [the modules](dev/conventions.md#the-modules)).
 - **Version**: a Git tag such as `v1.2.3`, or `fft2d-v1.2.3` for one package of a
   repository with several
   ([versions and the lock file](design/versions-and-lock-file.md#versions-are-tags)).

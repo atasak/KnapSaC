@@ -118,10 +118,10 @@ fn an_unsafe_tmpdir_stops_the_program() {
     }
 }
 
-/// Compiles the guard of `src/real_directories_guard.rs` on its own with
+/// Compiles the guard of `src/file_access/guard.rs` on its own with
 /// `rustc`, with the feature turned on, and returns whether it compiles.
 fn guard_compiles(dir: &TestDir, options: &[&str]) -> bool {
-    let guard = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/real_directories_guard.rs");
+    let guard = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/file_access/guard.rs");
     let output = Command::new("rustc")
         .args([
             "--edition",

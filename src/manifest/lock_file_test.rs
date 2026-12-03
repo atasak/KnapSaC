@@ -4,11 +4,11 @@ use std::path::Path;
 use proptest::prelude::*;
 use semver::Version;
 
-use crate::configuration::{PackagePath, PathProblem};
 use crate::file_access;
-use crate::git_url::{GitUrl, Refusal};
-use crate::identifiers::{Commit, IdentifierError, PackageName, RefName};
-use crate::lock_file::{
+use crate::manifest::configuration::{PackagePath, PathProblem};
+use crate::manifest::git_url::{GitUrl, Refusal};
+use crate::manifest::identifiers::{Commit, IdentifierError, PackageName, RefName};
+use crate::manifest::lock_file::{
     FORMAT, LockFile, LockFileError, LockedPackage, PackageKind, Problem, Reference, Repository,
     Source, TEMPORARY_FILE_NAME,
 };
@@ -1109,7 +1109,7 @@ fn reordered_moves_packages_and_reverses_dependencies() {
 }
 
 proptest! {
-    #![proptest_config(crate::proptest_config::config())]
+    #![proptest_config(crate::testing::proptest_config::config())]
 
     #[test]
     fn writing_and_reading_any_lock_file_changes_nothing(lock_file in lock_file()) {

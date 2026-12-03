@@ -2,12 +2,12 @@ use std::cell::Cell;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::configuration::Configuration;
+use crate::commands::init::{InitError, InitOptions, init, module_name};
 use crate::file_access::{self, FileAccessError};
-use crate::identifiers::{IdentifierError, ModuleName, PackageName};
-use crate::init::{InitError, InitOptions, init, module_name};
-use crate::library::find_modules;
+use crate::manifest::configuration::Configuration;
+use crate::manifest::identifiers::{IdentifierError, ModuleName, PackageName};
 use crate::output::{Output, Verbosity};
+use crate::project::library::find_modules;
 use crate::testing::{OutputBuffer, TestDir, no_output};
 
 const EXECUTABLE_TOML: &str = "[package]\nname = \"matrix\"\n\n[[executable]]\nname = \"matrix\"\nmain = \"src/main.sac\"\n\n[dependencies]\n";
@@ -55,7 +55,7 @@ fn names(dir: &Path) -> Vec<String> {
 }
 
 fn is_repository_root(dir: &Path) -> bool {
-    file_access::repository_root(dir, &no_output())
+    file_access::git::repository_root(dir, &no_output())
         .unwrap()
         .as_deref()
         == Some(dir)
@@ -437,7 +437,7 @@ fn no_git_makes_no_repository_and_no_gitignore() {
     run(&options).unwrap();
     assert_eq!(names(&dir), ["KnapSaC.toml", "src"]);
     assert_eq!(
-        file_access::repository_root(&dir, &no_output()).unwrap(),
+        file_access::git::repository_root(&dir, &no_output()).unwrap(),
         None
     );
 }
@@ -462,7 +462,7 @@ fn a_failed_git_init_undoes_everything_but_keeps_an_existing_git() {
         return;
     }
     assert_eq!(
-        file_access::repository_root(&dir, &no_output()).unwrap(),
+        file_access::git::repository_root(&dir, &no_output()).unwrap(),
         None
     );
     let options = InitOptions {

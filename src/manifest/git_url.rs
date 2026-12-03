@@ -1,17 +1,17 @@
 //! The URLs of Git repositories, which KnapSaC checks before it uses them
 //! (see "URLs" in `doc/design/central-cache.md`).
 //!
-//! Without the feature `real-directories`, [`file_access::check_remote`]
+//! Without the feature `real-directories`, [`file_access::git::check_remote`]
 //! also refuses every remote outside the test directories, when `git` runs.
 //!
-//! [`file_access::check_remote`]: crate::file_access::check_remote
+//! [`file_access::git::check_remote`]: crate::file_access::git::check_remote
 
 use std::fmt;
 
 /// A URL that `git` may use: one that [`GitUrl::new`] allows.
 ///
 /// ```
-/// use knapsac::git_url::GitUrl;
+/// use knapsac::manifest::git_url::GitUrl;
 ///
 /// assert!(GitUrl::new("https://gitlab.com/sac/numerics.git").is_ok());
 /// assert!(GitUrl::new("git@github.com:sac/fft.git").is_ok());

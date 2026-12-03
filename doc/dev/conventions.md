@@ -32,6 +32,29 @@ Reviews check new and changed code against this page.
   with `std`, and runs `git` with the same code as the rest of KnapSaC. A
   library that only tests use, such as `proptest`, is a development dependency.
 
+## The modules
+
+- **The library's modules are grouped into layers**, each a directory in
+  `src/` with its own `mod.rs`, or a single file for a small one. A layer only
+  uses the layers before it, in this order:
+    1. `output`: the messages of every command.
+    2. `file_access`: [restricted file access](../design/file-access.md), with
+       `file_access::git` for the environment of `git` and the check of a
+       remote, and the guard against the feature in a test build.
+    3. `manifest`: reading and writing `KnapSaC.toml` and `KnapSaC.lock`, and
+       the identifiers and Git URLs in them.
+    4. `project`: finding the project, and the modules of its packages
+       (`project::library`).
+    5. The areas, such as `sac2c` and the cache, each with its own module.
+    6. `commands`: one module for each command, such as `commands::init`.
+    7. The program, `src/main.rs`.
+- **`testing` is outside the layers.** It holds the help for tests, which may
+  use every layer. No other module uses it, except in tests.
+- **Every item has one path.** A module does not re-export the items of
+  another, so `knapsac::manifest::configuration::Configuration` is not also
+  `knapsac::Configuration`. A helper that only one layer needs is private to
+  it, such as `manifest`'s `toml_reading`.
+
 ## Formatting and warnings
 
 - Code is formatted with `rustfmt`.
@@ -77,8 +100,9 @@ Reviews check new and changed code against this page.
 ## Tests
 
 - **Tests of `foo.rs` are in `foo_test.rs`** next to it. The parent module
-  declares them with `#[cfg(test)] mod foo_test;`. They use the module's
-  non-private interface. Do not split a test file by topic.
+  declares them with `#[cfg(test)] mod foo_test;`. The tests of a directory's
+  `foo/mod.rs` are in `foo/foo_test.rs`, which `mod.rs` declares. They use the
+  module's non-private interface. Do not split a test file by topic.
 - **Tests of the program are in `tests/`**, one file for each command.
   Behaviour of every call, such as the help and file access, has its own file
   there too. They run
@@ -107,5 +131,5 @@ Reviews check new and changed code against this page.
 - **Property tests use `proptest`**, with its regression files turned off
   (`failure_persistence: None`), so that it writes nothing into the source
   tree. The unit test for each failure replaces them. Each `proptest!` block
-  starts with `#![proptest_config(crate::proptest_config::config())]`, the
+  starts with `#![proptest_config(crate::testing::proptest_config::config())]`, the
   shared configuration that does this.

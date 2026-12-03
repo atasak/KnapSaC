@@ -1,10 +1,17 @@
 //! The project that a command works on: [finding it](find_project) (see
-//! "Finding the project" in `doc/design/command-line-interface.md`).
+//! "Finding the project" in `doc/design/command-line-interface.md`), and
+//! finding the modules of its packages ([`library`]).
+
+pub mod library;
+#[cfg(test)]
+mod library_test;
+#[cfg(test)]
+mod project_test;
 
 use std::path::{Path, PathBuf};
 
-use crate::configuration::FILE_NAME;
 use crate::file_access::{self, FileAccessError};
+use crate::manifest::configuration::FILE_NAME;
 
 /// An error of finding the project.
 #[derive(Debug, thiserror::Error)]

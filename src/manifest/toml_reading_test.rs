@@ -1,6 +1,6 @@
 use toml_edit::{Document, Item, Value};
 
-use crate::toml_reading::{describe, describe_value, line};
+use crate::manifest::toml_reading::{describe, describe_value, line};
 
 #[test]
 fn the_line_is_counted_from_1_up_to_the_start_of_the_span() {

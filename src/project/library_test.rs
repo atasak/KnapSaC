@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use crate::configuration::{Configuration, Package};
 use crate::file_access::{self, FileAccessError};
-use crate::identifiers::IdentifierError;
-use crate::library::{LibraryError, find_modules};
+use crate::manifest::configuration::{Configuration, Package};
+use crate::manifest::identifiers::IdentifierError;
+use crate::project::library::{LibraryError, find_modules};
 use crate::testing::TestDir;
 
 /// A package directory `package` in `dir`, with a `KnapSaC.toml` for the

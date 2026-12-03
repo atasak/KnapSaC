@@ -99,7 +99,7 @@ macro_rules! identifier {
 /// The name of a package: the general rules for names, and not `exec`.
 ///
 /// ```
-/// use knapsac::identifiers::PackageName;
+/// use knapsac::manifest::identifiers::PackageName;
 ///
 /// assert_eq!(PackageName::new("my-matrix").unwrap().as_str(), "my-matrix");
 /// assert!(PackageName::new("Matrix").is_err());
@@ -188,7 +188,7 @@ identifier!(ModuleName);
 /// SHA-256, always in lowercase.
 ///
 /// ```
-/// use knapsac::identifiers::Commit;
+/// use knapsac::manifest::identifiers::Commit;
 ///
 /// let commit = Commit::new("3147391D946BB4B6C68EDD901F2ADD6AC1F31F8C").unwrap();
 /// assert_eq!(commit.as_str(), "3147391d946bb4b6c68edd901f2add6ac1f31f8c");
@@ -214,7 +214,7 @@ identifier!(Commit);
 /// `refs/tags/`, that follows the rules of `git check-ref-format`.
 ///
 /// ```
-/// use knapsac::identifiers::RefName;
+/// use knapsac::manifest::identifiers::RefName;
 ///
 /// assert!(RefName::new("feature/fast-fft").is_ok());
 /// assert!(RefName::new("a..b").is_err());

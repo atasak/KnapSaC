@@ -10,9 +10,10 @@
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
-use crate::configuration::FILE_NAME;
-use crate::file_access::{self, FileAccessError, git_command, run_git};
-use crate::identifiers::{IdentifierError, ModuleName, PackageName};
+use crate::file_access::git::{git_command, run_git};
+use crate::file_access::{self, FileAccessError};
+use crate::manifest::configuration::FILE_NAME;
+use crate::manifest::identifiers::{IdentifierError, ModuleName, PackageName};
 use crate::output::Output;
 
 /// The line of `.gitignore` that makes Git ignore the build directory.
@@ -120,7 +121,7 @@ pub type Ask<'a> = &'a mut dyn FnMut(&Path) -> io::Result<bool>;
 /// failure, and the status line at the end.
 ///
 /// ```
-/// use knapsac::init::{InitOptions, init};
+/// use knapsac::commands::init::{InitOptions, init};
 /// use knapsac::output::{Output, Verbosity};
 /// use knapsac::testing::{OutputBuffer, TestDir};
 ///
@@ -182,8 +183,8 @@ pub fn init(
 /// in CamelCase, where each part between `-` and `_` starts with a capital.
 ///
 /// ```
-/// use knapsac::identifiers::PackageName;
-/// use knapsac::init::module_name;
+/// use knapsac::manifest::identifiers::PackageName;
+/// use knapsac::commands::init::module_name;
 ///
 /// let name = PackageName::new("my-matrix").unwrap();
 /// assert_eq!(module_name(&name).as_str(), "MyMatrix");
@@ -360,7 +361,7 @@ impl Plan {
             plan.empty = file_access::read_dir(dir)?.is_empty();
         }
         if options.git {
-            plan.git_init = file_access::repository_root(existing, output)?.is_none();
+            plan.git_init = file_access::git::repository_root(existing, output)?.is_none();
         }
         Ok(plan)
     }

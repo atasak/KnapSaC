@@ -1,7 +1,7 @@
 use proptest::prelude::*;
 use proptest::test_runner::{TestError, TestRunner};
 
-use crate::proptest_config::config;
+use crate::testing::proptest_config::config;
 
 #[test]
 fn regression_files_are_off() {

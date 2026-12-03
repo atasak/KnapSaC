@@ -10,9 +10,9 @@ use std::collections::BTreeMap;
 use std::fs::Metadata;
 use std::path::Path;
 
-use crate::configuration::{FILE_NAME, Package, PackagePath};
 use crate::file_access::{self, FileAccessError};
-use crate::identifiers::{ExecutableName, IdentifierError, ModuleName, PackageName};
+use crate::manifest::configuration::{FILE_NAME, Package, PackagePath};
+use crate::manifest::identifiers::{ExecutableName, IdentifierError, ModuleName, PackageName};
 
 /// The directories of a package that a library must not take in.
 const RESERVED_DIRS: [&str; 2] = ["target", ".git"];
@@ -144,8 +144,8 @@ pub enum LibraryError {
 /// module's file, relative to the package's directory.
 ///
 /// ```
-/// use knapsac::configuration::Configuration;
-/// use knapsac::library::find_modules;
+/// use knapsac::manifest::configuration::Configuration;
+/// use knapsac::project::library::find_modules;
 /// use knapsac::testing::TestDir;
 ///
 /// let dir = TestDir::new();
