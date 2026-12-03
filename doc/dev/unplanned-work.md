@@ -79,6 +79,14 @@ phases, and in what order:
   [phase 19](plan/phase-19.md).
 - **Submodules and Git LFS** in packages. The
   [cache](../design/central-cache.md#downloading-a-version) downloads neither.
+- **A lock held for a moment after it is closed, if KnapSaC gets threads**,
+  such as for parallel builds. A child process that one thread starts (`git`,
+  `sac2c`) holds a copy of every open file until it runs its program, also of
+  a lock file that another thread has just closed. A process that then wants
+  the exclusive lock on `cache.lock`, or an entry's lock, waits for that moment
+  and prints `Waiting for another KnapSaC process …`. It only delays. The tests
+  of `knapsac cache clean` already meet it, since tests run in parallel, and
+  ignore that line.
 
 Aliases are not possible without large changes to `sac2c`, because it knows
 modules only by their name (see [phase 10](done/phase-10.md)).
