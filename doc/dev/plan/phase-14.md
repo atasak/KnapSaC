@@ -40,7 +40,7 @@ for PubGrub, which 14D1 makes.
   and that module clashes are checked on every build, also when the lock file
   fits. *Done when:* the pages describe these, and 14I1 to 14I4 match them.
 
-- [ ] **Design check** (*Procedures* in doc/dev/claude.md).
+- [x] **Design check** (*Procedures* in doc/dev/claude.md).
 
 - [ ] 14I1: **Choosing versions** (10D5, 3D8, 14D1, 14D2; after 12I2, 13I4). Find the versions
   of a package from its tags, with both forms of tags, and the warnings and
