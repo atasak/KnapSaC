@@ -231,6 +231,10 @@ Suffixes such as `2.39.3 (Apple Git-146)` and `2.45.1.windows.1` are accepted.
 
 - **Every command gets an explicit `--git-dir`**, so that `git` never looks for a
   repository in a parent directory.
+- **The variables that point `git` at a repository are removed**, such as
+  `GIT_DIR` and `GIT_WORK_TREE`, which a Git hook or a shell may have set.
+  KnapSaC always names the repository itself, so these would only make `git`
+  use another repository, for example in [`knapsac init`](configuration-file.md#git).
 - **`--end-of-options` comes before every URL**, and before the other values
   that come from outside, such as a tag, so that `git` never reads them as
   options. Each URL is also [checked](#urls) before `git` runs.

@@ -96,7 +96,50 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   as a working tree is kept.
   *Done when:* these tests pass, and `knapsac build` is not needed for them.
 
-- [ ] **Full review** (*Procedures* in doc/dev/claude.md).
+- [x] **Full review** (*Procedures* in doc/dev/claude.md).
+
+- [ ] 12I5: **Update `toml_edit` to 0.25.21** (after 12I1, 12I2). Finding R3:
+  0.25.20 fixes a stack overflow on invalid TOML, which aborts the program and
+  which the property tests cannot show. Set `toml_edit = "0.25.21"` and update
+  `Cargo.lock`. Stored data is not affected.
+  *Done when:* a unit test with the kind of input that overflowed before (from
+  the upstream fix) passes for both `Configuration::parse` and
+  `LockFile::parse`, and the minimum Rust version is still 1.85.
+
+- [ ] 12I6: **Safe files, paths and Git in `knapsac init`** (after 12I3).
+  Findings R1, R2 and R10.
+  `init` creates every new file with a `file_access` function that uses
+  `OpenOptions::create_new`, so that a file that appears while the question is
+  open is the error `Exists` and is not overwritten, and is not recorded for the
+  undo. A directory is recorded only after `create_dir` succeeded. `.gitignore`
+  is read again after the question, before it is changed. `.` and `..` are
+  removed from `--path` as text first, as the
+  [design](../../design/configuration-file.md#knapsac-init) says, so that the
+  directory and the default name agree. `git_command` removes `GIT_DIR`,
+  `GIT_WORK_TREE` and the other variables that point `git` at a repository in
+  every build, as the [design](../../design/central-cache.md#talking-to-git)
+  says.
+  *Done when:* tests show that a `KnapSaC.toml`, a source file or a change to
+  `.gitignore` made in the `Ask` callback is kept, and the undo removes nothing
+  that `init` did not create; that `--path new/.` and `--path new/..` work with
+  a missing `new`; and that `git` started by KnapSaC does not see a `GIT_DIR`
+  or `GIT_WORK_TREE` from the environment.
+
+- [ ] 12I7: **Fixes to reading both files** (after 12I1, 12I2, 12I5).
+  Findings R4, R5, R6, R8 and R9.
+  The lock file has exactly one project, and every name in `dependencies` has a
+  `[[package]]`, as in the
+  [design](../../design/versions-and-lock-file.md#checks-when-it-is-read).
+  `[packages]` must not list the name of the root's own `[package]`
+  ([design](../../design/configuration-file.md#packages)). The line lookup, the
+  descriptions of values and the rules for `relative-path` and `absolute-path`
+  that `configuration.rs` and `lock_file.rs` both have move to one place; the
+  second import of `std::path::Path` in `main.rs` is removed.
+  `[profile.exec]` gets its own reason: profiles follow the rules for package
+  names. `LockFile::write` syncs the temporary file before the rename, through
+  a `file_access` function.
+  *Done when:* a test for each new error passes, the error for `[profile.exec]`
+  names profiles, and all existing tests still pass after the code is moved.
 
 - [ ] **All checks** (*Procedures* in doc/dev/claude.md).
 

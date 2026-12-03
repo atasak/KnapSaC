@@ -25,7 +25,7 @@ Reviews check new and changed code against this page.
   key and value, and KnapSaC walks the document itself, so that every error
   has KnapSaC's own wording, with the line and the field. The same crate keeps
   comments and layout when a file is changed, which commands such as `add` and
-  `remove` need (see [unplanned work](unplanned-work.md#later-features)).
+  `remove` need (see [phase 18](plan/phase-18.md)).
   `KnapSaC.lock` has a fixed layout, so it is written as plain text, in which
   `toml_edit` only writes each string, quoted and escaped.
 - **`knapsac::testing` adds no dependencies.** `TestDir` makes its directory

@@ -83,7 +83,9 @@ blas = "libs/blas"
 ```
 
 Each key is a package's name, and each value its directory, relative to the
-root. The directory must be inside the repository, and must not be `.`.
+root. The directory must be inside the repository, and must not be `.`. The
+name of the root's own `[package]` must not be a key, because the root would
+always be found first and the entry would never be used.
 
 - **The file is read at each commit**, so a package can move between versions.
   To find package `<name>` at a commit, KnapSaC reads the root `KnapSaC.toml`.
@@ -293,7 +295,7 @@ knapsac init [--path <dir>] [--name <name>] [--lib] [--no-git] [--existing-proje
 
 | Option | Meaning |
 |---|---|
-| `--path <dir>` | The project's directory. The default is the current directory. If it does not exist, KnapSaC creates it, together with any missing parent directories. |
+| `--path <dir>` | The project's directory. The default is the current directory. `.` and `..` in it are removed as text first, so `new/..` is the current directory, also when `new` does not exist. If it does not exist, KnapSaC creates it, together with any missing parent directories. |
 | `--name <name>` | The package's name. The default is the base name of the project's directory. If that is not a valid name, the error suggests `--name`. |
 | `--lib` | Create a library instead of an executable. |
 | `--no-git` | Do not run `git init`. |

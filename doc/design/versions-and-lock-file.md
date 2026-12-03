@@ -243,6 +243,8 @@ and the field:
 - **`name` and each name in `dependencies`** follow the
   [rules for names](configuration-file.md#general-rules). Two packages with the
   same name, and a name that is twice in one `dependencies`, are errors.
+- **Exactly one entry is the project**, and every name in `dependencies` is
+  the `name` of a `[[package]]` in the file.
 - **`git`** is a URL that KnapSaC [allows](central-cache.md#urls).
 - **`commit`** is 40 or 64 lowercase hexadecimal digits.
   [`rev`](configuration-file.md#dependencies) is made lowercase when

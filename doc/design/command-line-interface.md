@@ -22,8 +22,8 @@ The commands of the thesis, such as `add`, `mark-as-module`, `search` and
 | `knapsac cache list` | Shows the entries of the central cache | [Below](#knapsac-cache-list) |
 | `knapsac cache clean` | Removes entries from the central cache | [Below](#knapsac-cache-clean) |
 
-Commands that may follow later, such as `add`, are in
-[unplanned work](../dev/unplanned-work.md#later-features).
+Commands that may follow later, such as `add` and `remove`, are in the
+[implementation plan](../dev/plan/phase-18.md).
 
 ## Global options
 
