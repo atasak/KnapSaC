@@ -40,6 +40,9 @@ already decided:
   A newer push cancels the older run on the same branch, except on `main`.
 - **Rust:** the latest stable version, updated and printed in each run.
 
+Not decided yet: also building with the minimum version in `Cargo.toml`'s
+`rust-version` (1.85). KnapSaC has never been built with it.
+
 ## Before the first release
 
 Until the first release, the formats of the cache, `KnapSaC.toml` and

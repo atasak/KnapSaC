@@ -144,8 +144,9 @@ starting point, which phase 10 revises. It adds a *Done when* to each step.
   *Done when:* a test for each new error passes, the error for `[profile.exec]`
   names profiles, and all existing tests still pass after the code is moved.
 
-- [ ] **All checks** (*Procedures* in doc/dev/claude.md).
-  Also build with Rust 1.85, the minimum version, which 12I5 could not try
-  because no 1.85 toolchain was installed. Installing it is approved.
+- [x] **All checks** (*Procedures* in doc/dev/claude.md).
+  The build with Rust 1.85, the minimum version, was skipped at the user's
+  decision: the sandbox could not install the toolchain. See
+  [automatic checks](../unplanned-work.md#automatic-checks).
 
 - [ ] **Wrap-up** (*Procedures* in doc/dev/claude.md).
