@@ -76,6 +76,11 @@ struct InitArgs {
     existing_project: bool,
 }
 
+/// The test directory from `KNAPSAC_TEST_DIR`, resolved, without the feature
+/// `real-directories`.
+#[cfg(not(feature = "real-directories"))]
+static TEST_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
 /// The exit code of an error.
 const ERROR: u8 = 1;
 /// The exit code of a wrong command line, as `clap` gives it.
@@ -90,12 +95,15 @@ fn main() -> ExitCode {
         // every error. The options are not read yet, so it has no colours.
         eprintln!("{}", file_access::WARNING);
         let added = match std::env::var_os("KNAPSAC_TEST_DIR") {
-            Some(dir) => file_access::add_test_dir(Path::new(&dir)).map(drop),
+            Some(dir) => file_access::add_test_dir(Path::new(&dir)),
             None => Err(FileAccessError::NoTestDir),
         };
-        if let Err(error) = added {
-            report(&Output::new(Verbosity::Normal, false), &error.into());
-            return ExitCode::from(ERROR);
+        match added {
+            Ok(dir) => TEST_DIR.set(dir).expect("the test directory is set once"),
+            Err(error) => {
+                report(&Output::new(Verbosity::Normal, false), &error.into());
+                return ExitCode::from(ERROR);
+            }
         }
     }
     // `clap` exits with 2 for a wrong command line, and with 0 after the help
@@ -163,6 +171,27 @@ impl Context {
     )]
     fn project(&self) -> Result<PathBuf, knapsac::Error> {
         Ok(knapsac::project::find_project(&Self::current_dir()?)?)
+    }
+
+    /// The location of the central cache: `KNAPSAC_HOME`, or the default.
+    /// Without the feature `real-directories`, the default is `cache` in the
+    /// test directory.
+    #[expect(
+        dead_code,
+        reason = "`update`, `build`, `run` and `cache` use it, which come in phases 13 to 15"
+    )]
+    fn cache() -> Result<PathBuf, knapsac::Error> {
+        #[cfg(not(feature = "real-directories"))]
+        let default = TEST_DIR.get().map(|dir| dir.join("cache"));
+        #[cfg(feature = "real-directories")]
+        let default = knapsac::cache::default_location(
+            std::env::var_os("XDG_CACHE_HOME").as_deref(),
+            std::env::home_dir().as_deref(),
+        );
+        Ok(knapsac::cache::location(
+            std::env::var_os("KNAPSAC_HOME").as_deref(),
+            default,
+        )?)
     }
 
     /// The `sac2c` to use, only for a command that calls it.

@@ -43,10 +43,10 @@ fn local_remote_path(url: &str) -> Option<PathBuf> {
         return None;
     }
     // `git` reads `host:path` as SSH if no `/` comes before the first `:`.
-    if let Some(colon) = url.find(':') {
-        if !url[..colon].contains('/') {
-            return None;
-        }
+    if let Some(colon) = url.find(':')
+        && !url[..colon].contains('/')
+    {
+        return None;
     }
     Some(PathBuf::from(url))
 }

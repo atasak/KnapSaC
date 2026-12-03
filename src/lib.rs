@@ -10,8 +10,9 @@
 //!
 //! The modules are layers, and each uses only the layers before it:
 //! [`output`], [`file_access`], [`manifest`], [`project`], the areas such as
-//! [`sac2c`], and [`commands`].
+//! [`sac2c`] and [`cache`], and [`commands`].
 
+pub mod cache;
 pub mod commands;
 pub mod file_access;
 pub mod manifest;
@@ -29,6 +30,9 @@ pub mod testing;
 /// contains.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// An error of the central cache.
+    #[error(transparent)]
+    Cache(#[from] cache::CacheError),
     /// An error of reading `KnapSaC.toml`.
     #[error(transparent)]
     Configuration(#[from] manifest::configuration::ConfigurationError),
@@ -62,8 +66,9 @@ impl Error {
                 error,
             ))
             | Error::Library(project::library::LibraryError::FileAccess(error))
+            | Error::Cache(cache::CacheError::FileAccess(error))
             | Error::FileAccess(error) => error.details(),
-            Error::Configuration(_) | Error::Library(_) => Vec::new(),
+            Error::Cache(_) | Error::Configuration(_) | Error::Library(_) => Vec::new(),
             Error::Init(error) => error.details(),
             Error::LockFile(error) => error.details(),
             Error::Project(error) => error.details(),

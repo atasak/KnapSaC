@@ -2,8 +2,9 @@
 name = "knapsac"
 version = "0.1.0"
 edition = "2024"
-# Edition 2024 and `clap` 4.6 both need Rust 1.85.
-rust-version = "1.85"
+# The current Rust version when it was last raised. The locks of the central
+# cache use `File::lock` and `File::lock_shared`, which need at least 1.89.
+rust-version = "1.100"
 description = "A package manager and build system for Single Assignment C (SaC)"
 publish = false
 
@@ -12,6 +13,9 @@ clap = { version = "4.6.10", features = ["derive"] }
 # Versions and version requirements, with Cargo's meaning (see
 # doc/design/versions-and-lock-file.md).
 semver = "1.0.28"
+# SHA-256, for the keys of the central cache. Without the default features,
+# `alloc` and `oid`, which KnapSaC does not use.
+sha2 = { version = "0.11.3", default-features = false }
 thiserror = "2.0.21"
 toml_edit = "0.25.21"
 

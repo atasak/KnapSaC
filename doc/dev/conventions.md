@@ -8,7 +8,11 @@ Reviews check new and changed code against this page.
 
 - **KnapSaC is one package, `knapsac`, at the root of the repository**, without
   a workspace. It has a library, `src/lib.rs`, and the program, `src/main.rs`,
-  which both have the name `knapsac`, and uses edition 2024. The program only
+  which both have the name `knapsac`, and uses edition 2024. Its
+  `rust-version` is 1.100, the current Rust version when it was last raised.
+  It must be at least 1.89, because the locks of the
+  [central cache](../design/central-cache.md#using-the-cache-at-the-same-time)
+  use `File::lock` and `File::lock_shared`. The program only
   reads the command line and the environment, calls the library, and prints the
   results and errors. Everything else is in the library.
 - **`build.rs` and `vendor/sac2c/`**, the Git submodule with `sac2c`'s source
@@ -28,6 +32,8 @@ Reviews check new and changed code against this page.
   `remove` need (see [phase 18](plan/phase-18.md)).
   `KnapSaC.lock` has a fixed layout, so it is written as plain text, in which
   `toml_edit` only writes each string, quoted and escaped.
+- **The keys of the central cache use SHA-256 from `sha2`**, without its
+  default features.
 - **`knapsac::testing` adds no dependencies.** `TestDir` makes its directory
   with `std`, and runs `git` with the same code as the rest of KnapSaC. A
   library that only tests use, such as `proptest`, is a development dependency.

@@ -390,6 +390,33 @@ pub fn create_new(path: &Path, contents: impl AsRef<[u8]>) -> Result<(), FileAcc
     })
 }
 
+/// Opens a lock file, after the check, and creates it if it is missing. Its
+/// contents are left as they are. The caller locks it with
+/// [`File::lock`](fs::File::lock) or [`File::lock_shared`](fs::File::lock_shared).
+pub fn open_lock_file(path: &Path) -> Result<fs::File, FileAccessError> {
+    check_path(path)?;
+    fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)
+        .map_err(io_error("open the lock file", path))
+}
+
+/// Sets the time of change of a file to now, after the check, and creates the
+/// file, empty, if it is missing. Its contents are left as they are.
+pub fn touch(path: &Path) -> Result<(), FileAccessError> {
+    check_path(path)?;
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)
+        .map_err(io_error("open", path))?;
+    file.set_modified(SystemTime::now())
+        .map_err(io_error("set the time of change of", path))
+}
+
 /// Creates a directory, like [`std::fs::create_dir`], after the check.
 pub fn create_dir(path: &Path) -> Result<(), FileAccessError> {
     check_path(path)?;

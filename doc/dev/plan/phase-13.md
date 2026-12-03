@@ -24,7 +24,7 @@ repositories, also as remotes, and a cache in a temporary directory.
   is left directly in `src/` apart from `lib.rs`, `main.rs`, `output.rs` and
   `sac2c.rs`, no module uses a later layer, and all checks pass with the same
   tests as before, none changed apart from their paths.
-- [ ] 13I1: **Layout and locking** (10D4, 10D10, 3D11; after 3I7, 13I9). Create the cache at
+- [x] 13I1: **Layout and locking** (10D4, 10D10, 3D11; after 3I7, 13I9). Create the cache at
   a path given by the caller, with its `version` file, and refuse a path with
   the characters that the design forbids. Make entries as described in
   *Making an entry*: the shared lock on `cache.lock`, a lock per entry, writing
@@ -137,13 +137,12 @@ repositories, also as remotes, and a cache in a temporary directory.
   copy with a broken link and a broken anchor, `all_checks.py` runs the new
   checks, and no page or skill names `check_links.py` any more.
 - [ ] 13I8: **The minimum Rust version** (stands alone). `Cargo.toml` says
-  `rust-version = "1.85"`, but no check builds with that version, while Cargo's
-  resolver keeps dependencies at versions that support it (`proptest` 1.12
-  needs 1.88). Add a check to
+  `rust-version = "1.100"`, but no check builds with that version, while Cargo's
+  resolver keeps dependencies at versions that support it. Add a check to
   `all_checks.py` that builds and tests KnapSaC with the toolchain of
   `rust-version`, read from `Cargo.toml`, with `--locked`. If that toolchain is
   not installed, the check did not run, as described in
-  [all checks](../procedures/all-checks.md#the-checks). Keep 1.85, unless a
+  [all checks](../procedures/all-checks.md#the-checks). Keep 1.100, unless a
   dependency needs a newer version. Then ask the user, and record the reason in
   the [conventions](../conventions.md).
   *Done when:* `all_checks.py` runs the check and it passes, it reports that it

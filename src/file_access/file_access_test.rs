@@ -197,6 +197,9 @@ fn a_refused_operation_changes_nothing() {
         assert_outside(read_dir(&sub), &sub);
         assert_outside(metadata(&file), &file);
         assert_outside(exists(&file), &file);
+        assert_outside(open_lock_file(&file), &file);
+        assert_outside(touch(&file), &file);
+        assert_outside(touch(&base.join("new")), &base.join("new"));
     }
     assert_eq!((snapshot(&outside.path), snapshot(dir.path())), before);
 }
@@ -461,4 +464,34 @@ fn write_synced_writes_the_file() {
         &outside.join("new.txt"),
     );
     assert!(!outside.join("new.txt").exists());
+}
+
+#[test]
+fn touch_sets_the_time_of_change_and_keeps_the_contents() {
+    let dir = TestDir::new();
+    let path = dir.file("file", "contents\n");
+    let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+    fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    touch(&path).unwrap();
+    assert!(metadata(&path).unwrap().modified().unwrap() > old);
+    assert_eq!(read_to_string(&path).unwrap(), "contents\n");
+    let new = dir.join("new");
+    touch(&new).unwrap();
+    assert_eq!(read_to_string(&new).unwrap(), "");
+}
+
+#[test]
+fn open_lock_file_creates_the_file_and_keeps_its_contents() {
+    let dir = TestDir::new();
+    let path = dir.join("a.lock");
+    open_lock_file(&path).unwrap().lock().unwrap();
+    assert_eq!(read_to_string(&path).unwrap(), "");
+    write(&path, "kept\n").unwrap();
+    open_lock_file(&path).unwrap();
+    assert_eq!(read_to_string(&path).unwrap(), "kept\n");
 }

@@ -1,0 +1,578 @@
+//! The central cache (see `doc/design/central-cache.md`): its location, its
+//! layout, and making its entries while other processes use it.
+//!
+//! [`Cache::open`] creates the cache if needed, checks its `version`, and
+//! holds the shared lock on `cache.lock` until the [`Cache`] is dropped.
+//! [`Cache::make_entry`] makes an [`Entry`] that does not exist yet, under the
+//! entry's own lock, in `tmp/` first, so that an entry is only visible when it
+//! is complete. [`keys`] computes `<repo-key>` and `<package-key>`.
+//!
+//! The library takes the cache's location from its caller. Only the program
+//! reads `KNAPSAC_HOME` and the defaults, with [`location`].
+
+pub mod keys;
+#[cfg(test)]
+mod keys_test;
+
+#[cfg(test)]
+mod cache_test;
+
+use std::ffi::{OsStr, OsString};
+use std::fs::{File, TryLockError};
+use std::io;
+use std::path::{Path, PathBuf};
+
+use crate::file_access::{self, FileAccessError};
+use crate::manifest::identifiers::{Commit, ModuleName};
+use crate::output::Output;
+use keys::{PackageKey, RepoKey, ShortHash};
+
+/// The format of the cache's layout, which the file `version` holds.
+pub const FORMAT: &str = "1";
+
+/// The characters that the cache's location must not contain, besides
+/// whitespace: `sac2c` passes the directories of module libraries to the
+/// linker without quotes.
+const FORBIDDEN: &str = "\"'`\\$;&|<>()*?[]{}!#~";
+
+/// An error of the central cache.
+#[derive(Debug, thiserror::Error)]
+pub enum CacheError {
+    /// The location of the cache is not an absolute path.
+    #[error("the location of the cache `{}` is not an absolute path", path.display())]
+    NotAbsolute {
+        /// The location as it was given.
+        path: PathBuf,
+    },
+    /// The location of the cache contains a character that would break
+    /// linking.
+    #[error(
+        "the location of the cache `{}` contains the character {character:?}, which `sac2c` cannot pass to the linker; set KNAPSAC_HOME to another location",
+        path.display()
+    )]
+    ForbiddenCharacter {
+        /// The location as it was given.
+        path: PathBuf,
+        /// The first character that is not allowed.
+        character: char,
+    },
+    /// `KNAPSAC_HOME` is not an absolute path.
+    #[error("KNAPSAC_HOME is `{}`, which is not an absolute path", path.display())]
+    HomeNotAbsolute {
+        /// The value of `KNAPSAC_HOME`.
+        path: PathBuf,
+    },
+    /// The default location needs the home directory, which is not known.
+    #[error("cannot find the home directory for the cache; set KNAPSAC_HOME")]
+    NoHomeDirectory,
+    /// The cache has another format.
+    #[error(
+        "the cache `{}` has the format `{found}` instead of `{FORMAT}`, so another version of KnapSaC made it; removing it is safe",
+        path.display()
+    )]
+    WrongFormat {
+        /// The cache.
+        path: PathBuf,
+        /// What its file `version` holds, without the end of the line.
+        found: String,
+    },
+    /// A lock file cannot be locked.
+    #[error("cannot lock `{}`", path.display())]
+    Lock {
+        /// The lock file.
+        path: PathBuf,
+        /// The error of the lock.
+        #[source]
+        source: io::Error,
+    },
+    /// An operation on the files of the cache failed.
+    #[error(transparent)]
+    FileAccess(#[from] FileAccessError),
+}
+
+/// The location of the cache, for the program: `KNAPSAC_HOME` if it is set,
+/// which must be an absolute path, and otherwise `default`.
+///
+/// ```
+/// use std::ffi::OsStr;
+/// use std::path::Path;
+/// use knapsac::cache::location;
+///
+/// let default = Some(Path::new("/default").to_path_buf());
+/// assert_eq!(location(Some(OsStr::new("/tmp/c")), default.clone()).unwrap(), Path::new("/tmp/c"));
+/// assert_eq!(location(None, default).unwrap(), Path::new("/default"));
+/// assert!(location(Some(OsStr::new("c")), None).is_err());
+/// ```
+pub fn location(
+    knapsac_home: Option<&OsStr>,
+    default: Option<PathBuf>,
+) -> Result<PathBuf, CacheError> {
+    match knapsac_home {
+        Some(home) => {
+            let path = PathBuf::from(home);
+            if path.is_absolute() {
+                Ok(path)
+            } else {
+                Err(CacheError::HomeNotAbsolute { path })
+            }
+        }
+        None => default.ok_or(CacheError::NoHomeDirectory),
+    }
+}
+
+/// The default location of the cache on this platform, or `None` if the home
+/// directory is needed but `home` is `None`.
+///
+/// On Linux, this is `$XDG_CACHE_HOME/knapsac`, or `~/.cache/knapsac` if
+/// `xdg_cache_home` is not set or not absolute. On macOS, it is
+/// `~/Library/Caches/knapsac`.
+///
+/// ```
+/// use std::ffi::OsStr;
+/// use std::path::Path;
+/// use knapsac::cache::default_location;
+///
+/// # #[cfg(target_os = "linux")] {
+/// let home = Some(Path::new("/home/me"));
+/// assert_eq!(
+///     default_location(Some(OsStr::new("/xdg")), home).unwrap(),
+///     Path::new("/xdg/knapsac"),
+/// );
+/// assert_eq!(
+///     default_location(Some(OsStr::new("xdg")), home).unwrap(),
+///     Path::new("/home/me/.cache/knapsac"),
+/// );
+/// # }
+/// ```
+pub fn default_location(xdg_cache_home: Option<&OsStr>, home: Option<&Path>) -> Option<PathBuf> {
+    if cfg!(target_os = "macos") {
+        return home.map(|home| home.join("Library/Caches/knapsac"));
+    }
+    match xdg_cache_home.map(Path::new) {
+        Some(dir) if dir.is_absolute() => Some(dir.join("knapsac")),
+        _ => home.map(|home| home.join(".cache/knapsac")),
+    }
+}
+
+/// Checks the characters of the cache's location.
+fn check_location(path: &Path) -> Result<(), CacheError> {
+    if !path.is_absolute() {
+        return Err(CacheError::NotAbsolute {
+            path: path.to_path_buf(),
+        });
+    }
+    let text = path.to_string_lossy();
+    match text
+        .chars()
+        .find(|&c| c.is_whitespace() || FORBIDDEN.contains(c))
+    {
+        Some(character) => Err(CacheError::ForbiddenCharacter {
+            path: path.to_path_buf(),
+            character,
+        }),
+        None => Ok(()),
+    }
+}
+
+/// An entry of the cache, which is only visible when it is complete.
+///
+/// Its path relative to the cache is `<entry>` in the design, such as
+/// `src/<repo-key>/<commit>`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    kind: EntryKind,
+    path: PathBuf,
+}
+
+/// The kinds of entries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EntryKind {
+    Source,
+    Manifest,
+    Scan,
+    Build,
+    /// The file `version`, which is made like an entry.
+    Version,
+}
+
+/// A file next to an entry that records a use of it (see "Layout" in
+/// `doc/design/central-cache.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Use {
+    /// `src/…/<commit>.used`: a command used the source code.
+    Used,
+    /// `build/…/<build-key>.compiled`: a project that needs the module was
+    /// built.
+    Compiled,
+    /// `build/…/<build-key>.ran`: `knapsac run` ran a program that uses the
+    /// module.
+    Ran,
+}
+
+impl Use {
+    fn extension(self) -> &'static str {
+        match self {
+            Use::Used => "used",
+            Use::Compiled => "compiled",
+            Use::Ran => "ran",
+        }
+    }
+}
+
+impl Entry {
+    /// A source entry, `src/<repo-key>/<commit>`: the files of a repository
+    /// at one commit.
+    pub fn source(repo: &RepoKey, commit: &Commit) -> Self {
+        Self::new(EntryKind::Source, ["src", repo.as_str(), commit.as_str()])
+    }
+
+    /// A manifest entry, `manifest/<repo-key>/<commit>`: the `KnapSaC.toml`
+    /// files of a repository at one commit.
+    pub fn manifest(repo: &RepoKey, commit: &Commit) -> Self {
+        Self::new(
+            EntryKind::Manifest,
+            ["manifest", repo.as_str(), commit.as_str()],
+        )
+    }
+
+    /// A scan entry, `scan/<package-key>/<commit>/<identity>.toml`, which is
+    /// a file.
+    pub fn scan(package: &PackageKey, commit: &Commit, identity: &ShortHash) -> Self {
+        Self::new(
+            EntryKind::Scan,
+            [
+                "scan",
+                package.as_str(),
+                commit.as_str(),
+                &format!("{identity}.toml"),
+            ],
+        )
+    }
+
+    /// A build entry, `build/<package-key>/<module>/<build-key>`: one build
+    /// of one module.
+    pub fn build(package: &PackageKey, module: &ModuleName, build_key: &ShortHash) -> Self {
+        Self::new(
+            EntryKind::Build,
+            [
+                "build",
+                package.as_str(),
+                module.as_str(),
+                build_key.as_str(),
+            ],
+        )
+    }
+
+    fn new<'a>(kind: EntryKind, parts: impl IntoIterator<Item = &'a str>) -> Self {
+        Entry {
+            kind,
+            path: parts.into_iter().collect(),
+        }
+    }
+
+    /// The path of the entry relative to the cache.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// The uses that this kind of entry records.
+    fn uses(&self) -> &'static [Use] {
+        match self.kind {
+            EntryKind::Source => &[Use::Used],
+            EntryKind::Build => &[Use::Compiled, Use::Ran],
+            EntryKind::Manifest | EntryKind::Scan | EntryKind::Version => &[],
+        }
+    }
+
+    /// The path relative to the cache of `<entry>` with `suffix` added.
+    fn with_suffix(&self, suffix: &str) -> PathBuf {
+        let mut path = OsString::from(self.path.as_os_str());
+        path.push(suffix);
+        PathBuf::from(path)
+    }
+}
+
+/// The paths in `tmp/` in which an entry is made. Each is removed before the
+/// entry is made and when making it fails, and only `entry` is kept, by
+/// renaming it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TmpPaths {
+    /// `tmp/<entry>`, which becomes the entry: a directory, or a file for a
+    /// scan entry. Its parent exists, it does not.
+    pub entry: PathBuf,
+    /// `tmp/<entry>.git`, for the repository of a download.
+    pub git: PathBuf,
+    /// `tmp/<entry>.cwd`, for the working directory of `sac2c`.
+    pub cwd: PathBuf,
+}
+
+impl TmpPaths {
+    fn all(&self) -> [&Path; 3] {
+        [&self.entry, &self.git, &self.cwd]
+    }
+}
+
+/// The central cache, opened by a command. It holds the shared lock on
+/// `cache.lock` until it is dropped.
+#[derive(Debug)]
+pub struct Cache {
+    root: PathBuf,
+    _lock: File,
+}
+
+impl Cache {
+    /// Opens the cache at `root`, and creates it with any missing parents if
+    /// it does not exist.
+    ///
+    /// `root` must be absolute, and must not contain whitespace or any of
+    /// the characters `` " ' ` \ $ ; & | < > ( ) * ? [ ] { } ! # ~ ``. The
+    /// cache's `version` must be [`FORMAT`]. This takes the shared lock on
+    /// `cache.lock`, and waits for it while `knapsac cache clean` holds it.
+    ///
+    /// ```
+    /// use knapsac::cache::Cache;
+    /// use knapsac::testing::TestDir;
+    ///
+    /// let dir = TestDir::new();
+    /// let cache = Cache::open(&dir.path().join("cache"), &knapsac::testing::no_output()).unwrap();
+    /// assert!(cache.root().join("version").is_file());
+    /// ```
+    pub fn open(root: &Path, output: &Output) -> Result<Cache, CacheError> {
+        check_location(root)?;
+        file_access::create_dir_all(root)?;
+        let lock = lock(
+            &root.join("cache.lock"),
+            Mode::Shared,
+            "removes entries from the cache",
+            output,
+        )?;
+        let cache = Cache {
+            root: root.to_path_buf(),
+            _lock: lock,
+        };
+        cache.check_format(output)?;
+        Ok(cache)
+    }
+
+    /// The location of the cache.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// The absolute path of an entry. It exists only once the entry is made.
+    pub fn entry_path(&self, entry: &Entry) -> PathBuf {
+        self.root.join(entry.path())
+    }
+
+    /// The absolute path of the file that records the use `kind` of an entry.
+    ///
+    /// # Panics
+    ///
+    /// If the entry's kind does not record this use: only a source entry
+    /// records [`Use::Used`], and only a build entry [`Use::Compiled`] and
+    /// [`Use::Ran`].
+    pub fn use_path(&self, entry: &Entry, kind: Use) -> PathBuf {
+        assert!(
+            entry.uses().contains(&kind),
+            "a {:?} entry does not record {kind:?}",
+            entry.kind
+        );
+        self.root
+            .join(entry.with_suffix(&format!(".{}", kind.extension())))
+    }
+
+    /// Records a use of an entry, by setting the time of change of its file
+    /// for `kind` to now.
+    ///
+    /// # Panics
+    ///
+    /// As [`Cache::use_path`].
+    pub fn record_use(&self, entry: &Entry, kind: Use) -> Result<(), CacheError> {
+        Ok(file_access::touch(&self.use_path(entry, kind))?)
+    }
+
+    /// The paths in `tmp/` in which an entry is made.
+    pub fn tmp_paths(&self, entry: &Entry) -> TmpPaths {
+        let tmp = self.root.join("tmp");
+        TmpPaths {
+            entry: tmp.join(entry.path()),
+            git: tmp.join(entry.with_suffix(".git")),
+            cwd: tmp.join(entry.with_suffix(".cwd")),
+        }
+    }
+
+    /// Makes an entry if it does not exist yet, and returns its absolute
+    /// path, as in "Making an entry" in `doc/design/central-cache.md`:
+    ///
+    /// 1. If the entry exists, it is used.
+    /// 2. The entry's lock, `locks/<entry>.lock`, is taken. While another
+    ///    process holds it, this prints once `Waiting for another KnapSaC
+    ///    process that <activity>`, and waits.
+    /// 3. If the entry exists now, another process made it, and it is used.
+    /// 4. The leftovers `tmp/<entry>`, `tmp/<entry>.git` and
+    ///    `tmp/<entry>.cwd` of an interrupted process are removed.
+    /// 5. `make` writes the entry into `tmp/<entry>`, with the help of the
+    ///    other two paths.
+    /// 6. `tmp/<entry>.git` and `tmp/<entry>.cwd` are removed, the files that
+    ///    record the entry's use are created, and `tmp/<entry>` is renamed to
+    ///    the entry.
+    ///
+    /// If `make` or a later part fails, the three paths in `tmp/` are
+    /// removed, and no entry is left. `activity` says what the process that
+    /// holds the lock does, such as `downloads numerics 3147391d…`.
+    pub fn make_entry<E: From<CacheError>>(
+        &self,
+        entry: &Entry,
+        activity: &str,
+        output: &Output,
+        make: impl FnOnce(&TmpPaths) -> Result<(), E>,
+    ) -> Result<PathBuf, E> {
+        let path = self.entry_path(entry);
+        if exists(&path)? {
+            return Ok(path);
+        }
+        let lock_path = self.root.join("locks").join(entry.with_suffix(".lock"));
+        create_parent(&lock_path)?;
+        let _lock = lock(&lock_path, Mode::Exclusive, activity, output)?;
+        if exists(&path)? {
+            return Ok(path);
+        }
+        let tmp = self.tmp_paths(entry);
+        for leftover in tmp.all() {
+            remove(leftover)?;
+        }
+        create_parent(&tmp.entry)?;
+        let made = make(&tmp).and_then(|()| Ok(self.complete(entry, &tmp, &path)?));
+        if made.is_err() {
+            // The error of making the entry is reported, not that of the
+            // cleaning up; the next attempt removes what is left.
+            for leftover in tmp.all() {
+                let _ = remove(leftover);
+            }
+        }
+        made.map(|()| path)
+    }
+
+    /// The last part of making an entry: everything in `tmp/` but the entry
+    /// is removed, the use files are created, and the entry is renamed.
+    fn complete(&self, entry: &Entry, tmp: &TmpPaths, path: &Path) -> Result<(), CacheError> {
+        remove(&tmp.git)?;
+        remove(&tmp.cwd)?;
+        create_parent(path)?;
+        let uses: Vec<PathBuf> = entry
+            .uses()
+            .iter()
+            .map(|&kind| self.use_path(entry, kind))
+            .collect();
+        for use_file in &uses {
+            file_access::touch(use_file)?;
+        }
+        file_access::rename(&tmp.entry, path).map_err(|error| {
+            for use_file in &uses {
+                let _ = file_access::remove_file(use_file);
+            }
+            error.into()
+        })
+    }
+
+    /// Checks the cache's `version`, and writes it first if it is missing.
+    /// The file is made like an entry, so that another process never reads it
+    /// half written.
+    fn check_format(&self, output: &Output) -> Result<(), CacheError> {
+        let version = Entry {
+            kind: EntryKind::Version,
+            path: PathBuf::from("version"),
+        };
+        let path = self.make_entry(
+            &version,
+            "creates the cache",
+            output,
+            |tmp: &TmpPaths| -> Result<(), CacheError> {
+                Ok(file_access::write_synced(
+                    &tmp.entry,
+                    format!("{FORMAT}\n"),
+                )?)
+            },
+        )?;
+        let contents = file_access::read(&path)?;
+        let found = String::from_utf8_lossy(&contents);
+        let found = found.strip_suffix('\n').unwrap_or(&found);
+        if found == FORMAT {
+            Ok(())
+        } else {
+            Err(CacheError::WrongFormat {
+                path: self.root.clone(),
+                found: found.to_string(),
+            })
+        }
+    }
+}
+
+/// How a lock is taken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Shared,
+    Exclusive,
+}
+
+/// Opens and locks a lock file. While another process holds a lock that
+/// conflicts, this prints once `Waiting for another KnapSaC process that
+/// <activity>`, and waits without a time limit.
+fn lock(path: &Path, mode: Mode, activity: &str, output: &Output) -> Result<File, CacheError> {
+    let file = file_access::open_lock_file(path)?;
+    let lock_error = |source| CacheError::Lock {
+        path: path.to_path_buf(),
+        source,
+    };
+    let attempt = match mode {
+        Mode::Shared => file.try_lock_shared(),
+        Mode::Exclusive => file.try_lock(),
+    };
+    match attempt {
+        Ok(()) => {}
+        Err(TryLockError::WouldBlock) => {
+            output.status(
+                "Waiting",
+                format!("for another KnapSaC process that {activity}"),
+            );
+            match mode {
+                Mode::Shared => file.lock_shared(),
+                Mode::Exclusive => file.lock(),
+            }
+            .map_err(lock_error)?;
+        }
+        Err(TryLockError::Error(source)) => return Err(lock_error(source)),
+    }
+    Ok(file)
+}
+
+/// Whether a path exists, without following a symbolic link.
+fn exists(path: &Path) -> Result<bool, CacheError> {
+    match file_access::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(FileAccessError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
+            Ok(false)
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Removes a file or a directory with its contents, if it exists.
+fn remove(path: &Path) -> Result<(), CacheError> {
+    match file_access::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_dir() => Ok(file_access::remove_dir_all(path)?),
+        Ok(_) => Ok(file_access::remove_file(path)?),
+        Err(FileAccessError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
+            Ok(())
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Creates the parent directory of a path, with its missing parents.
+fn create_parent(path: &Path) -> Result<(), CacheError> {
+    match path.parent() {
+        Some(parent) => Ok(file_access::create_dir_all(parent)?),
+        None => Ok(()),
+    }
+}
