@@ -7,7 +7,8 @@ KnapSaC is not in use, and is not released until it is ready. It becomes a
 package manager for SaC only, which works like Cargo does for Rust. Phase 10
 designs it, and replaces the previous plan, phases 3 to 9, which was based on the
 thesis. Phases 11 to 15 build the first usable version, with dependencies from
-Git and from a path. Phase 16 adds the package index.
+Git and from a path. Phase 16 adds the package index. Phases 18 and 19 add
+commands that come after the first version.
 
 | Phase | Result |
 |---|---|
@@ -21,6 +22,8 @@ Git and from a path. Phase 16 adds the package index.
 | [15: building and running](phase-15.md) | Dependencies are built in the cache, and projects are built and run with `sac2c` |
 | [16: the package index](phase-16.md) | Dependencies can refer to packages in the index on the SaC website |
 | [17: help](phase-17.md) | The help is complete |
+| [18: editing dependencies](phase-18.md) | `knapsac add` and `knapsac remove` change the dependencies in `KnapSaC.toml` |
+| [19: more commands](phase-19.md) | `knapsac tree`, `fetch` and `search`, and `--offline` |
 
 **The order of the phases is their order in `doc/SUMMARY.md`.** A phase keeps its
 number if it moves. When it is finished, its file moves to the

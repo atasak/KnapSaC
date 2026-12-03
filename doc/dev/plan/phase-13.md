@@ -99,6 +99,36 @@ repositories, also as remotes, and a cache in a temporary directory.
   removed, that `cache clean` without `--unused-days` or `--all` exits with 2,
   that it waits for a process that holds the shared lock, and that a missing
   cache is not created.
+- [ ] 13I7: **The link check in Rust** (stands alone). Replace
+  `dev/scripts/check_links.py`, which contains its own partial Markdown parser,
+  with a Rust program that uses `pulldown-cmark`. First check whether the
+  installed mdBook uses it too, and with which version and options, and use the
+  same. Keep the rules that are described at the start of the script, which the
+  user has agreed to. Make the program a separate package in `dev/`, so that its
+  dependencies stay out of KnapSaC. Keep small example projects with their
+  expected results in that package. They cover every rule, and things that must
+  not be reported. Its `cargo test` runs the program on them. Add the package's
+  formatting, Clippy and tests to `all_checks.py`, and change the link check's
+  command there, in the procedures, the work instructions and the skills. Remove
+  the script once the program gives the same results.
+  *Done when:* the package's tests pass and cover every rule of the script, the
+  program reports the same problems as the script on this repository and on a
+  copy with a broken link and a broken anchor, `all_checks.py` runs the new
+  checks, and no page or skill names `check_links.py` any more.
+- [ ] 13I8: **The minimum Rust version** (stands alone). `Cargo.toml` says
+  `rust-version = "1.85"`, but no check builds with that version, while Cargo's
+  resolver keeps dependencies at versions that support it (`proptest` 1.12
+  needs 1.88). Add a check to
+  `all_checks.py` that builds and tests KnapSaC with the toolchain of
+  `rust-version`, read from `Cargo.toml`, with `--locked`. If that toolchain is
+  not installed, the check did not run, as described in
+  [all checks](../procedures/all-checks.md#the-checks). Keep 1.85, unless a
+  dependency needs a newer version. Then ask the user, and record the reason in
+  the [conventions](../conventions.md).
+  *Done when:* `all_checks.py` runs the check and it passes, it reports that it
+  did not run when the toolchain is missing, and it fails on a temporary change
+  that uses a function of the standard library that is newer than
+  `rust-version`.
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
 
