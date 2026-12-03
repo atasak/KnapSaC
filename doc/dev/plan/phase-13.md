@@ -173,6 +173,20 @@ repositories, also as remotes, and a cache in a temporary directory.
   that uses a function of the standard library that is newer than
   `rust-version`.
 
+  *Waiting:* the toolchain 1.100 is not installed, and the sandbox refuses to
+  install it (`rustup toolchain install 1.100 --profile minimal` cannot write to
+  `~/.rustup`: read-only file system). Options: (a, recommended) the user runs
+  that command outside the sandbox, then a subagent applies the stash and
+  finishes the step; (b) tick the step with only the "did not run" part shown.
+  Done: the check "rust version" in `all_checks.py` (`rustup run <version>
+  cargo test --locked --target-dir target/rust-version`, not run with rustup's
+  error if the toolchain cannot run) and its row in all checks; it reports
+  "not run" now, and passes with `stable` (1.100.1) put in for the version.
+  Left: run it with 1.100, the failing test with a newer function of the
+  standard library, the checks, the to-review entry and the commit. Changed
+  files: `dev/scripts/all_checks.py`, `doc/dev/procedures/all-checks.md`.
+  Stash: `13I8: waiting for the toolchain 1.100`.
+
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
 
 - [ ] **All checks** (*Procedures* in doc/dev/claude.md).
