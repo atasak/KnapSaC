@@ -68,10 +68,8 @@ impl Error {
     /// causes, such as the output of a failed command.
     pub fn details(&self) -> Vec<&str> {
         match self {
-            Error::Cache(_)
-            | Error::Configuration(_)
-            | Error::FileAccess(_)
-            | Error::Library(_) => Vec::new(),
+            Error::Cache(error) => error.details(),
+            Error::Configuration(_) | Error::FileAccess(_) | Error::Library(_) => Vec::new(),
             Error::Git(error) => error.details(),
             Error::Init(error) => error.details(),
             Error::LockFile(error) => error.details(),

@@ -9,7 +9,7 @@ use crate::testing::{TestDir, no_output};
 /// A stand-in for `git` in `dir`, called `name`: it writes the arguments of
 /// each call as a line to its log, answers `--version` with `version`, and
 /// runs the real `git` for every other call. Returns the program and its log.
-fn stand_in(dir: &TestDir, name: &str, version: &str) -> (PathBuf, PathBuf) {
+pub(crate) fn stand_in(dir: &TestDir, name: &str, version: &str) -> (PathBuf, PathBuf) {
     let log = dir.join(&format!("{name}.log"));
     let script = format!(
         "#!/bin/sh\n\
@@ -27,7 +27,7 @@ fn stand_in(dir: &TestDir, name: &str, version: &str) -> (PathBuf, PathBuf) {
 }
 
 /// The calls in the log of a stand-in, one line each.
-fn calls(log: &Path) -> Vec<String> {
+pub(crate) fn calls(log: &Path) -> Vec<String> {
     if !file_access::exists(log).unwrap() {
         return Vec::new();
     }
@@ -40,7 +40,7 @@ fn url(path: &Path) -> GitUrl {
 }
 
 /// The commit that `revision` names in the repository `git_dir`.
-fn rev_parse(git_dir: &Path, revision: &str) -> Commit {
+pub(crate) fn rev_parse(git_dir: &Path, revision: &str) -> Commit {
     let output = run_git(
         Git::new(&no_output())
             .command()
@@ -306,6 +306,57 @@ fn ls_remote_gets_a_git_dir_that_is_no_repository() {
     let calls = calls(&log);
     assert!(
         calls[1].contains(" --git-dir=/dev/null ls-remote "),
+        "{calls:?}"
+    );
+}
+
+#[test]
+fn a_branch_gives_its_commit() {
+    let dir = TestDir::new();
+    let remote = dir.bare_remote("remote", &[("README", "A package\n")]);
+    let output = no_output();
+    let git = Git::new(&output);
+    let main = RefName::new("main").unwrap();
+    assert_eq!(
+        git.branch_commit(&url(&remote), &main).unwrap(),
+        rev_parse(&remote, "refs/heads/main")
+    );
+}
+
+#[test]
+fn a_missing_branch_is_an_error() {
+    let dir = TestDir::new();
+    let remote = dir.bare_remote("remote", &[]);
+    let output = no_output();
+    let git = Git::new(&output);
+    let branch = RefName::new("dev").unwrap();
+    match git.branch_commit(&url(&remote), &branch) {
+        Err(error @ GitError::MissingBranch { .. }) => {
+            assert_eq!(
+                error.to_string(),
+                format!("{} has no branch `dev`", remote.display())
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_branch_comes_after_the_url_and_end_of_options() {
+    let dir = TestDir::new();
+    let remote = dir.bare_remote("remote", &[]);
+    let (program, log) = stand_in(&dir, "git", "git version 2.56.1");
+    let output = no_output();
+    let git = Git::new(&output).with_program(&program);
+    git.branch_commit(&url(&remote), &RefName::new("main").unwrap())
+        .unwrap();
+    let calls = calls(&log);
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    assert!(
+        calls[1].ends_with(&format!(
+            " --git-dir=/dev/null ls-remote --end-of-options {} refs/heads/main",
+            remote.display()
+        )),
         "{calls:?}"
     );
 }

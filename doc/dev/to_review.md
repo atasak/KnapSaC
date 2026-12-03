@@ -162,6 +162,56 @@ instructions.
   with `limit_repository_search`, since `file_access` cannot use `run_git`.
   Other tests only changed their paths.
 
+- **13I3, downloading a version.** New private module `cache::download`
+  (`src/cache/download.rs`) with `Cache::download_tag(git, url, tag, commit,
+  package, output)` and `Cache::download_commit(git, url, commit, output)`,
+  which make `src/<repo-key>/<commit>` through `make_entry` with the four
+  `git` calls of *Downloading a version* (`init --bare`, `fetch --depth 1
+  --no-tags`, `rev-parse FETCH_HEAD^{commit}`, `checkout --force` into
+  `tmp/<entry>`). `Git` gets `init_bare`, `fetch_tag` (`None` for a missing
+  tag), `fetch_commit`, `checkout` and `branch_commit` (`git ls-remote
+  --end-of-options <url> refs/heads/<branch>`). `CacheError` gets
+  `MovedTag`, `MissingTag`, `OtherCommit` and `Git`, and `details()`, which
+  `knapsac::Error::details` now uses. Check: `src/cache/download.rs`,
+  `src/cache/download_test.rs` (8 tests), the new methods in `src/git.rs`
+  and their 3 tests in `src/git_test.rs`. Small decisions:
+    - *The package's name is a parameter of `download_tag`*, only for the
+      suggestion `knapsac update <name>` that the design gives for a moved or
+      missing tag; a source entry itself belongs to the repository. The
+      expected tag is a boxed `cache::ExpectedTag { url, tag, commit,
+      package }` in both errors, because five fields made `knapsac::Error`
+      larger than Clippy's `result_large_err` allows.
+    - *Messages:* ``the tag `v1.0.0` of <url> points to <found> instead of
+      <expected>; `knapsac update numerics` accepts the new commit`` and
+      ``the tag `v1.1.0` of <url>, at <expected>, no longer exists; `knapsac
+      update numerics` chooses another version``. `GitError::MissingBranch`:
+      ``<url> has no branch `dev` ``.
+    - *A missing tag is recognized by `git fetch`'s English text*
+      `couldn't find remote ref refs/tags/`, with `LC_ALL=C`, as
+      `repository_root` does; there is no extra `ls-remote` call.
+    - *`download_commit` also checks `FETCH_HEAD`*, and a different commit is
+      `CacheError::OtherCommit`. A commit that the remote does not have is a
+      `GitError::Failed` of the fetch.
+    - *The waiting message* is `downloads <url> <first 8 digits>…`.
+    - *`tmp/<entry>` is created before `checkout`*, and `<g>` and `<t>` are
+      checked with `file_access::check_path` before `git` writes there. `git
+      init --bare` is run as the design writes it, without `--template=`.
+    - *`branch_commit` only takes the line whose ref is exactly
+      `refs/heads/<branch>`*, since `ls-remote` also lists longer refs that
+      end in the pattern; a line that cannot be read is `UnexpectedOutput`.
+    - *Tests:* a moved tag is made by committing on top of `HEAD` in the bare
+      remote and moving the tag with `tag --force`; "used without contacting
+      the remote" removes the remote and checks that a logging stand-in
+      `git` never ran (not even `--version`). The helpers `stand_in`, `calls`
+      and `rev_parse` of `git_test.rs` are now `pub(crate)` for
+      `download_test.rs`.
+    - *Fix of a flaky test setup:* with more tests that run stand-ins,
+      `git_test` failed now and then with "Text file busy": a child that
+      another thread forks holds the script's open write handle until it
+      runs its program. `TestDir::program` now writes the file with `sh`
+      (`printf` and `chmod 755`), so this process never has it open. Eight
+      runs in a row passed.
+
 ## Review findings
 
 Findings from the current design check or full review.

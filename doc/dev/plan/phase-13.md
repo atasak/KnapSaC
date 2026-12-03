@@ -61,7 +61,7 @@ repositories, also as remotes, and a cache in a temporary directory.
   each refused form of URL in *URLs* gives its error without running `git`,
   and that the arguments of every call of `git` that KnapSaC makes have
   `--end-of-options` before the URL.
-- [ ] 13I3: **Downloading a version** (10D4, 10D5; after 13I2). Make a source
+- [x] 13I3: **Downloading a version** (10D4, 10D5; after 13I2). Make a source
   entry for a tag and its expected commit, as described in *Downloading a
   version*, and detect a moved tag. Also fetch a commit directly, and find the
   commit of a branch. *Done when:* tests show that a version already in the

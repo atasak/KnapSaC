@@ -14,10 +14,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus};
 
-use crate::file_access::FileAccessError;
 use crate::file_access::git::{
     check_remote, check_repository_root, git_command_with, limit_repository_search,
 };
+use crate::file_access::{self, FileAccessError};
 use crate::manifest::git_url::GitUrl;
 use crate::manifest::identifiers::{Commit, RefName};
 use crate::output::Output;
@@ -56,6 +56,14 @@ pub enum GitError {
         command: String,
         /// The line.
         line: String,
+    },
+    /// A remote has no branch with this name.
+    #[error("{url} has no branch `{branch}`")]
+    MissingBranch {
+        /// The remote.
+        url: String,
+        /// The branch.
+        branch: RefName,
     },
     /// A path or remote that restricted file access refuses, before `git`
     /// runs.
@@ -235,6 +243,154 @@ impl<'a> Git<'a> {
             line: line.to_string(),
         })
     }
+
+    /// The commit of the branch `branch` of the repository at `url`, from
+    /// `git ls-remote`, without downloading the repository.
+    ///
+    /// The URL is checked before `git` runs (see [`check_remote`]). A branch
+    /// that the remote does not have is [`GitError::MissingBranch`].
+    pub fn branch_commit(&self, url: &GitUrl, branch: &RefName) -> Result<Commit, GitError> {
+        check_remote(url.as_str())?;
+        let reference = format!("refs/heads/{branch}");
+        let mut command = self.command();
+        // As in `list_tags`, `--git-dir` keeps `git` from using a repository
+        // of the directory that KnapSaC runs in.
+        command
+            .arg("--git-dir=/dev/null")
+            .args(["ls-remote", "--end-of-options"])
+            .arg(url.as_str())
+            .arg(&reference);
+        let stdout = self.run(&mut command)?;
+        // `ls-remote` matches the pattern against the end of each ref, so a
+        // longer ref that ends in it may also be listed.
+        for line in stdout.lines() {
+            let parsed = line
+                .split_once('\t')
+                .and_then(|(commit, name)| Some((Commit::new(commit).ok()?, name)));
+            match parsed {
+                Some((commit, name)) if name == reference => return Ok(commit),
+                Some(_) => {}
+                None => {
+                    return Err(GitError::UnexpectedOutput {
+                        command: command_text(&command),
+                        line: line.to_string(),
+                    });
+                }
+            }
+        }
+        Err(GitError::MissingBranch {
+            url: url.to_string(),
+            branch: branch.clone(),
+        })
+    }
+
+    /// Creates an empty bare repository at `git_dir`, which must not exist,
+    /// for a download.
+    pub fn init_bare(&self, git_dir: &Path) -> Result<(), GitError> {
+        file_access::check_path(git_dir)?;
+        let mut command = self.command();
+        command.args(["init", "--bare", "--quiet"]).arg(git_dir);
+        self.run(&mut command)?;
+        Ok(())
+    }
+
+    /// Fetches the tag `tag` of the repository at `url` into the bare
+    /// repository `git_dir`, with only the commit that it points to and no
+    /// history, and returns that commit, or `None` if the remote has no such
+    /// tag.
+    ///
+    /// The URL is checked before `git` runs (see [`check_remote`]).
+    pub fn fetch_tag(
+        &self,
+        git_dir: &Path,
+        url: &GitUrl,
+        tag: &RefName,
+    ) -> Result<Option<Commit>, GitError> {
+        match self.fetch(git_dir, url, &format!("refs/tags/{tag}")) {
+            Ok(commit) => Ok(Some(commit)),
+            // The error is recognized by its English text.
+            Err(GitError::Failed { stderr, .. })
+                if stderr.contains("couldn't find remote ref refs/tags/") =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Fetches the commit `commit` of the repository at `url` into the bare
+    /// repository `git_dir`, without its history, and returns the commit
+    /// that was fetched, which a caller compares with `commit`.
+    ///
+    /// The URL is checked before `git` runs (see [`check_remote`]).
+    pub fn fetch_commit(
+        &self,
+        git_dir: &Path,
+        url: &GitUrl,
+        commit: &Commit,
+    ) -> Result<Commit, GitError> {
+        self.fetch(git_dir, url, commit.as_str())
+    }
+
+    /// Fetches `what`, a ref or a commit, with `--depth 1`, and returns the
+    /// commit of `FETCH_HEAD`.
+    fn fetch(&self, git_dir: &Path, url: &GitUrl, what: &str) -> Result<Commit, GitError> {
+        check_remote(url.as_str())?;
+        file_access::check_path(git_dir)?;
+        let mut command = self.command();
+        command
+            .env("LC_ALL", "C")
+            .arg(git_dir_option(git_dir))
+            .args([
+                "fetch",
+                "--depth",
+                "1",
+                "--no-tags",
+                "--quiet",
+                "--end-of-options",
+            ])
+            .arg(url.as_str())
+            .arg(what);
+        self.run(&mut command)?;
+        let mut command = self.command();
+        command
+            .arg(git_dir_option(git_dir))
+            .args(["rev-parse", "FETCH_HEAD^{commit}"]);
+        let stdout = self.run(&mut command)?;
+        let line = stdout.trim_end_matches('\n');
+        Commit::new(line).map_err(|_| GitError::UnexpectedOutput {
+            command: command_text(&command),
+            line: line.to_string(),
+        })
+    }
+
+    /// Writes the files of `commit`, which the bare repository `git_dir`
+    /// holds, into the directory `work_tree`.
+    pub fn checkout(
+        &self,
+        git_dir: &Path,
+        work_tree: &Path,
+        commit: &Commit,
+    ) -> Result<(), GitError> {
+        file_access::check_path(git_dir)?;
+        file_access::check_path(work_tree)?;
+        let mut work_tree_option = OsString::from("--work-tree=");
+        work_tree_option.push(work_tree);
+        let mut command = self.command();
+        command
+            .arg(git_dir_option(git_dir))
+            .arg(work_tree_option)
+            .args(["checkout", "--force", "--quiet", commit.as_str(), "--", "."]);
+        self.run(&mut command)?;
+        Ok(())
+    }
+}
+
+/// The option `--git-dir=<git_dir>`.
+fn git_dir_option(git_dir: &Path) -> OsString {
+    let mut option = OsString::from("--git-dir=");
+    option.push(git_dir);
+    option
 }
 
 /// Whether the output of `git --version` starts with

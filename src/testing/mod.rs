@@ -107,18 +107,32 @@ impl TestDir {
 
     /// Creates a file that can be run, such as a shell script that stands in
     /// for `sac2c`, and returns its path. The file must not exist yet.
+    ///
+    /// The file is written by `sh`, not by this process. While a process has
+    /// a file open for writing, it cannot be run ("Text file busy"), and a
+    /// child that another test's thread starts holds a copy of every open
+    /// file until it runs its program.
     pub fn program(&self, name: &str, contents: &str) -> PathBuf {
-        let path = self.file(name, contents);
-        let mut permissions = expect(file_access::metadata(&path)).permissions();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            permissions.set_mode(0o755);
+        let path = self.join(name);
+        assert!(
+            !expect(file_access::exists(&path)),
+            "test setup: `{name}` already exists"
+        );
+        expect(file_access::check_path(&path));
+        let status = process::Command::new("sh")
+            .args([
+                "-c",
+                "printf '%s' \"$1\" > \"$2\" && chmod 755 \"$2\"",
+                "sh",
+                contents,
+            ])
+            .arg(&path)
+            .status();
+        match status {
+            Ok(status) if status.success() => path,
+            Ok(status) => panic!("test setup: cannot write the program `{name}`: {status}"),
+            Err(error) => panic!("test setup: cannot run `sh` to write `{name}`: {error}"),
         }
-        if let Err(error) = fs::set_permissions(&path, permissions) {
-            panic!("test setup: cannot make `{name}` a program: {error}");
-        }
-        path
     }
 
     /// Creates an empty directory and returns its path.

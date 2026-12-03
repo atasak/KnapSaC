@@ -5,11 +5,16 @@
 //! holds the shared lock on `cache.lock` until the [`Cache`] is dropped.
 //! [`Cache::make_entry`] makes an [`Entry`] that does not exist yet, under the
 //! entry's own lock, in `tmp/` first, so that an entry is only visible when it
-//! is complete. [`keys`] computes `<repo-key>` and `<package-key>`.
+//! is complete. [`Cache::download_tag`] and [`Cache::download_commit`] make a
+//! source entry by downloading a version with `git`. [`keys`] computes
+//! `<repo-key>` and `<package-key>`.
 //!
 //! The library takes the cache's location from its caller. Only the program
 //! reads `KNAPSAC_HOME` and the defaults, with [`location`].
 
+mod download;
+#[cfg(test)]
+mod download_test;
 pub mod keys;
 #[cfg(test)]
 mod keys_test;
@@ -23,7 +28,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::file_access::{self, FileAccessError};
-use crate::manifest::identifiers::{Commit, ModuleName};
+use crate::git::GitError;
+use crate::manifest::identifiers::{Commit, ModuleName, PackageName, RefName};
 use crate::output::Output;
 use keys::{PackageKey, RepoKey, ShortHash};
 
@@ -85,9 +91,70 @@ pub enum CacheError {
         #[source]
         source: io::Error,
     },
+    /// A tag points to another commit than the one that KnapSaC expects,
+    /// such as the commit in `KnapSaC.lock`.
+    #[error(
+        "the tag `{}` of {} points to {found} instead of {}; `knapsac update {}` accepts the new commit",
+        expected.tag, expected.url, expected.commit, expected.package
+    )]
+    MovedTag {
+        /// The tag and the commit that KnapSaC expects.
+        expected: Box<ExpectedTag>,
+        /// The commit that the tag points to now.
+        found: Commit,
+    },
+    /// A tag no longer exists.
+    #[error(
+        "the tag `{}` of {}, at {}, no longer exists; `knapsac update {}` chooses another version",
+        expected.tag, expected.url, expected.commit, expected.package
+    )]
+    MissingTag {
+        /// The tag and the commit that KnapSaC expects.
+        expected: Box<ExpectedTag>,
+    },
+    /// A fetch of a commit gave another commit.
+    #[error("fetching the commit {expected} of {url} gave the commit {found}")]
+    OtherCommit {
+        /// The repository.
+        url: String,
+        /// The commit that was asked for.
+        expected: Commit,
+        /// The commit that was fetched.
+        found: Commit,
+    },
+    /// Running `git` failed.
+    #[error(transparent)]
+    Git(#[from] GitError),
     /// An operation on the files of the cache failed.
     #[error(transparent)]
     FileAccess(#[from] FileAccessError),
+}
+
+/// A tag of a repository, and the commit that KnapSaC expects it to point
+/// to, for [`CacheError::MovedTag`] and [`CacheError::MissingTag`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExpectedTag {
+    /// The repository.
+    pub url: String,
+    /// The tag.
+    pub tag: RefName,
+    /// The commit that KnapSaC expects, such as the one in `KnapSaC.lock`.
+    pub commit: Commit,
+    /// The package that the version is downloaded for, which the error names
+    /// in the command that it suggests.
+    pub package: PackageName,
+}
+
+impl CacheError {
+    /// The lines that the program prints below the `error:` line, before the
+    /// causes: those of a failed `git` command, and nothing for the other
+    /// errors.
+    pub fn details(&self) -> Vec<&str> {
+        match self {
+            CacheError::Git(error) => error.details(),
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// The location of the cache, for the program: `KNAPSAC_HOME` if it is set,
