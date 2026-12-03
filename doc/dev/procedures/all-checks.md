@@ -21,13 +21,16 @@ it still runs the others. The output of each check goes to
 | Build | `cargo build` |
 | API documentation | `cargo doc --no-deps`, without warnings |
 | All tests, including documentation tests | `cargo test` |
+| Minimum Rust version | `rustup run <toolchain> cargo test --locked --target-dir target/rust-version`, with a toolchain whose rustc has the `rust-version` from `Cargo.toml`: the toolchain named after that version, or else `stable`. A version without a patch number accepts any patch release, such as 1.100.1 for 1.100. Its own target directory keeps the other checks' files. Install the toolchain with `rustup toolchain install <version> --profile minimal` |
 | The link check's formatting, Clippy and tests | The same commands as above, with `--manifest-path dev/link_check/Cargo.toml` after `fmt`, `clippy` or `test` |
 
 **A missing tool is shown in one of two ways.** In both cases, the script exits
 with an error:
 
 - **not run**, with "could not start", if the script cannot start the command
-  itself, for example because `mdbook`, `node` or `cargo` is missing.
+  itself, for example because `mdbook`, `node` or `cargo` is missing. The
+  minimum Rust version is also not run, with rustup's errors and the versions it
+  found, if rustup has no toolchain whose rustc has the `rust-version`.
 - **FAILED**, with an exit code, if the command starts but then cannot find
   something it needs. This can happen if Clippy or `rustfmt` is missing, because
   Cargo itself does start. The script only sees Cargo's exit code, so look for

@@ -162,7 +162,7 @@ repositories, also as remotes, and a cache in a temporary directory.
   program reports the same problems as the script on this repository and on a
   copy with a broken link and a broken anchor, `all_checks.py` runs the new
   checks, and no page or skill names `check_links.py` any more.
-- [ ] 13I8: **The minimum Rust version** (stands alone). `Cargo.toml` says
+- [x] 13I8: **The minimum Rust version** (stands alone). `Cargo.toml` says
   `rust-version = "1.100"`, but no check builds with that version, while Cargo's
   resolver keeps dependencies at versions that support it. Add a check to
   `all_checks.py` that builds and tests KnapSaC with the toolchain of
@@ -175,20 +175,6 @@ repositories, also as remotes, and a cache in a temporary directory.
   did not run when the toolchain is missing, and it fails on a temporary change
   that uses a function of the standard library that is newer than
   `rust-version`.
-
-  *Waiting:* the toolchain 1.100 is not installed, and the sandbox refuses to
-  install it (`rustup toolchain install 1.100 --profile minimal` cannot write to
-  `~/.rustup`: read-only file system). Options: (a, recommended) the user runs
-  that command outside the sandbox, then a subagent applies the stash and
-  finishes the step; (b) tick the step with only the "did not run" part shown.
-  Done: the check "rust version" in `all_checks.py` (`rustup run <version>
-  cargo test --locked --target-dir target/rust-version`, not run with rustup's
-  error if the toolchain cannot run) and its row in all checks; it reports
-  "not run" now, and passes with `stable` (1.100.1) put in for the version.
-  Left: run it with 1.100, the failing test with a newer function of the
-  standard library, the checks, the to-review entry and the commit. Changed
-  files: `dev/scripts/all_checks.py`, `doc/dev/procedures/all-checks.md`.
-  Stash: `13I8: waiting for the toolchain 1.100`.
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
 

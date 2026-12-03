@@ -2,7 +2,9 @@
 
 Runs the checks one at a time. The output of each goes to
 `target/claude/all-checks/<check>.log`; old logs are removed first. If a check
-fails, the others still run.
+fails, the others still run. The check of the minimum Rust version only runs
+if rustup has a toolchain whose rustc has the `rust-version` of `Cargo.toml`:
+the toolchain named after that version, or `stable`.
 
 Run from anywhere: `python3 dev/scripts/all_checks.py`. Prints each result as
 it is known, followed by the table. Exits with 1 if a check failed or could not
@@ -14,6 +16,7 @@ import shlex
 import subprocess
 import sys
 import time
+import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -30,6 +33,9 @@ class Check:
     name: str
     command: list
     env: dict = field(default_factory=dict)
+    # Returns the command, decided when the check runs, and "" or why it
+    # cannot run. If it is set, `command` is only shown while it is unknown.
+    prepare: object = None
     result: str = NOT_RUN
     reason: str = ""
     seconds: float = 0.0
@@ -39,9 +45,71 @@ class Check:
         return LOGS / f"{self.name.replace(' ', '-')}.log"
 
 
+def rust_version():
+    """The `rust-version` in `Cargo.toml`."""
+    with (ROOT / "Cargo.toml").open("rb") as file:
+        return tomllib.load(file)["package"]["rust-version"]
+
+
+def rustc_version(toolchain):
+    """The version of rustc in `toolchain`, such as "1.100.1", and "" if
+    rustup cannot run it, followed by the reason."""
+    try:
+        found = subprocess.run(
+            ["rustup", "run", toolchain, "rustc", "--version"],
+            cwd=ROOT,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+        )
+    except OSError as error:
+        return "", f"could not start: {error}"
+    if found.returncode != 0:
+        lines = found.stderr.strip().splitlines()
+        return "", lines[0] if lines else f"rustup exit code {found.returncode}"
+    # "rustc 1.100.1 (20ddd0171 2026-11-25)"
+    words = found.stdout.split()
+    if len(words) < 2:
+        return "", f"unexpected output of rustc: {found.stdout.strip()}"
+    return words[1], ""
+
+
+def matching_toolchain(version):
+    """The toolchain whose rustc has the version `version`, and "" if there is
+    none, followed by the reason.
+
+    Tries the toolchain named `version`, then `stable`. Their rustc must have
+    the version's numbers, with any further number left free: `1.100` accepts
+    1.100.1, because a patch release adds nothing to the standard library.
+    """
+    wanted = version.split(".")
+    reasons = []
+    for toolchain in (version, "stable"):
+        found, reason = rustc_version(toolchain)
+        if found and found.split(".")[: len(wanted)] == wanted:
+            return toolchain, ""
+        reasons.append(f"{toolchain}: {reason or 'rustc ' + found}")
+    return "", f"no toolchain with rustc {version} ({'; '.join(reasons)})"
+
+
+def rust_version_command(toolchain):
+    """The check of the minimum Rust version, with `toolchain`. It has its own
+    target directory, so that it does not replace the files that the other
+    checks build with the default toolchain."""
+    return ["rustup", "run", toolchain, "cargo", "test", "--locked", "--target-dir", "target/rust-version"]
+
+
+def prepare_rust_version(version):
+    """The check of the minimum Rust version with the toolchain that matches
+    `version`, and "" or why there is none."""
+    toolchain, reason = matching_toolchain(version)
+    return (rust_version_command(toolchain) if toolchain else None), reason
+
+
 def checks():
     """Every check, in the order in which they run."""
     link_check = ["--manifest-path", "dev/link_check/Cargo.toml"]
+    version = rust_version()
     return [
         Check("links", ["cargo", "run", "--quiet", *link_check]),
         Check("hook tests", ["node", "--test", ".claude/helpers/current-step.test.cjs"]),
@@ -58,6 +126,11 @@ def checks():
             env={"RUSTDOCFLAGS": "-D warnings"},
         ),
         Check("tests", ["cargo", "test"]),
+        Check(
+            "rust version",
+            rust_version_command("<toolchain with rustc " + version + ">"),
+            prepare=lambda: prepare_rust_version(version),
+        ),
         Check("link check formatting", ["cargo", "fmt", *link_check, "--", "--check"]),
         Check(
             "link check clippy",
@@ -71,6 +144,13 @@ def run(check):
     """Runs one check, writes its output to its log and stores its result."""
     started = time.monotonic()
     with check.log.open("w", encoding="utf-8") as log:
+        if check.prepare:
+            command, check.reason = check.prepare()
+            if check.reason:
+                log.write(f"$ {shlex.join(check.command)}\n\nnot run: {check.reason}\n")
+                check.seconds = time.monotonic() - started
+                return
+            check.command = command
         log.write(f"$ {shlex.join(check.command)}\n\n")
         log.flush()
         try:

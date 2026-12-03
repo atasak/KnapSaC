@@ -367,6 +367,36 @@ instructions.
       160000,…`.
     - The 13I6 entry above still mentions `SymbolicLink` and `WrongType`,
       and `.used` as left for 13I4; both are done by this step.
+- **13I8, the minimum Rust version.** `all_checks.py` has the new check
+  "rust version", after "tests": `rustup run <toolchain> cargo test --locked
+  --target-dir target/rust-version`, with a toolchain whose rustc has the
+  `rust-version` of `Cargo.toml` (1.100). Without one, the check is "not run",
+  with rustup's errors and the versions found. The row in
+  [all checks](procedures/all-checks.md#the-checks) and its sentence on "not
+  run" say this. `rust-version` stays 1.100: every dependency builds with it.
+  Shown: it passes with `stable` (rustc 1.100.1); with `rust-version` 1.99
+  put in, it is "not run" (`no toolchain with rustc 1.99 (1.99: error:
+  toolchain '1.99-x86_64-unknown-linux-gnu' is not installed; stable: rustc
+  1.100.1)`); and with a temporary `std::thread::sleep_until` in `main`, it
+  fails with `E0658: use of unstable library feature`. Check:
+  `matching_toolchain` and `prepare_rust_version` in `dev/scripts/all_checks.py`.
+  Small decisions:
+    - *Which toolchain:* by your decision, 1.100 is not installed. The check
+      tries the toolchain named after `rust-version`, then `stable`, and takes
+      the first whose `rustc --version` has the version's numbers; a number
+      that `rust-version` leaves out is free, so 1.100 accepts 1.100.1 (a
+      patch release adds nothing to the standard library), while 1.100.0
+      would not. Once stable moves past 1.100, the check is "not run" until
+      `rustup toolchain install 1.100 --profile minimal` is run.
+    - *The newer function:* stable is 1.100 itself, so no function of a later
+      stable release can be used; `std::thread::sleep_until` is still
+      unstable in 1.100 (and in nightly 1.102). As a result, the build, Clippy
+      and the tests failed on it too; the check only differs from them once
+      stable is newer than `rust-version`.
+    - *The command in the log and the table* is decided when the check runs,
+      by a new field `prepare` of `Check` (replacing the stash's `blocked`),
+      which returns the command or why it cannot run. A check that did not
+      run shows the command with `<toolchain with rustc 1.100>` in its log.
 
 ## Review findings
 
