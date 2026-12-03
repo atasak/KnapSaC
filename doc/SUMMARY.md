@@ -22,7 +22,6 @@
 # Development
 
 - [Implementation plan](dev/plan/index.md)
-    - [Phase 11: a clean start](dev/plan/phase-11.md)
     - [Phase 12: configuration and lock files](dev/plan/phase-12.md)
     - [Phase 13: the central cache](dev/plan/phase-13.md)
     - [Phase 14: version resolution](dev/plan/phase-14.md)
@@ -33,6 +32,7 @@
     - [Phase 1: workflow](dev/done/phase-1.md)
     - [Phase 2: safe tests](dev/done/phase-2.md)
     - [Phase 10: the new design](dev/done/phase-10.md)
+    - [Phase 11: a clean start](dev/done/phase-11.md)
 - [To review](dev/to_review.md)
 - [Unplanned work](dev/unplanned-work.md)
 - [Code conventions](dev/conventions.md)

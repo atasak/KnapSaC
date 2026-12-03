@@ -112,4 +112,4 @@ one is missing.
 
 - [x] **All checks** (*Procedures* in doc/dev/claude.md).
 
-- [ ] **Wrap-up** (*Procedures* in doc/dev/claude.md).
+- [x] **Wrap-up** (*Procedures* in doc/dev/claude.md).
