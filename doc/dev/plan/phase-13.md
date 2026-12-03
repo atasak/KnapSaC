@@ -143,6 +143,9 @@ repositories, also as remotes, and a cache in a temporary directory.
     the result: where the time is not updated, a build entry only looks older.
     *Done when:* the cache page says whether APFS updates it, with the version
     of macOS and how it was checked.
+
+    *Waiting:* the user runs `dev/experiments/13I11-macos-last-access.sh` on a
+    Mac and reports its output. Left: record the result on the cache page.
 - [x] 13I7: **The link check in Rust** (stands alone). Replace
   `dev/scripts/check_links.py`, which contains its own partial Markdown parser,
   with a Rust program that uses `pulldown-cmark`. First check whether the
