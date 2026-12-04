@@ -71,7 +71,7 @@ installed.
   `build_options` gives the options of a build, with the profile's first;
   `knapsac build`, `run` and `debug` end with a temporary error after the
   checks, which 15I2, 15I3 and 15I8 replace.
-- [ ] 15I5: **The module graph** (10D6, 10D18, 10D19, 10D20; after 15I4, 13I3). Find the modules
+- [x] 15I5: **The module graph** (10D6, 10D18, 10D19, 10D20; after 15I4, 13I3). Find the modules
   that each file uses with `sac2c -t <target> <options> -M`, without the
   output-only options, starting at the
   project's modules and executables, and only for what is needed. Keep the
@@ -117,6 +117,10 @@ installed.
   run at once and a module waits for those that it uses, that another target or
   option gives another entry, and that two processes that need the same module
   build it once.
+  From 15I5: `knapsac::build::graph::module_graph` gives the checked graph
+  from the roots, such as `project_units`, and keeps the `-M` result of a
+  module in `target/` in its fingerprint's file with `identity`, `source` and
+  `uses`; the fingerprint itself is still to be added to that file.
 - [ ] 15I2: **`knapsac build`** (10D6, 10D9, 10D10, 10D12, 10D21; after 15I1, 14I3). Build the
   modules of the project, of its path dependencies and of the packages that use
   them in `target/<target>/<profile>/modules/`, and the executables in

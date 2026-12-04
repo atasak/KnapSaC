@@ -1326,7 +1326,7 @@ fn eliminated(tree: &Tree) -> Option<PackageId> {
 /// reached through `dependencies`, such as `matrix → solvers`. Among chains
 /// of one length, the one through the lowest packages wins. A package is
 /// named by its `Display`.
-pub(super) fn shortest_chains<T: Ord + Clone + fmt::Display>(
+pub(crate) fn shortest_chains<T: Ord + Clone + fmt::Display>(
     root: &T,
     dependencies: impl Fn(&T) -> Vec<T>,
 ) -> BTreeMap<T, Vec<String>> {

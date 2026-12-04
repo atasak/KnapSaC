@@ -246,9 +246,14 @@ The fingerprint of an executable is made in the same way, from its `main`
 file. KnapSaC compares contents, not times of change, so restoring a file or
 switching a Git branch back does not rebuild anything.
 
-`fingerprints/modules/<package>/<Module>.toml` holds the fingerprint, the SHA-256 of the
-file's contents, and the modules from its `-M` result. If the file's contents
-did not change, KnapSaC reuses that result without calling `sac2c -M`.
+`fingerprints/modules/<package>/<Module>.toml` holds the fingerprint, and the
+`-M` result of the file: `identity`, the hash of the build identity that
+names a scan entry, `source`, the SHA-256 of the file's contents, and `uses`,
+the modules that the file uses. If neither the file's contents nor the build
+identity changed, KnapSaC reuses that result without calling `sac2c -M`. The
+identity counts because the result depends on the options, such as `-D`, and
+the options on the command line have no directory of their own.
+`fingerprints/bin/<executable>.toml` holds the same for an executable.
 
 ## The module graph
 
@@ -272,7 +277,9 @@ and libraries of `linkobj` and `linkwith` are left to `sac2c`.
   `scan/<package-key>/<commit>/<identity>.toml`, a file with the modules that
   each module of the package uses. `<identity>` is a hash of the
   [build identity](#build-keys), because the result depends on the target, the
-  options and `sac2c` (see [the central cache](central-cache.md#layout)). It is made for all modules of the package at
+  options and `sac2c` (see [the central cache](central-cache.md#layout)). It
+  has a table for each module, named after it, with `uses`, the modules that
+  it uses. It is made for all modules of the package at
   once, through `tmp/` like every other entry, and is needed to compute build
   keys even when every module is already built. `sac2c -M` reads the files in
   the package's source entry, which never changes, but runs in an
@@ -280,7 +287,7 @@ and libraries of `linkobj` and `linkwith` are left to `sac2c`.
 - **If `sac2c -M` fails for a module in a scan entry,** for example because the
   preprocessor finds an `#error` for this target, the scan entry is still made.
   It records for that module that `-M` failed, with `sac2c`'s exit code and
-  output. Only when a build uses that module does KnapSaC stop with an error,
+  output, as `exit-code` and `output` instead of `uses`. Only when a build uses that module does KnapSaC stop with an error,
   which shows the recorded output. A later command gives the same error without
   calling `sac2c` again, which is right, because the identity covers
   everything that the result depends on. A module that nothing uses never

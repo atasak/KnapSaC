@@ -512,7 +512,10 @@ impl Sac2c {
                 }
             }
         }
-        Ok(FoundModules { trees })
+        Ok(FoundModules {
+            trees,
+            tree_suffix: with_variant,
+        })
     }
 }
 
@@ -549,6 +552,10 @@ pub struct FoundModules {
     /// The trees, in the order of the directories in which `sac2c` searches,
     /// and by name within one directory.
     pub trees: Vec<FoundTree>,
+    /// The end of the name of a tree for the target, `Tree<variant><ext>`
+    /// with `VARIANT` and `TREE_DLLEXT`, such as `Tree.so`: `sac2c -M`
+    /// gives a use of module `X` as `lib<X>Tree<variant><ext>`.
+    pub tree_suffix: String,
 }
 
 /// A module that `sac2c` finds itself.

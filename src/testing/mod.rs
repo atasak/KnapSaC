@@ -226,15 +226,37 @@ impl TestDir {
     /// change between calls. Another setting or call fails, and so does one
     /// of these without its file.
     ///
+    /// For a call that ends with `-M <file>`, it reads `<file>` as `sac2c -M`
+    /// would, but only line by line: a line that starts with `#signal` kills
+    /// it with `SIGKILL`; one that starts with `#error` is written to
+    /// standard error, and the call fails with exit code 1; otherwise each
+    /// line that starts with `use <X>` or `import <X>` gives
+    /// `lib<X>Tree<variant><ext>` and `lib<X>Mod<variant><ext>`, sorted and
+    /// without duplicates, with `VARIANT` and `TREE_DLLEXT` from `settings`.
+    ///
     /// Each call appends to `sac2c.log` its working directory, the names in
     /// it from `ls -A`, one per line, and `SAC_TREE_PATH=<value>`, or
-    /// `SAC_TREE_PATH unset`.
+    /// `SAC_TREE_PATH unset`, and to `sac2c-calls.log` its arguments, as one
+    /// line separated by spaces.
     pub fn sac2c(&self, settings: &[(&str, &str)]) -> PathBuf {
         let log = self.join("sac2c.log");
+        let calls = self.join("sac2c-calls.log");
         let mut script = format!(
-            "#!/bin/sh\n{{ pwd; ls -A; if [ \"${{SAC_TREE_PATH+set}}\" ]; then echo \"SAC_TREE_PATH=$SAC_TREE_PATH\"; else echo 'SAC_TREE_PATH unset'; fi; }} >> '{}'\n",
-            single_quoted(&log.to_string_lossy())
+            "#!/bin/sh\n{{ pwd; ls -A; if [ \"${{SAC_TREE_PATH+set}}\" ]; then echo \"SAC_TREE_PATH=$SAC_TREE_PATH\"; else echo 'SAC_TREE_PATH unset'; fi; }} >> '{}'\necho \"$*\" >> '{}'\n",
+            single_quoted(&log.to_string_lossy()),
+            single_quoted(&calls.to_string_lossy())
         );
+        let setting = |name: &str| {
+            settings
+                .iter()
+                .find(|(key, _)| *key == name)
+                .map_or("", |(_, value)| *value)
+        };
+        let suffix = format!("{}{}", setting("VARIANT"), setting("TREE_DLLEXT"));
+        script.push_str(&format!(
+            "previous=; last=\nfor arg in \"$@\"; do previous=$last; last=$arg; done\nif [ \"$previous\" = -M ]; then\n  if grep -q '^#signal' \"$last\"; then kill -KILL $$; fi\n  if grep '^#error' \"$last\" >&2; then exit 1; fi\n  sed -n -E 's/^[[:space:]]*(use|import)[[:space:]]+([A-Za-z][A-Za-z0-9_]*).*/lib\\2Tree{0}\\\nlib\\2Mod{0}/p' \"$last\" | sort -u\n  exit 0\nfi\n",
+            single_quoted(&suffix)
+        ));
         let version = self.join("sac2c-version");
         let configuration = self.join("sac2c-prsc");
         script.push_str(&format!(

@@ -1,10 +1,14 @@
 //! Building: the [build identity](BuildIdentity), which the build keys in
-//! the cache and the fingerprints in `target/` contain, and the
+//! the cache and the fingerprints in `target/` contain, the
 //! [check of the project's directory](check_project_dir) (see "Build keys"
-//! and "Paths" in `doc/design/building-and-running.md`).
+//! and "Paths" in `doc/design/building-and-running.md`), and the
+//! [module graph](graph).
 
 #[cfg(test)]
 mod build_test;
+pub mod graph;
+#[cfg(test)]
+mod graph_test;
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -12,11 +16,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 
-use crate::cache::forbidden_character;
 use crate::cache::keys::ShortHash;
+use crate::cache::{CacheError, forbidden_character};
+use crate::file_access::FileAccessError;
+use crate::manifest::identifiers::{ModuleName, PackageName};
 use crate::sac2c::command_line::GivenOption;
 use crate::sac2c::options::OptionClass;
-use crate::sac2c::{FoundModules, Target};
+use crate::sac2c::{FoundModules, Sac2cError, Target};
 
 /// The format of the builds, the first input of every build identity and
 /// build key: a later KnapSaC that builds differently gets new keys.
@@ -37,6 +43,68 @@ pub enum BuildError {
         /// The first character that is not allowed.
         character: char,
     },
+    /// `sac2c -M` exited normally with an exit code other than 0 for a
+    /// module or program that the build needs.
+    #[error("{unit} cannot be scanned: `{command}` failed with exit code {exit_code}")]
+    ScanFailed {
+        /// The module or program, such as `module Plot in package fft`.
+        unit: String,
+        /// The call of `sac2c`.
+        command: String,
+        /// Its exit code.
+        exit_code: i32,
+        /// What it wrote on standard output and standard error.
+        output: String,
+    },
+    /// A module or program uses a module of a package that its package does
+    /// not declare as a dependency.
+    #[error("{unit} uses {module}, which {package} does not declare")]
+    NotDeclared {
+        /// The module or program, such as `module Solve in package solvers`.
+        unit: String,
+        /// The module that it uses.
+        module: ModuleName,
+        /// Its package.
+        package: PackageName,
+        /// Where the module is, and what to do.
+        details: Vec<String>,
+    },
+    /// A module or program uses a module that no package of the build has
+    /// and that `sac2c` does not find.
+    #[error("{unit} uses {module}, which no package provides")]
+    NotProvided {
+        /// The module or program, such as `module Solve in package solvers`.
+        unit: String,
+        /// The module that it uses.
+        module: ModuleName,
+        /// The file, and why.
+        details: Vec<String>,
+    },
+    /// Modules use each other in a cycle.
+    #[error("modules depend on each other in a cycle")]
+    Cycle {
+        /// One line for each use in the cycle, such as `A (package a) uses B
+        /// (package b)`.
+        details: Vec<String>,
+    },
+    /// A scan entry in the cache cannot be read.
+    #[error("the scan entry `{}` is not valid: {problem}", path.display())]
+    InvalidScanEntry {
+        /// The file.
+        path: PathBuf,
+        /// What is wrong.
+        problem: String,
+    },
+    /// Running `sac2c` failed.
+    #[error(transparent)]
+    Sac2c(#[from] Sac2cError),
+    /// An error of the central cache.
+    #[error(transparent)]
+    Cache(#[from] CacheError),
+    /// Reading or writing a file failed, or restricted file access refused
+    /// it.
+    #[error(transparent)]
+    FileAccess(#[from] FileAccessError),
 }
 
 impl BuildError {
@@ -46,6 +114,16 @@ impl BuildError {
             BuildError::ForbiddenCharacter { .. } => {
                 vec!["Move the project to a directory without it."]
             }
+            BuildError::ScanFailed { output, .. } => output.lines().collect(),
+            BuildError::NotDeclared { details, .. }
+            | BuildError::NotProvided { details, .. }
+            | BuildError::Cycle { details } => details.iter().map(String::as_str).collect(),
+            BuildError::InvalidScanEntry { .. } => {
+                vec!["Remove the file, so that the package is scanned again."]
+            }
+            BuildError::Sac2c(error) => error.details(),
+            BuildError::Cache(error) => error.details(),
+            BuildError::FileAccess(_) => Vec::new(),
         }
     }
 }
@@ -94,7 +172,7 @@ struct TreeInput {
 /// use knapsac::build::BuildIdentity;
 /// use knapsac::sac2c::{FoundModules, Target};
 ///
-/// let none = FoundModules { trees: Vec::new() };
+/// let none = FoundModules { trees: Vec::new(), tree_suffix: "Tree.so".to_string() };
 /// let seq = Target::new("seq").unwrap();
 /// let identity = BuildIdentity::new(&seq, &[], "sac2c 2.1.0\n", b"CC: gcc\n", &none);
 /// let other = BuildIdentity::new(&seq, &[], "sac2c 2.1.0\n", b"CC: clang\n", &none);

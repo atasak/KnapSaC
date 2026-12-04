@@ -181,6 +181,65 @@ Decisions:
 - `SettingsProblem::Target` boxes its `Sac2cError`, so that `knapsac::Error`
   stays under Clippy's limit for large errors.
 
+### 15I5: the module graph
+
+New module `knapsac::build::graph` (`src/build/graph.rs`): `module_graph`
+takes `GraphInputs` (the project, the lock file, the `BuildPackage`s of
+`check_modules`, the found modules, the build identity with its options, and
+`target/<target>/<profile>/`), the roots, `sac2c` and the cache, and gives a
+`ModuleGraph`: every needed module (`ModuleId`, package and module) and
+executable with the modules that it uses directly (`Used::Module` or
+`Used::Found` for a module that `sac2c` finds itself). `Unit` is a module or
+an executable; `project_units` gives those of `knapsac build`. It goes
+breadth-first from the roots, so only what is needed is scanned. A package
+from the index or Git is scanned at once into its scan entry
+(`scan/<package-key>/<commit>/<identity>.toml`, through `make_entry` with
+`tmp/<entry>.cwd` as the working directory); a failed `-M` is recorded there
+and becomes `BuildError::ScanFailed` only when the module is used, a signal is
+`Sac2cError::Failed` at once and leaves no entry. The project, path
+dependencies and executables are scanned in `work/1/` and their result kept in
+`fingerprints/modules/<package>/<Module>.toml` or `fingerprints/bin/<name>.toml`.
+Then each use is checked (`NotDeclared`, `NotProvided`), and the graph for a
+cycle (`Cycle`), with the design's messages. `BuildError` gets these variants
+and `InvalidScanEntry`, `Sac2c`, `Cache` and `FileAccess`. Nothing calls it
+yet: 15I1 and 15I2 do.
+
+What to check: `src/build/graph.rs` against *The module graph* and
+*Fingerprints* in `building-and-running.md`; the tests in
+`src/build/graph_test.rs`; the stand-in in `src/testing/mod.rs`.
+
+Decisions:
+
+- **Please confirm:** the `-M` result in `target/` is reused only when both
+  the file's contents and the build identity are unchanged. The design said
+  only the contents, but the result depends on the options (`-D`), and the
+  options on the command line have no directory of their own. The design's
+  *Fingerprints* section now says so.
+- **Please confirm:** the formats, now in the design: a scan entry has a table
+  per module, `[Fft]` with `uses = [...]`, or `exit-code` and `output`; the
+  file next to a fingerprint has `identity` (the 16 digits that name a scan
+  entry), `source` (the SHA-256 of the file) and `uses`. The field of the
+  fingerprint itself is left to 15I2. A file in `target/` that cannot be read
+  is scanned again; an invalid scan entry is an error (`the scan entry … is
+  not valid: …`, with `Remove the file, so that the package is scanned
+  again.`).
+- **Please confirm:** messages that the design does not give: `module Plot in
+  package fft cannot be scanned: \`sac2c -t seq -M …\` failed with exit code 1`
+  with the output below it, and for an executable, `executable bench in
+  package matrix uses …`. The lock's activity is `scans fft a4e17c3b…`.
+- Small: a use is looked up in this order: the file's own package, its direct
+  dependencies (from the lock file), the modules that `sac2c` finds
+  (`FoundModules::find`, without case), and then the other packages, for the
+  error. Package modules are compared exactly. A line of `-M` that is not a
+  valid module name after `lib` and before `Tree<variant><ext>` is left out.
+  A cycle is reported from the lowest module on.
+- Small: `FoundModules` gets `tree_suffix` (`Tree<variant><ext>`), which
+  `found_modules` already read; `resolution::choice::shortest_chains` is now
+  `pub(crate)`, for the chain in `NotDeclared`.
+- Small: the stand-in `TestDir::sac2c` answers `-M <file>` from the file's
+  `use` and `import` lines, fails with exit code 1 on `#error` and kills
+  itself on `#signal`, and logs each call's arguments in `sac2c-calls.log`.
+
 ## Review findings
 
 Findings from the current design check or full review.
