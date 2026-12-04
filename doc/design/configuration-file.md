@@ -96,13 +96,16 @@ always be found first and the entry would never be used.
 - **A root file may have only `[packages]`**, without `[package]`. It then
   describes no package, only where the packages are, and cannot be built. This
   is not a workspace: the packages are not built together. A command in such a
-  project is an error, which names the packages in `[packages]`, or leaves out
-  that line if there are none:
+  project is an error, which names the packages in `[packages]`, sorted by
+  name, or leaves out that line if there are none:
 
   ```text
   error: `/home/me/numerics/KnapSaC.toml` has no [package], so it describes no package to build
-    It lists the packages fft2d and blas. Run KnapSaC in the directory of one of them.
+    It lists the packages blas and fft2d. Run KnapSaC in the directory of one of them.
   ```
+
+  With one package, the line is
+  `It lists the package blas. Run KnapSaC in its directory.`
 
   `knapsac update` takes the
   [project lock](building-and-running.md#the-project-lock) before it reads

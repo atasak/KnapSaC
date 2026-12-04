@@ -469,15 +469,6 @@ What it did:
   (`char::is_control`, so also `\r` and a tab) with the new
   `Sac2cError::ControlCharacter`.
 
-Small decisions:
-
-- The texts, which the design does not give:
-  `` `one` is not a valid version requirement: unexpected character 'o' while parsing major version number ``
-  (the reason of the field's error), and
-  `sac2c -t seq -C SBI gives "seq\nmt_pth", which contains a line break or another control character`.
-- `Sac2c::setting` no longer removes a `\r` before the final `\n`, since
-  `sac2c` never prints one; such a value is now refused.
-
 What to check: the new tests
 `a_requirement_that_is_not_valid_is_an_error_with_its_line`
 (`configuration_test.rs`),
@@ -514,17 +505,6 @@ What it did:
 - R10: the documentation of `src/lib.rs` gives the order within the areas.
 - The other texts of 14D3 (a dependency without a library, the moved tag,
   the two texts of a module that `sac2c` finds) already matched the design.
-
-Small decisions:
-
-- The packages in the `[packages]`-only error are sorted by name (the
-  design's example has `fft2d and blas`, in the file's order, which the
-  parsed `BTreeMap` does not keep). With one package:
-  `It lists the package blas. Run KnapSaC in its directory.`; with three,
-  `blas, fft2d and lapack`.
-- The order of several unchecked warnings with a fitting lock file is the
-  order of the walk (breadth first from the project, names sorted), which
-  may differ from the order when choosing.
 
 What to check: the new tests
 `unchecked_requirements_are_warned_about_also_when_the_lock_file_fits` and
