@@ -471,9 +471,10 @@ impl Sac2c {
 
         let with_variant = format!("Tree{variant}{extension}");
         let without_variant = format!("Tree{extension}");
+        let tree_dir = Path::new("tree").join(&target_env).join(&sbi);
         let mut trees = Vec::new();
         for dir in seen {
-            let dir = dir.join("tree").join(&target_env).join(&sbi);
+            let dir = dir.join(&tree_dir);
             let entries = match list_dir(&dir) {
                 Ok(entries) => entries,
                 Err(FileAccessError::Io { source, .. })
@@ -515,6 +516,7 @@ impl Sac2c {
         Ok(FoundModules {
             trees,
             tree_suffix: with_variant,
+            tree_dir,
         })
     }
 }
@@ -556,6 +558,10 @@ pub struct FoundModules {
     /// with `VARIANT` and `TREE_DLLEXT`, such as `Tree.so`: `sac2c -M`
     /// gives a use of module `X` as `lib<X>Tree<variant><ext>`.
     pub tree_suffix: String,
+    /// `tree/<TARGET_ENV>/<SBI>`, where the trees for the target are in a
+    /// directory of the search path, and where `sac2c` writes the tree of a
+    /// module in the directory of `-o`.
+    pub tree_dir: PathBuf,
 }
 
 /// A module that `sac2c` finds itself.

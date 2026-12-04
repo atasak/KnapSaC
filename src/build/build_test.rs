@@ -5,7 +5,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::{env, process};
 
 use crate::build::{BuildError, BuildIdentity, check_project_dir};
+use crate::cache::keys::{PackageKey, ShortHash};
 use crate::file_access;
+use crate::manifest::configuration::PackagePath;
+use crate::manifest::git_url::GitUrl;
+use crate::manifest::identifiers::{Commit, ModuleName, PackageName};
 use crate::sac2c::command_line::{CommandKind, GivenOption, split};
 use crate::sac2c::{Sac2c, Sac2cError, Target};
 use crate::testing::TestDir;
@@ -292,4 +296,63 @@ fn a_project_directory_with_whitespace_or_a_forbidden_character_is_refused() {
         assert!(check_project_dir(Path::new(path)).is_ok(), "{path}");
     }
     assert!(check_project_dir(Path::new(OsStr::new("/home/me/x"))).is_ok());
+}
+
+#[test]
+fn every_input_of_a_build_key_changes_it() {
+    let fixture = Fixture::new();
+    let identity = fixture.identity(&[]);
+    let url = |text: &str| GitUrl::new(text).unwrap();
+    let fft = PackageKey::new(
+        &PackageName::new("fft").unwrap(),
+        &url("https://gitlab.com/sac/fft"),
+    );
+    let commit = |digit: &str| Commit::new(&digit.repeat(40)).unwrap();
+    let dir = |path: &str| PackagePath::new(path).unwrap();
+    let module = |name: &str| ModuleName::new(name).unwrap();
+    let used = ShortHash::of(b"Twiddle");
+    let base = identity.build_key(&fft, &commit("a"), &dir("."), &module("Fft"), &[&used]);
+    assert_eq!(base.as_str().len(), 16);
+    assert_eq!(
+        identity.build_key(&fft, &commit("a"), &dir("."), &module("Fft"), &[&used]),
+        base
+    );
+    let other_package = PackageKey::new(
+        &PackageName::new("fft").unwrap(),
+        &url("https://gitlab.com/other/fft"),
+    );
+    let others = [
+        identity.build_key(
+            &other_package,
+            &commit("a"),
+            &dir("."),
+            &module("Fft"),
+            &[&used],
+        ),
+        identity.build_key(&fft, &commit("b"), &dir("."), &module("Fft"), &[&used]),
+        identity.build_key(
+            &fft,
+            &commit("a"),
+            &dir("libs/fft"),
+            &module("Fft"),
+            &[&used],
+        ),
+        identity.build_key(&fft, &commit("a"), &dir("."), &module("Plot"), &[&used]),
+        identity.build_key(&fft, &commit("a"), &dir("."), &module("Fft"), &[]),
+        fixture.identity(&["-O3"]).build_key(
+            &fft,
+            &commit("a"),
+            &dir("."),
+            &module("Fft"),
+            &[&used],
+        ),
+        fixture
+            .identity_with(&fixture.sac2c, None, "mt_pth", &[])
+            .build_key(&fft, &commit("a"), &dir("."), &module("Fft"), &[&used]),
+    ];
+    for (i, other) in others.iter().enumerate() {
+        assert_ne!(*other, base, "input {i}");
+    }
+    // The build identity's own hash is not a build key.
+    assert_ne!(identity.hash(), base);
 }

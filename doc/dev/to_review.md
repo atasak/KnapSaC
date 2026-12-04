@@ -240,6 +240,61 @@ Decisions:
   `use` and `import` lines, fails with exit code 1 on `#error` and kills
   itself on `#signal`, and logs each call's arguments in `sac2c-calls.log`.
 
+### 15I10: building modules in the cache (part of 15I1)
+
+15I1 is split: 15I10 is everything but the contents of `build.toml`, and
+15I11 (`build.toml`) waits for its format, with the question and options under
+its checkbox in the phase file. New module `knapsac::build::compile`
+(`src/build/compile.rs`): `locations` decides for each module of the graph
+whether it is built in the cache (`Location::Cache` with `CacheBuild`: build
+key, entry and its path) or in `target/`, from the lock file, dependencies
+first; `build_in_cache` builds the missing entries through `make_entry`, with
+`sac2c -t <target> <options without output-only> -o tmp/<entry> -T/-L … <file>`
+in `tmp/<entry>.cwd`, checks the tree
+`<out>/tree/<TARGET_ENV>/<SBI>/lib<M>Tree<variant><ext>`, and records
+`.compiled` and the source entry's `.used`; `indirect_uses` gives the `-T`/`-L`
+modules sorted by name; `run_jobs` runs up to `--jobs` jobs in threads, a node
+after its dependencies, and on a failure starts nothing new, waits, and returns
+the first error. `BuildIdentity::build_key` gives the key; `Settings::jobs`
+gives `--jobs`, else the settings, else 1.
+
+What to check: `src/build/compile.rs` against *Where a module is built*,
+*Build keys*, *The working directory*, *One call per module*, *In parallel*
+and *Output and failures* in `building-and-running.md`; the tests in
+`src/build/compile_test.rs`, the new tests in `src/build/build_test.rs` and
+`src/settings_test.rs`; the stand-in in `src/testing/mod.rs`.
+
+Decisions:
+
+- **Please confirm:** splitting 15I1 so that its only big decision, the fields
+  of `build.toml`, waits in 15I11. Until then, a build entry holds no
+  `build.toml`; the doc comment of `build_in_cache` names 15I11.
+- **Please confirm:** messages that the design does not give: `module Twiddle
+  in package fft cannot be compiled: \`sac2c -t seq -o … …/Twiddle.sac\`
+  failed (exit status: 1)` with `sac2c`'s output below it; `sac2c did not make
+  the tree of module Twiddle from \`…/Twiddle.sac\`` with `Check that the file
+  declares the module with the name of the file.` The lock's activity is
+  `compiles Twiddle of fft a4e17c3b…`.
+- Small: the build key is written as the identity's inputs are (lengths before
+  texts, counts before lists), in the order of the design's table: format,
+  package key, commit, directory, module, the rest of the identity, then the
+  count and the keys of the modules used directly, in the order of their
+  package and name. `BuildIdentity::inputs` and `hash` give the same bytes as
+  before.
+- Small: `FoundModules` gets `tree_dir` (`tree/<TARGET_ENV>/<SBI>`), which
+  `found_modules` already read, for the check of the tree.
+- Small: the `.used` of each source entry is set before the modules are
+  built, and `.compiled` after each entry is made or found. Nothing prints
+  `Compiling` lines yet: 15I2 prints the design's lines, with the target and
+  profile.
+- Small: `graph::describe` is now `pub(super)`, for the failed call.
+- Small: the stand-in `TestDir::sac2c` compiles a call with `-o`: it writes an
+  empty tree and module library for `module <X>`, or an empty program, fails
+  on `#compile-error`, waits for the seconds in `sac2c-delay`, and logs
+  `start`/`end` in `sac2c-compiles.log`.
+- Two processes are tested as two threads with their own `Cache`, whose entry
+  locks exclude each other as two processes do.
+
 ## Review findings
 
 Findings from the current design check or full review.

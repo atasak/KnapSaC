@@ -1,25 +1,30 @@
 //! Building: the [build identity](BuildIdentity), which the build keys in
 //! the cache and the fingerprints in `target/` contain, the
 //! [check of the project's directory](check_project_dir) (see "Build keys"
-//! and "Paths" in `doc/design/building-and-running.md`), and the
-//! [module graph](graph).
+//! and "Paths" in `doc/design/building-and-running.md`), the
+//! [module graph](graph), and [compiling](compile) the modules.
 
 #[cfg(test)]
 mod build_test;
+pub mod compile;
+#[cfg(test)]
+mod compile_test;
 pub mod graph;
 #[cfg(test)]
 mod graph_test;
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+use std::process::ExitStatus;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 
-use crate::cache::keys::ShortHash;
+use crate::cache::keys::{PackageKey, ShortHash};
 use crate::cache::{CacheError, forbidden_character};
 use crate::file_access::FileAccessError;
-use crate::manifest::identifiers::{ModuleName, PackageName};
+use crate::manifest::configuration::PackagePath;
+use crate::manifest::identifiers::{Commit, ModuleName, PackageName};
 use crate::sac2c::command_line::GivenOption;
 use crate::sac2c::options::OptionClass;
 use crate::sac2c::{FoundModules, Sac2cError, Target};
@@ -87,6 +92,31 @@ pub enum BuildError {
         /// (package b)`.
         details: Vec<String>,
     },
+    /// A call of `sac2c` that compiles a module or program failed. What it
+    /// wrote is not in the message, but in the
+    /// [details](BuildError::details).
+    #[error("{unit} cannot be compiled: `{command}` failed ({status})")]
+    CompileFailed {
+        /// The module or program, such as `module Twiddle in package fft`.
+        unit: String,
+        /// The call of `sac2c`, with every argument.
+        command: String,
+        /// How `sac2c` exited.
+        status: ExitStatus,
+        /// What it wrote on standard output and standard error.
+        output: String,
+    },
+    /// `sac2c` succeeded, but did not make the tree of the module, for
+    /// example because its file declares another module.
+    #[error("sac2c did not make the tree of module {module} from `{}`", file.display())]
+    NoTree {
+        /// The module.
+        module: ModuleName,
+        /// Its file.
+        file: PathBuf,
+        /// The tree that is missing.
+        tree: PathBuf,
+    },
     /// A scan entry in the cache cannot be read.
     #[error("the scan entry `{}` is not valid: {problem}", path.display())]
     InvalidScanEntry {
@@ -114,7 +144,12 @@ impl BuildError {
             BuildError::ForbiddenCharacter { .. } => {
                 vec!["Move the project to a directory without it."]
             }
-            BuildError::ScanFailed { output, .. } => output.lines().collect(),
+            BuildError::ScanFailed { output, .. } | BuildError::CompileFailed { output, .. } => {
+                output.lines().collect()
+            }
+            BuildError::NoTree { .. } => {
+                vec!["Check that the file declares the module with the name of the file."]
+            }
             BuildError::NotDeclared { details, .. }
             | BuildError::NotProvided { details, .. }
             | BuildError::Cycle { details } => details.iter().map(String::as_str).collect(),
@@ -172,7 +207,11 @@ struct TreeInput {
 /// use knapsac::build::BuildIdentity;
 /// use knapsac::sac2c::{FoundModules, Target};
 ///
-/// let none = FoundModules { trees: Vec::new(), tree_suffix: "Tree.so".to_string() };
+/// let none = FoundModules {
+///     trees: Vec::new(),
+///     tree_suffix: "Tree.so".to_string(),
+///     tree_dir: "tree/host/seq".into(),
+/// };
 /// let seq = Target::new("seq").unwrap();
 /// let identity = BuildIdentity::new(&seq, &[], "sac2c 2.1.0\n", b"CC: gcc\n", &none);
 /// let other = BuildIdentity::new(&seq, &[], "sac2c 2.1.0\n", b"CC: clang\n", &none);
@@ -244,26 +283,7 @@ impl BuildIdentity {
     pub fn inputs(&self) -> Vec<u8> {
         let mut inputs = Vec::new();
         write_text(&mut inputs, FORMAT.as_bytes());
-        write_text(&mut inputs, self.target.as_str().as_bytes());
-        write_number(&mut inputs, self.options.len() as u64);
-        for (name, argument) in &self.options {
-            write_text(&mut inputs, name.as_bytes());
-            match argument {
-                Some(argument) => {
-                    inputs.push(1);
-                    write_text(&mut inputs, argument);
-                }
-                None => inputs.push(0),
-            }
-        }
-        write_text(&mut inputs, self.version.as_bytes());
-        inputs.extend_from_slice(&self.configuration);
-        write_number(&mut inputs, self.trees.len() as u64);
-        for tree in &self.trees {
-            write_text(&mut inputs, OsStr::new(&tree.path).as_encoded_bytes());
-            write_number(&mut inputs, tree.size);
-            inputs.extend_from_slice(&nanoseconds(tree.modified).to_be_bytes());
-        }
+        self.write_after_format(&mut inputs);
         inputs
     }
 
@@ -272,6 +292,88 @@ impl BuildIdentity {
     /// `scan/<package-key>/<commit>/<identity>.toml`.
     pub fn hash(&self) -> ShortHash {
         ShortHash::of(&self.inputs())
+    }
+
+    /// The build key of the module `module` of the package with the key
+    /// `package`, in the directory `dir` of its repository at `commit`,
+    /// which uses directly the modules with the build keys `uses`: the first
+    /// 16 hexadecimal digits of the SHA-256 of the inputs in the order of
+    /// the design's table. These are the format, the package key, the
+    /// commit, the directory, the module's name, the other inputs of the
+    /// build identity, and the build keys of the modules that it uses, in
+    /// the order given. They are written as in
+    /// [`inputs`](BuildIdentity::inputs).
+    ///
+    /// ```
+    /// use knapsac::build::BuildIdentity;
+    /// use knapsac::cache::keys::{PackageKey, ShortHash};
+    /// use knapsac::manifest::configuration::PackagePath;
+    /// use knapsac::manifest::git_url::GitUrl;
+    /// use knapsac::manifest::identifiers::{Commit, ModuleName, PackageName};
+    /// use knapsac::sac2c::{FoundModules, Target};
+    ///
+    /// let none = FoundModules {
+    ///     trees: Vec::new(),
+    ///     tree_suffix: "Tree.so".to_string(),
+    ///     tree_dir: "tree/host/seq".into(),
+    /// };
+    /// let seq = Target::new("seq").unwrap();
+    /// let identity = BuildIdentity::new(&seq, &[], "sac2c 2.1.0\n", b"CC: gcc\n", &none);
+    /// let url = GitUrl::new("https://gitlab.com/sac/fft.git").unwrap();
+    /// let package = PackageKey::new(&PackageName::new("fft").unwrap(), &url);
+    /// let commit = Commit::new("a4e17c3b90d25f68e1b7c4a09d3f62e85b1c7a40").unwrap();
+    /// let dir = PackagePath::new(".").unwrap();
+    /// let twiddle = ModuleName::new("Twiddle").unwrap();
+    /// let fft = ModuleName::new("Fft").unwrap();
+    /// let key = identity.build_key(&package, &commit, &dir, &twiddle, &[]);
+    /// let other = identity.build_key(&package, &commit, &dir, &fft, &[&key]);
+    /// assert_ne!(key, other);
+    /// ```
+    pub fn build_key(
+        &self,
+        package: &PackageKey,
+        commit: &Commit,
+        dir: &PackagePath,
+        module: &ModuleName,
+        uses: &[&ShortHash],
+    ) -> ShortHash {
+        let mut inputs = Vec::new();
+        write_text(&mut inputs, FORMAT.as_bytes());
+        write_text(&mut inputs, package.as_str().as_bytes());
+        write_text(&mut inputs, commit.as_str().as_bytes());
+        write_text(&mut inputs, dir.as_str().as_bytes());
+        write_text(&mut inputs, module.as_str().as_bytes());
+        self.write_after_format(&mut inputs);
+        write_number(&mut inputs, uses.len() as u64);
+        for key in uses {
+            write_text(&mut inputs, key.as_str().as_bytes());
+        }
+        ShortHash::of(&inputs)
+    }
+
+    /// Writes the inputs after the format: the target, the options, the
+    /// version, the configuration and the trees.
+    fn write_after_format(&self, inputs: &mut Vec<u8>) {
+        write_text(inputs, self.target.as_str().as_bytes());
+        write_number(inputs, self.options.len() as u64);
+        for (name, argument) in &self.options {
+            write_text(inputs, name.as_bytes());
+            match argument {
+                Some(argument) => {
+                    inputs.push(1);
+                    write_text(inputs, argument);
+                }
+                None => inputs.push(0),
+            }
+        }
+        write_text(inputs, self.version.as_bytes());
+        inputs.extend_from_slice(&self.configuration);
+        write_number(inputs, self.trees.len() as u64);
+        for tree in &self.trees {
+            write_text(inputs, OsStr::new(&tree.path).as_encoded_bytes());
+            write_number(inputs, tree.size);
+            inputs.extend_from_slice(&nanoseconds(tree.modified).to_be_bytes());
+        }
     }
 }
 

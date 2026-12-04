@@ -121,6 +121,28 @@ installed.
   from the roots, such as `project_units`, and keeps the `-M` result of a
   module in `target/` in its fingerprint's file with `identity`, `source` and
   `uses`; the fingerprint itself is still to be added to that file.
+  The step is split into two parts, because the contents of `build.toml`, a
+  format in the cache, need a decision:
+  - [x] 15I10: **Building modules in the cache** (10D4, 10D6, 10D20; after
+    15I5). Everything of 15I1 except the contents of `build.toml`. *Done
+    when:* the tests of 15I1's *Done when* pass.
+  - [ ] 15I11: **`build.toml`** (10D4; after 15I10). Write `build.toml` in each
+    build entry, with the inputs of its build key. *Done when:* a test shows
+    the file of `Twiddle` and `Fft` in the design's example, and that the
+    design describes its fields.
+    Waits for a decision: the design says only that `build.toml` "records the
+    inputs of the build key", not its fields. Options: (a, recommended) one
+    field per input of the design's table, in its order: `format = 1`,
+    `package-key`, `commit`, `dir`, `module`, `target`, `options` (a list of
+    strings, each option as given, such as `"-O3"`, without those that only
+    change the output), `sac2c-version` (the output of `sac2c -V`),
+    `configuration` (the full SHA-256 of `sac2c -t <target> -prsc` in
+    hexadecimal), `[[tree]]` tables with `path`, `size` and `modified` (RFC
+    3339 in UTC), and `[uses]` with each module used directly and its build
+    key, such as `Twiddle = "a41c09e7d2f35b80"`; (b) the same without the
+    trees, which can be long; (c) only `[uses]` and the build identity's hash,
+    the rest being visible elsewhere. Nothing is changed or stashed for this
+    part yet.
 - [ ] 15I2: **`knapsac build`** (10D6, 10D9, 10D10, 10D12, 10D21; after 15I1, 14I3). Build the
   modules of the project, of its path dependencies and of the packages that use
   them in `target/<target>/<profile>/modules/`, and the executables in
@@ -155,6 +177,13 @@ installed.
   `sac2c`, a test shows that the program uses the
   dependencies' modules and not other modules with the same name in the
   directory where KnapSaC is run.
+  From 15I10: `knapsac::build::compile::locations` gives where each module of
+  a graph is built, with the build key and entry of each module in the cache,
+  `build_in_cache` builds those, and `indirect_uses` gives the modules for
+  `-T` and `-L` in their order. `run_jobs`, visible only in `build`, runs jobs in the order
+  of their dependencies, up to `--jobs` at once, and can take the modules in
+  `target/` and the executables too, so that all builds share one limit;
+  `Settings::jobs` gives the number. Nothing prints `Compiling` lines yet.
 - [ ] 15I3: **`knapsac run`** (10D6, 10D9, 10D12; after 15I2). Build only what one
   executable needs, with its profile unless `--profile` is given, and run it in
   the current directory with the arguments after `--`. Choose the executable by

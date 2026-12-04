@@ -1,4 +1,5 @@
 use std::ffi::OsStr;
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 
 use crate::file_access::FileAccessError;
@@ -16,6 +17,18 @@ fn a_missing_file_means_the_defaults() {
     // So does an empty file.
     let path = dir.file("empty.toml", "");
     assert_eq!(Settings::read(&path).unwrap(), Settings::default());
+}
+
+#[test]
+fn the_number_of_jobs_is_that_of_the_option_else_of_the_file_else_1() {
+    let dir = TestDir::new();
+    let path = dir.file("settings.toml", "jobs = 3\n");
+    let settings = Settings::read(&path).unwrap();
+    assert_eq!(settings.jobs(None).get(), 3);
+    assert_eq!(settings.jobs(NonZeroUsize::new(5)).get(), 5);
+    let defaults = Settings::read(&dir.join("missing.toml")).unwrap();
+    assert_eq!(defaults.jobs(None).get(), 1);
+    assert_eq!(defaults.jobs(NonZeroUsize::new(2)).get(), 2);
 }
 
 #[test]

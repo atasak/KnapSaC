@@ -551,7 +551,7 @@ fn parse_uses(stdout: &[u8], tree_suffix: &str) -> BTreeSet<ModuleName> {
 }
 
 /// A call of `sac2c` as the messages show it.
-fn describe(arguments: &[OsString]) -> String {
+pub(super) fn describe(arguments: &[OsString]) -> String {
     let mut command = String::from("sac2c");
     for argument in arguments {
         command.push(' ');

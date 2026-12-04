@@ -234,6 +234,17 @@ impl TestDir {
     /// `lib<X>Tree<variant><ext>` and `lib<X>Mod<variant><ext>`, sorted and
     /// without duplicates, with `VARIANT` and `TREE_DLLEXT` from `settings`.
     ///
+    /// For a call with `-o <out>`, it compiles the file that ends the call:
+    /// a line that starts with `#compile-error` is written to standard
+    /// error, and the call fails with exit code 1. Otherwise, if the file
+    /// declares `module <X>`, it writes an empty tree,
+    /// `<out>/tree/<TARGET_ENV>/<SBI>/lib<X>Tree<variant><ext>`, and an
+    /// empty module library, `<out>/<TARGET_ENV>/<SBI>/lib<X>Mod<variant><ext>`;
+    /// else it writes an empty program, `<out>`. If the file `sac2c-delay`
+    /// of this directory exists, it first waits for the seconds in it. Each
+    /// such call appends `start <file>` to `sac2c-compiles.log` when it
+    /// starts and `end <file>` when it ends.
+    ///
     /// Each call appends to `sac2c.log` its working directory, the names in
     /// it from `ls -A`, one per line, and `SAC_TREE_PATH=<value>`, or
     /// `SAC_TREE_PATH unset`, and to `sac2c-calls.log` its arguments, as one
@@ -256,6 +267,18 @@ impl TestDir {
         script.push_str(&format!(
             "previous=; last=\nfor arg in \"$@\"; do previous=$last; last=$arg; done\nif [ \"$previous\" = -M ]; then\n  if grep -q '^#signal' \"$last\"; then kill -KILL $$; fi\n  if grep '^#error' \"$last\" >&2; then exit 1; fi\n  sed -n -E 's/^[[:space:]]*(use|import)[[:space:]]+([A-Za-z][A-Za-z0-9_]*).*/lib\\2Tree{0}\\\nlib\\2Mod{0}/p' \"$last\" | sort -u\n  exit 0\nfi\n",
             single_quoted(&suffix)
+        ));
+        let compiles = self.join("sac2c-compiles.log");
+        let delay = self.join("sac2c-delay");
+        let tree_dir = format!("tree/{}/{}", setting("TARGET_ENV"), setting("SBI"));
+        let lib_dir = format!("{}/{}", setting("TARGET_ENV"), setting("SBI"));
+        script.push_str(&format!(
+            "out=; previous=\nfor arg in \"$@\"; do if [ \"$previous\" = -o ]; then out=$arg; fi; previous=$arg; done\nif [ -n \"$out\" ]; then\n  echo \"start $last\" >> '{log}'\n  if grep '^#compile-error' \"$last\" >&2; then echo \"end $last\" >> '{log}'; exit 1; fi\n  if [ -f '{delay}' ]; then sleep \"$(cat '{delay}')\"; fi\n  module=$(sed -n -E 's/^[[:space:]]*module[[:space:]]+([A-Za-z][A-Za-z0-9_]*).*/\\1/p' \"$last\" | head -n 1)\n  if [ -n \"$module\" ]; then\n    mkdir -p \"$out/{tree}\" \"$out/{lib}\"\n    : > \"$out/{tree}/lib${{module}}Tree{suffix}\"\n    : > \"$out/{lib}/lib${{module}}Mod{suffix}\"\n  else\n    : > \"$out\"\n  fi\n  echo \"end $last\" >> '{log}'\n  exit 0\nfi\n",
+            log = single_quoted(&compiles.to_string_lossy()),
+            delay = single_quoted(&delay.to_string_lossy()),
+            tree = single_quoted(&tree_dir),
+            lib = single_quoted(&lib_dir),
+            suffix = single_quoted(&suffix),
         ));
         let version = self.join("sac2c-version");
         let configuration = self.join("sac2c-prsc");

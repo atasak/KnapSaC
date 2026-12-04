@@ -93,6 +93,22 @@ pub enum SettingsProblem {
 const FIELDS: &[&str] = &["jobs", "target"];
 
 impl Settings {
+    /// The number of calls of `sac2c` that may run at once: `given`, from
+    /// `--jobs`, else `jobs` of the settings file, else 1.
+    ///
+    /// ```
+    /// use std::num::NonZeroUsize;
+    /// use knapsac::settings::Settings;
+    ///
+    /// let settings = Settings { jobs: NonZeroUsize::new(4), target: None };
+    /// assert_eq!(settings.jobs(None).get(), 4);
+    /// assert_eq!(settings.jobs(NonZeroUsize::new(2)).get(), 2);
+    /// assert_eq!(Settings::default().jobs(None).get(), 1);
+    /// ```
+    pub fn jobs(&self, given: Option<NonZeroUsize>) -> NonZeroUsize {
+        given.or(self.jobs).unwrap_or(NonZeroUsize::MIN)
+    }
+
     /// Reads and checks the settings file at `path`. A missing file means
     /// the defaults.
     ///
