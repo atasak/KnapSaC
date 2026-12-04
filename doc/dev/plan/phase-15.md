@@ -268,13 +268,18 @@ installed.
   touches has more than about 600 lines, and the tests pass unchanged, except
   for moved unit tests.
 
-- [ ] 15I14: **No description of `vendor/sac2c` without its repository**
-  (after 15I12). 15I12 made `build.rs` stop with an error if
-  `vendor/sac2c` is not its own repository, but R12 says it then gives no
-  description. Make it give no description, so that a source archive without
-  `.git` builds. *Done when:* a test of the function that decides this shows
-  no description for a directory without a repository, and `cargo build`
-  passes.
+- [ ] 15I14: **Fixes after 15I12** (after 15I12). Two points:
+  - *R12:* 15I12 made `build.rs` stop with an error if `vendor/sac2c` is not
+    its own repository, but R12 says it then gives no description. Make it
+    give no description, so that a source archive without `.git` builds.
+  - *R13:* the test with the real `sac2c` in `tests/run.rs` fails: `bench.sac`
+    uses `+` on `int` but only uses `StdIO`, `Fft` and `Utils`, and `sac2c`
+    says "The '+' function is not defined anywhere". Add `use Array: all;`,
+    as a SaC program needs for arithmetic.
+  *Done when:* a test of the function that decides R12 shows no description
+  for a directory without a repository, and `cargo build` passes. The user
+  runs the two tests with the real `sac2c` again; that run is not needed for
+  the tick.
 
 - [ ] **All checks** (*Procedures* in doc/dev/claude.md).
 
