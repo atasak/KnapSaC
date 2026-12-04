@@ -125,7 +125,35 @@ complete (see [making an entry](central-cache.md#making-an-entry)).
   already loaded is not looked up again.
 - **The entry also holds `build.toml`**, which records the inputs of the
   [build key](#build-keys), so that a person can see what the build was made
-  from. KnapSaC does not read it.
+  from. KnapSaC does not read it. It has a field for each input, in the order
+  of the table: `format`; `package-key`, `commit` and `dir`; `module`;
+  `target`; `options`, a list with each option as the build gave it, without
+  those that only change the output; `sac2c-version`, the output of
+  `sac2c -V`; `configuration`, the whole SHA-256 of the output of
+  `sac2c -t <target> -prsc` in hexadecimal; a `[[tree]]` table for each tree,
+  with its `path`, its `size` and its time of change `modified`, in UTC; and
+  `[uses]`, with the build key of each module that it uses directly. For
+  `Fft` in [the example](#an-example):
+
+  ```toml
+  format = 2
+  package-key = "fft-8c21d07e95a3b146"
+  commit = "a4e17c3b90d25f68e1b7c4a09d3f62e85b1c7a40"
+  dir = "."
+  module = "Fft"
+  target = "seq"
+  options = []
+  sac2c-version = "sac2c 2.1.0\n"
+  configuration = "5f0c9a7e…"
+
+  [[tree]]
+  path = "/usr/local/lib/sac2c/2.1.0/modlibs/tree/host/seq/libStdIOTree.so"
+  size = 1048576
+  modified = 2026-11-30T09:12:44.25Z
+
+  [uses]
+  Twiddle = "a41c09e7d2f35b80"
+  ```
 
 ### Build keys
 
