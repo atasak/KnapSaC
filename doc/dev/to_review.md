@@ -6,70 +6,6 @@ instructions.
 
 ## Steps
 
-### 15I8: `knapsac debug`
-
-New `knapsac::commands::debug`: `UnitName` (parsed by `clap`:
-`<package>/<Module>`, `exec/<name>`, or a bare name), `choose_unit`,
-`DebugError` (in `knapsac::Error`) and `debug` (`DebugRequest`, `Debugged`).
-`build_units` takes `Roots` instead of `Executables` (`All`, `One`, and new
-`Debug(name)`): for `Debug` it chooses the unit after the module check, plans
-one build with only that unit as root, its profile (`--profile`, else the
-executable's, else none) and without the command line's options, and returns
-a `DebugUnit` with the unit's file, the `-T`/`-L` directories and the
-profile's options. `build::compile::Build` has a new `skip`: that unit is
-neither built nor given a fingerprint or build entry; new `call_inputs` gives
-a unit's file and its `-T`/`-L` directories, now shared with
-`build_in_target`. `debug` empties
-`target/<target>/<profile>/debug/<package>/<Module>/` or `debug/exec/<name>/`,
-and calls `sac2c -t <target> -T … -L … <profile's options> <command line's
-options> [-o <out>] <file>` there with the new `Sac2c::run_in` (KnapSaC's
-standard streams), holding both locks until it ends, with the Ctrl-C handler
-of `knapsac run`. The exit code comes from the new `commands::run::exit_code`,
-which `Ran::exit` now also uses. New `output::shell_words` writes the command
-line. `main.rs` calls it in `debug_unit`; `prepare_build` and the temporary
-end are gone.
-
-What to check: `src/commands/debug.rs`, the `Roots::Debug` parts of
-`build_units` in `src/commands/build.rs`, `skip` and `call_inputs` in
-`src/build/compile.rs`, and `debug_unit` in `src/main.rs`, against
-*`knapsac debug`* in `building-and-running.md` and *Exit codes* in
-`command-line-interface.md`; the tests in `tests/debug.rs` and
-`src/commands/debug_test.rs`.
-
-Decisions:
-
-- Small: the call prints `Directory <dir>` and `Running <command line>` as
-  status lines. `--command-only` prints `cd <dir>` and the command line on
-  standard output, quoted as a shell reads them, and leaves the directory
-  empty.
-- Small: the profile is checked as by `knapsac build` (`CommandKind::Build`);
-  the command line's options are checked as those of `debug` by `main.rs`.
-- Small: the paths of `-o` and `-olib` on the command line are checked with
-  the restricted file access, relative to the call's directory.
-- **Please confirm** the error messages, which the design words only for a
-  name that is both: ``the project has no executable or module `<name>` ``
-  (with the lists of executables and modules),
-  ``the project has no executable `<name>` ``,
-  ``the build has no package `<name>` ``,
-  ``package `<p>` has no module `<M>` `` (with its modules), and without a
-  unit ``the project has no executable, so `knapsac debug` needs the name of
-  a module`` or ``… has several executables, so `knapsac debug` needs the
-  name of a module or executable``. An invalid name is a wrong command line
-  (code 2), from `clap`.
-- Small: the scan of the unit (`sac2c -M`) still keeps its result in the
-  unit's file under `fingerprints/`, as for any unit, but without a
-  fingerprint, so nothing is recorded as built.
-- Test helper: the stand-in `sac2c` has the markers `#compile-wait <path>`,
-  `#compile-signal <name>` and `#compile-exit <code>` for a compiling call.
-- Changed tests: in `tests/build.rs`, the two tests that ended at the
-  temporary error now call `knapsac debug Matrix` and expect it to succeed
-  (`assert_temporary_end` became `assert_debugged`); in
-  `tests/sac2c_options.rs`, `the_debug_option_allows_d_and_hash` expects
-  `knapsac debug -d nocleanup -b 3` to succeed and pass both options.
-- Not done: the C files, libraries and build script objects of the design
-  (`-Xp -I`, `-E`) are not passed, as they do not exist in the code yet; they
-  come with phase 20.
-
 ## Review findings
 
 Findings from the current design check or full review.
@@ -249,3 +185,8 @@ real `sac2c` were skipped (R13). Line numbers are those at fcfda45.
   `-M`" instead of "every call", because `sac2c -h <page>` runs in the
   current directory; and the build identity counts a tree by its path, size
   and time of change, not its name.
+- **R18: `knapsac debug` says "the build" for a package that the project
+  does not use.** *Decided in the review of 15I8:* the message
+  ``the build has no package `<name>` `` becomes
+  ``the project uses no package `<name>` ``, in the user's words. The other
+  messages of 15I8 stay.
