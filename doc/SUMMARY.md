@@ -24,6 +24,7 @@
 - [Implementation plan](dev/plan/index.md)
     - [Phase 15: building and running](dev/plan/phase-15.md)
     - [Phase 16: the package index](dev/plan/phase-16.md)
+    - [Phase 20: build scripts](dev/plan/phase-20.md)
     - [Phase 17: help](dev/plan/phase-17.md)
     - [Phase 18: editing dependencies](dev/plan/phase-18.md)
     - [Phase 19: more commands](dev/plan/phase-19.md)
