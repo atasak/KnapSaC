@@ -19,7 +19,7 @@ describes.
 SaC's foreign function interface works and how to use it. The design builds on
 it, and describes what a package needs from KnapSaC for it.
 
-- [ ] 20D1: **The SaC FFI** (stands alone). Describe on
+- [x] 20D1: **The SaC FFI** (stands alone). Describe on
   [the SaC compiler](../../design/sac-compiler-integration.md) how SaC calls C,
   from §9.1 of the tutorial and `sac2c`'s source: `external` and its pragmas
   `linkobj`, `linkwith`, `header`, `linksign`, `linkname`, `sacarg` and
@@ -33,7 +33,14 @@ it, and describes what a package needs from KnapSaC for it.
 
 - [ ] 20D2: **The C files of a package** (20D1). Design the fields in
   `KnapSaC.toml` that declare a package's C files, with C flags and include
-  directories, and their compilation with `sac2c -t <target> -cc ccmod`.
+  directories, and their compilation with `sac2c -t <target> -cc ccmod`, the
+  commands of a module's generated C, and not `ccrmod` as in the standard
+  library. Decide where the `.i` file goes that `ccmod` leaves beside the
+  object. Pass the directories of the package's headers with
+  `-Xp -I<absolute dir>` to its modules and to every module and program that
+  uses them, directly or indirectly, because `sac2c` copies a module's
+  `#pragma header` into each of them
+  ([calling C](../../design/sac-compiler-integration.md#what-happens-to-the-pragmas)).
   Decide where the objects go in the cache and in `target/` so that `linkobj`
   finds them, through the directory of `-o`, which `sac2c` searches before the
   source file's directory: built once per package and placed with every module

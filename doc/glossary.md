@@ -34,6 +34,11 @@ it is defined. A new term goes here when a design brings it.
 - **Search path**: the directories in which `sac2c` looks for trees or module
   libraries, in order. KnapSaC adds directories with `-T` and `-L`
   ([the SaC compiler](design/sac-compiler-integration.md#the-search-order)).
+- **External function, external type**: a SaC declaration without a body that
+  stands for C code, with pragmas such as `linkobj`, `linkwith` and `header`
+  that say where the C code is. This is SaC's FFI, its foreign function
+  interface
+  ([the SaC compiler](design/sac-compiler-integration.md#calling-c)).
 - **Central repository**: where `sac2c -install` writes modules, given by
   `TREE_OUTPUTDIR` and `LIB_OUTPUTDIR`. KnapSaC does not write there
   ([the SaC compiler](design/sac-compiler-integration.md#the-configuration-sac2crc)).

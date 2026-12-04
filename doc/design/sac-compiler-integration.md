@@ -210,7 +210,84 @@ x.o
 
 Without `-t seq`, the two lines of `SeqOnly` are missing.
 
-## How `sac2c` finds objects
+## Calling C
+
+SaC calls C through declarations marked `external`, with pragmas that say where
+the C code is and how its signature maps onto SaC's. This is described in §9.1
+of the SaC tutorial, and below from `sac2c`'s source.
+
+```sac
+external double sub (double x, double y);
+  #pragma linkobj "simple.o"
+  #pragma header "simple.h"
+  #pragma linksign [1, 1, 2]
+  #pragma linkname "subfrom"
+```
+
+- **`external` declares a function or a type without a body.** A call of an
+  external function calls the C function of the same name. `sac2c` cannot check
+  that the declaration matches the C code, unless a `#pragma header` gives it the
+  C declaration: the C compiler then reports a mismatch.
+- **An external type** (`external typedef Colour;`) is opaque to SaC. Only
+  external functions create and use its values.
+
+### The pragmas
+
+The pragmas follow the declaration (`handle_pragmas` in `scanparse/parser.c`):
+
+| Pragma | Allowed on | Meaning |
+|---|---|---|
+| `linkobj "<file>"` | external functions and types, several times | An object to link, found as [below](#how-sac2c-finds-objects) |
+| `linkwith "<name>"` | external functions and types, several times | A C library to link, passed as `-l<name>` |
+| `header "<file>"` | functions and types, several times | A header that the generated C includes. `"<…>"` gives `#include <…>`, anything else `#include "…"` |
+| `linkname "<name>"` | functions, once | The name of the C function, when it differs from the SaC name |
+| `linksign [r, a1, …]` | external functions, once | The position of each result and argument in the C signature. A result at the same position as an argument is returned through a pointer to that argument |
+| `sacarg [i, …]` | external functions, once | The results and arguments, counted from 0, that are passed as `SACarg *`, a wrapper with the shape and type |
+| `ctype "<type>"` | external types, once | The C type of a value of the type |
+| `gpumem [i, …]` | external functions, once | The arguments and results that are in the GPU's memory, for target `cuda` |
+
+`refcounting`, `refcountdots`, `effect`, `noinline`, `cudalinkname`, `copyfun`
+and `freefun` exist as well. They change the generated code, not what is
+compiled or linked, so KnapSaC does not need them.
+
+### `sac_int` and `sacinterface.h`
+
+- **SaC's `int` is not C's `int`,** but `sac_int`, which `sacinterface.h`
+  defines as `SAC_INT`. `sac2c` passes `-DSAC_INT=<type>` from the setting
+  `SAC_INT` of the target, `int64_t` by default. A C function that takes an
+  `int` from SaC declares it as `sac_int`.
+- **`sacinterface.h` also declares `SACarg`** and the functions on it, such as
+  `SACARGgetDim` and `SACARGgetShape`, for `#pragma sacarg`.
+- **It is in `sac2c`'s include directory,** which the setting `SACINCLUDES`
+  passes to every call of the C compiler, also with [`-cc`](#compiling-c-with-sac2c).
+  A C file compiled without `sac2c` does not get it, nor the target's
+  `SAC_INT`.
+
+### What happens to the pragmas
+
+`RSPfundef` and `RSPtypedef` in `scanparse/resolvepragma.c` collect the objects
+of `linkobj` and the libraries of `linkwith` of the whole file, and the headers
+of `header` into the module.
+
+- **Objects go only into what is built:** the program, or the module library
+  (`HandleProgram` and `HandleModule` in `modules/cctools.c`). The table of
+  dependencies stored in a module keeps only modules and libraries of
+  `linkwith` (`TableEntriesFoldFun` in `modules/dependencies.c`). A program that
+  uses the module does not link the object again: it calls the C function
+  through the module library.
+- **Libraries of `linkwith` are passed on.** The module library is linked with
+  `-l<name>`, and the name goes into the module's table of dependencies. A
+  program builds the closure over the tables of all modules that it uses,
+  directly or indirectly (`BuildDependencyClosure`), and is linked with
+  `-l<name>` for every library in it. So the library must be found when the
+  module is linked, and again when each program that uses it is linked, and at
+  run time if it is a shared library.
+- **Headers are passed on too.** They are stored in the module's tree, and
+  copied into every module or program that uses something of the module
+  (`InsertIntoState` in `serialize/deserialize.c`). The generated C of each of
+  them includes the header, so it must be found in each of their builds.
+
+### How `sac2c` finds objects
 
 An object from `linkobj` with a relative path is looked up in this order
 (`AddObjDependency` in `modules/cctools.c`), and the first one that exists is
@@ -221,7 +298,85 @@ linked:
 3. the directory of the module library;
 4. the directory of the source file.
 
-If none exists, `sac2c` reports an error.
+If none exists, `sac2c` reports an error. An absolute path is only checked to
+exist.
+
+### How the linker finds libraries
+
+`-l<name>` is found by the C compiler's linker in the directories that `sac2c`
+passes, and then in the linker's own directories, such as `/usr/lib`. `sac2c`
+passes, in the form of the setting `LDPATH` (on Linux and macOS
+`-L<dir> -Wl,-rpath,<dir>`), each directory that exists, made absolute and only
+once (`AddLibPath` in `modules/cctools.c`):
+
+1. the directories for libraries of `linkwith`: those of `-E` in the order
+   given, then the environment variable `SAC_EXTERNAL_LIBRARY_PATH`,
+   then the setting `EXTLIBPATH`;
+2. the directories of the module libraries, `<dir>/<TARGET_ENV>/<SBI>` for each
+   directory of the [search path for libraries](#the-search-order).
+
+All of these are on the same command line, so a library of `linkwith` can also
+be found in a directory of module libraries. Because of the `rpath`, a shared
+library is found at run time in the directory where it was at the link.
+
+### How the header is found
+
+The generated C is in `sac2c`'s temporary directory, so the directory of the
+SaC file is not searched. The C preprocessor finds the file of a `#pragma
+header` in:
+
+1. the directories of `-I` options given with `-Xp` or `-Xc`;
+2. the environment variable `SAC_INCLUDES_PATH` and the setting `INCPATH`,
+   which is `.` by default: the directory where `sac2c` runs;
+3. the C compiler's own directories, such as `/usr/include`.
+
+`-cppI` and `-D` do not help: they apply only to the preprocessor that runs on
+the SaC file (`scanparse/scnprs.c`).
+
+### Compiling C with `sac2c`
+
+`sac2c -cc <choice>` compiles or links C files with the target's C compiler and
+flags, and does nothing else (`CCTcompileOnly` and `CCTlinkOnly` in
+`modules/cctools.c`). It needs the source file and `-o`:
+
+```sh
+sac2c -t seq -cc ccmod -Xp -I/path/to/include -o /path/to/out/simple.o simple.c
+```
+
+| Choice | What it does |
+|---|---|
+| `ccmod` | Preprocesses with `CCP_MOD` into `<name>.i` in the directory of `-o`, then compiles that with `COMPILE_MOD`. The commands that compile a module's generated C |
+| `ccrmod` | Compiles in one step with `COMPILE_RMOD`, made for the runtime system. The standard library uses it for its C files |
+| `ccprog` | As `ccmod`, with the commands for programs |
+| `ldmod`, `ldrmod`, `ldprog` | Links the objects with `LINK_MOD`, `LINK_RMOD` or `LINK_PROG` |
+
+The C compiler then gets what the generated C gets: the C compiler of the
+target (`CC`), its flags (`CFLAGS`, with position-independent code where module
+libraries are shared libraries), the flags of `-O`, `-g`, `-Xp` and `-Xc`,
+`SACINCLUDES`, and macros such as `SAC_TARGET_<target>`, `SAC_BACKEND_<backend>`
+and `SAC_INT` (`ReturnCppFlags`). The object therefore fits the target, and can
+be built differently per target. For target `cuda`, the C compiler is `nvcc`.
+
+### What a package needs from KnapSaC
+
+A package with C code needs these from KnapSaC, which
+[build scripts and C code](../dev/plan/phase-20.md) designs:
+
+- **Its objects, built before its modules,** for the same target and options,
+  where `linkobj` finds them. `sac2c` runs in an
+  [empty directory](building-and-running.md#the-working-directory), so the
+  current directory supplies nothing, and the directory of `-o` comes next.
+- **Its C files compiled with `sac2c -t <target> -cc`,** so that they get the
+  target's flags, `sacinterface.h` and `SAC_INT`.
+- **The directories of its headers, passed with `-Xp -I<absolute dir>`** to the
+  package's modules and to every module and program that uses them, directly or
+  indirectly. `.` in `INCPATH` is the empty directory, and KnapSaC does not make
+  the paths in `-Xp` and `-Xc` absolute, as it does for `-cppI`.
+- **The directories of its libraries for `linkwith`, passed with `-E`** to the
+  package's modules and to every module and program that uses them, directly or
+  indirectly, and kept where they are as long as a program uses them.
+- **Nothing for the objects in the programs that use it,** because only the
+  module library contains them.
 
 ## Options
 
@@ -251,8 +406,9 @@ list of macros from `include/getoptions.h`, one per option:
   `ENABLE_DISTMEM` and `ENABLE_HWLOC` are checked after the options are read
   (`OPTcheckOptionConsistency`).
 - **`-I` has no effect.** It adds to a search path that nothing reads
-  (`PK_imp_path`). `-cppI` gives the preprocessor's include path, and `-E` the
-  linker's path for C libraries.
+  (`PK_imp_path`). `-cppI` gives the include path of the preprocessor that runs
+  on the SaC file, `-Xp` options for the one that runs on the generated C, and
+  `-E` the linker's path for C libraries (see [calling C](#calling-c)).
 - **The runtime specialiser calls `sac2c` with its own options**, such as
   `-runtime` and `-rtfunname`, which are not meant for people.
 
