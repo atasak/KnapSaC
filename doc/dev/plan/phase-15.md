@@ -284,6 +284,6 @@ installed.
   pass. The user may run the two tests with the real `sac2c` again; that run
   is not needed for the tick.
 
-- [ ] **All checks** (*Procedures* in doc/dev/claude.md).
+- [x] **All checks** (*Procedures* in doc/dev/claude.md).
 
 - [ ] **Wrap-up** (*Procedures* in doc/dev/claude.md).
