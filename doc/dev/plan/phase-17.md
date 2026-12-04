@@ -6,6 +6,23 @@ what they describe.
 
 - [x] **Design steps** (*Steps and phases* in doc/dev/claude.md).
 
+- [ ] 17D1: **The user guide** (stands alone). Design documentation for SaC
+  developers that tells them how to make and use packages, by example, and
+  links to the design for the details. Decide:
+  - where it lives, such as a *User guide* part of the book in `doc/guide/`,
+    and how it reaches users who do not read the book;
+  - its pages and their order. Candidates: making a package with
+    `knapsac init`, its `KnapSaC.toml` and where its SaC sources go, the
+    library and the executables, building and running, dependencies from each
+    source (the package index, Git with `version`, `branch` or `rev`, and a
+    path), the lock file and `knapsac update`, profiles and options of
+    `sac2c`, C files and build scripts, the central cache, and adding a
+    package to the index;
+  - how its examples are kept correct: run by hand once, or checked by a test;
+  - how later steps keep it up to date, in the work instructions or the
+    procedures.
+  Then give 17I2 its *Done when*.
+
 - [ ] **Design check** (*Procedures* in doc/dev/claude.md).
 
 - [ ] 17I1: **Complete help** (10D8; after 15I8, 15I9, 13I5, 16I2). Compare the
@@ -20,22 +37,9 @@ what they describe.
   matching `-h` to standard output and exit with 0, and that
   `knapsac help <unknown>` and `knapsac help clean all` exit with 2.
 
-- [ ] 17I2: **User guide** (after 17I1, 16I2, 20I5). Write a user guide in a
-  new *User guide* part of the book, with its pages in `doc/guide/` and listed
-  in `doc/SUMMARY.md`, before *Design*. It tells a SaC developer how to make
-  and use packages, by example, and links to the design for the details:
-  making a package with `knapsac init`, its `KnapSaC.toml`, where its SaC
-  sources go, the library and the executables, building and running it, and
-  depending on packages from each source: the package index, a Git repository
-  (with `version`, `branch` or `rev`) and a path. It also covers the lock file
-  and `knapsac update`, profiles and options of `sac2c`, C files and build
-  scripts, the central cache, and how a package is added to the index. Add a
-  link to it in `doc/introduction.md`.
-  *Done when:* the guide covers each of these topics, every command on the
-  [command-line page](../../design/command-line-interface.md#commands) and
-  each source of a dependency has an example, and the examples were run with
-  the program, as *Tests* in `doc/dev/claude.md` says, with the output that the
-  guide shows.
+- [ ] 17I2: **User guide** (17D1; after 17I1, 16I2, 20I5). Write the user
+  guide as 17D1 describes it, and link to it from `doc/introduction.md`.
+  *Done when:* this step gets its *Done when* from 17D1.
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
 
