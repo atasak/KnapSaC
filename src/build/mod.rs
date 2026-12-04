@@ -19,8 +19,10 @@ use std::process::ExitStatus;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
+use toml_edit::Value;
 
 use crate::cache::keys::{PackageKey, ShortHash};
+use crate::cache::manage::civil_date;
 use crate::cache::{CacheError, forbidden_character};
 use crate::file_access::FileAccessError;
 use crate::manifest::configuration::PackagePath;
@@ -351,6 +353,59 @@ impl BuildIdentity {
         ShortHash::of(&inputs)
     }
 
+    /// The text of `build.toml` in the build entry of a module, which
+    /// records the inputs of its [build key](BuildIdentity::build_key), with
+    /// the arguments of that function, in the order of the design's table
+    /// (see "In the cache" in `doc/design/building-and-running.md`).
+    /// `options` are those that the build was given, from which the identity
+    /// was made: the file shows each as it was given, without those that only
+    /// change the output. `uses` gives each module that it uses directly
+    /// with its build key.
+    fn build_toml(
+        &self,
+        package: &PackageKey,
+        commit: &Commit,
+        dir: &PackagePath,
+        module: &ModuleName,
+        options: &[GivenOption],
+        uses: &[(&ModuleName, &ShortHash)],
+    ) -> String {
+        let options: Vec<String> = options
+            .iter()
+            .filter(|given| given.option().class != OptionClass::OutputOnly)
+            .map(|given| toml_string(&given.to_string()))
+            .collect();
+        let mut text = format!("format = {FORMAT}\n");
+        for (field, value) in [
+            ("package-key", package.as_str()),
+            ("commit", commit.as_str()),
+            ("dir", dir.as_str()),
+            ("module", module.as_str()),
+            ("target", self.target.as_str()),
+        ] {
+            text.push_str(&format!("{field} = {}\n", toml_string(value)));
+        }
+        text.push_str(&format!("options = [{}]\n", options.join(", ")));
+        text.push_str(&format!("sac2c-version = {}\n", toml_string(&self.version)));
+        text.push_str(&format!(
+            "configuration = {}\n",
+            toml_string(&hex(&self.configuration))
+        ));
+        for tree in &self.trees {
+            text.push_str(&format!(
+                "\n[[tree]]\npath = {}\nsize = {}\nmodified = {}\n",
+                toml_string(&tree.path.to_string_lossy()),
+                tree.size,
+                utc_time(tree.modified)
+            ));
+        }
+        text.push_str("\n[uses]\n");
+        for (name, key) in uses {
+            text.push_str(&format!("{name} = {}\n", toml_string(key.as_str())));
+        }
+        text
+    }
+
     /// Writes the inputs after the format: the target, the options, the
     /// version, the configuration and the trees.
     fn write_after_format(&self, inputs: &mut Vec<u8>) {
@@ -386,6 +441,43 @@ fn write_number(inputs: &mut Vec<u8>, number: u64) {
 fn write_text(inputs: &mut Vec<u8>, text: &[u8]) {
     write_number(inputs, text.len() as u64);
     inputs.extend_from_slice(text);
+}
+
+/// The hexadecimal digits of a hash, in lowercase.
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// A string as TOML writes it, quoted and escaped.
+fn toml_string(value: &str) -> String {
+    Value::from(value).to_string()
+}
+
+/// `time` as a TOML date-time in UTC, which is RFC 3339, such as
+/// `2026-11-30T09:12:44.25Z`, with the fraction of a second only if there is
+/// one.
+fn utc_time(time: SystemTime) -> String {
+    const NANOSECONDS: i128 = 1_000_000_000;
+    const SECONDS: i128 = 86_400;
+    let nanoseconds = nanoseconds(time);
+    let seconds = nanoseconds.div_euclid(NANOSECONDS);
+    let fraction = nanoseconds.rem_euclid(NANOSECONDS);
+    let in_day = seconds.rem_euclid(SECONDS);
+    let day = i64::try_from(seconds.div_euclid(SECONDS)).expect("a SystemTime fits in i64 days");
+    let (year, month, day_of_month) = civil_date(day);
+    let mut text = format!(
+        "{year:04}-{month:02}-{day_of_month:02}T{:02}:{:02}:{:02}",
+        in_day / 3600,
+        in_day / 60 % 60,
+        in_day % 60
+    );
+    if fraction != 0 {
+        let digits = format!("{fraction:09}");
+        text.push('.');
+        text.push_str(digits.trim_end_matches('0'));
+    }
+    text.push('Z');
+    text
 }
 
 /// The nanoseconds from the Unix epoch to `time`, negative before it.

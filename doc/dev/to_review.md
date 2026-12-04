@@ -295,6 +295,44 @@ Decisions:
 - Two processes are tested as two threads with their own `Cache`, whose entry
   locks exclude each other as two processes do.
 
+### 15I11: `build.toml` (part of 15I1, which is now ticked)
+
+With your decision (a). The design's *In the cache* in
+`building-and-running.md` now lists the fields of `build.toml` with an
+example for `Fft` (its own commit, ff9d22e, plus a fix of the example's
+`sac2c-version` in the step's commit). `build_in_cache` writes the file in
+`tmp/<entry>` after the check of the tree, from the new private
+`BuildIdentity::build_toml`: `format`, `package-key`, `commit`, `dir`,
+`module`, `target`, `options`, `sac2c-version`, `configuration`, a
+`[[tree]]` per tree, and `[uses]`. 20D2 adds no input to the build key, so
+nothing else is in it; `format` is `FORMAT`, still `1` in the code until
+phase 20 makes it `2`.
+
+What to check: the design's new text and example; `build_toml` and
+`utc_time` in `src/build/mod.rs`; the tests
+`a_build_entry_holds_build_toml_with_the_inputs_of_its_build_key` in
+`src/build/compile_test.rs` and
+`times_of_change_are_written_in_utc_with_a_fraction_only_if_there_is_one` in
+`src/build/build_test.rs`.
+
+Decisions:
+
+- Small: `modified` is a TOML date-time (RFC 3339, unquoted), such as
+  `2026-12-03T23:59:59.25Z`, with the fraction of a second only if there is
+  one, trailing zeros removed, because the build key counts nanoseconds.
+- Small: each option is written as `sac2c` gets it, its words joined by a
+  space (`"-O 3"`, `"-checkc"`). `-O3` and `-O 3` give the same key, so the
+  file shows the form of the build that made the entry.
+- Small: strings are written by `toml_edit`, as in scan entries, so the
+  output of `sac2c -V`, which ends in a newline, is a multi-line string
+  (`"""`). The design's example shows that form.
+- Small: `[uses]` lists the modules in the order of the build key (package,
+  then name); a path that is not UTF-8 is written with replacement
+  characters.
+- Small: the date calculation of `format_date` moved to the new
+  `cache::manage::civil_date`, which `format_date` and `utc_time` share;
+  `hex` and `toml_string` moved from `graph.rs` to `build/mod.rs`, for both.
+
 ## Review findings
 
 Findings from the current design check or full review.

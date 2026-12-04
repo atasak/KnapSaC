@@ -143,7 +143,9 @@ complete (see [making an entry](central-cache.md#making-an-entry)).
   module = "Fft"
   target = "seq"
   options = []
-  sac2c-version = "sac2c 2.1.0\n"
+  sac2c-version = """
+  sac2c 2.1.0
+  """
   configuration = "5f0c9a7e…"
 
   [[tree]]

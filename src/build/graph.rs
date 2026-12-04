@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 use toml_edit::{Document, Value};
 
-use super::{BuildError, BuildIdentity};
+use super::{BuildError, BuildIdentity, hex, toml_string};
 use crate::cache::keys::PackageKey;
 use crate::cache::{Cache, Entry};
 use crate::file_access;
@@ -558,16 +558,6 @@ pub(super) fn describe(arguments: &[OsString]) -> String {
         command.push_str(&argument.to_string_lossy());
     }
     command
-}
-
-/// The hexadecimal digits of a hash, in lowercase.
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-/// A string as TOML writes it, quoted and escaped.
-fn toml_string(value: &str) -> String {
-    Value::from(value).to_string()
 }
 
 /// A list of module names as a TOML array.

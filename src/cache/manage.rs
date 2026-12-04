@@ -69,6 +69,35 @@ pub fn day(time: SystemTime) -> i64 {
     }
 }
 
+/// The year, month and day of the month of a [day]: the number of days
+/// since 1970-01-01, negative before it.
+///
+/// ```
+/// use knapsac::cache::manage::civil_date;
+///
+/// assert_eq!(civil_date(0), (1970, 1, 1));
+/// assert_eq!(civil_date(11_016), (2000, 2, 29));
+/// assert_eq!(civil_date(-1), (1969, 12, 31));
+/// ```
+pub fn civil_date(day: i64) -> (i64, i64, i64) {
+    // After Howard Hinnant's `civil_from_days`.
+    let z = day + 719_468;
+    let era = z.div_euclid(146_097);
+    let day_of_era = z.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_index = (5 * day_of_year + 2) / 153;
+    let day_of_month = day_of_year - (153 * month_index + 2) / 5 + 1;
+    let month = if month_index < 10 {
+        month_index + 3
+    } else {
+        month_index - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    (year, month, day_of_month)
+}
+
 impl Cache {
     /// Opens the cache at `root` with the shared lock on `cache.lock`, as
     /// [`Cache::open`], but only if it exists: `None` if it does not, and it

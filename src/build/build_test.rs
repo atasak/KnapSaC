@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{env, process};
 
-use crate::build::{BuildError, BuildIdentity, check_project_dir};
+use crate::build::{BuildError, BuildIdentity, check_project_dir, utc_time};
 use crate::cache::keys::{PackageKey, ShortHash};
 use crate::file_access;
 use crate::manifest::configuration::PackagePath;
@@ -355,4 +355,27 @@ fn every_input_of_a_build_key_changes_it() {
     }
     // The build identity's own hash is not a build key.
     assert_ne!(identity.hash(), base);
+}
+
+#[test]
+fn times_of_change_are_written_in_utc_with_a_fraction_only_if_there_is_one() {
+    use std::time::{Duration, UNIX_EPOCH};
+
+    assert_eq!(utc_time(UNIX_EPOCH), "1970-01-01T00:00:00Z");
+    assert_eq!(
+        utc_time(UNIX_EPOCH + Duration::new(951_825_661, 0)),
+        "2000-02-29T12:01:01Z"
+    );
+    assert_eq!(
+        utc_time(UNIX_EPOCH + Duration::new(1_796_342_399, 250_000_000)),
+        "2026-12-03T23:59:59.25Z"
+    );
+    assert_eq!(
+        utc_time(UNIX_EPOCH + Duration::new(0, 1)),
+        "1970-01-01T00:00:00.000000001Z"
+    );
+    assert_eq!(
+        utc_time(UNIX_EPOCH - Duration::new(0, 500_000_000)),
+        "1969-12-31T23:59:59.5Z"
+    );
 }

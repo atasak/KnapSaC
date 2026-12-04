@@ -8,14 +8,17 @@ use std::time::{Duration, SystemTime};
 
 use crate::build::compile::{CacheBuild, Location, build_in_cache, locations};
 use crate::build::graph::{GraphInputs, ModuleGraph, ModuleId, module_graph, project_units};
-use crate::build::{BuildError, BuildIdentity};
+use sha2::{Digest, Sha256};
+
+use crate::build::{BuildError, BuildIdentity, FORMAT};
 use crate::cache::Cache;
+use crate::cache::keys::PackageKey;
 use crate::file_access;
 use crate::file_access::git::git_command;
 use crate::git::{Git, run_git};
 use crate::manifest::configuration::{Configuration, Package};
 use crate::manifest::identifiers::{ModuleName, PackageName};
-use crate::manifest::lock_file::LockFile;
+use crate::manifest::lock_file::{LockFile, PackageKind};
 use crate::output::Output;
 use crate::resolution::choice::{Keep, choose_versions};
 use crate::resolution::modules::{BuildPackage, check_modules};
@@ -376,6 +379,51 @@ fn the_calls_of_the_design_s_example() {
         path.extension()
             .is_some_and(|extension| extension == "used")
     }));
+}
+
+#[test]
+fn a_build_entry_holds_build_toml_with_the_inputs_of_its_build_key() {
+    let setup = Setup::new();
+    example(&setup);
+    let tree = setup.dir.path().join("lib/tree/host/seq/libStdIOTree.so");
+    let modified = SystemTime::UNIX_EPOCH + Duration::new(1_796_342_399, 250_000_000);
+    fs::File::options()
+        .write(true)
+        .open(&tree)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    // `-v 3` only changes the output, so it is left out.
+    let prepared = setup.prepare("seq", &["-O", "3", "-v", "3", "-checkc"]);
+    let locations = setup.build(&prepared, one()).unwrap();
+
+    let fft_name = PackageName::new("fft").unwrap();
+    let PackageKind::Repository(repository) = &prepared.lock.packages[&fft_name].kind else {
+        panic!("fft does not come from a repository");
+    };
+    let package = PackageKey::new(&fft_name, &repository.git);
+    let configuration: String = Sha256::digest(b"CC: gcc\n")
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let file = |module: &str, uses: &str| {
+        format!(
+            "format = {FORMAT}\npackage-key = \"{}\"\ncommit = \"{}\"\ndir = \".\"\nmodule = \"{module}\"\ntarget = \"seq\"\noptions = [\"-O 3\", \"-checkc\"]\nsac2c-version = \"\"\"\nsac2c 2.1.0-PuurGeluk\n\"\"\"\nconfiguration = \"{configuration}\"\n\n[[tree]]\npath = \"{}\"\nsize = 4\nmodified = 2026-12-03T23:59:59.25Z\n\n[uses]\n{uses}",
+            package.as_str(),
+            repository.commit.as_str(),
+            tree.display(),
+        )
+    };
+    let twiddle = cached(&locations, &id("fft", "Twiddle"));
+    let fft = cached(&locations, &id("fft", "Fft"));
+    assert_eq!(
+        file_access::read_to_string(&twiddle.dir.join("build.toml")).unwrap(),
+        file("Twiddle", "")
+    );
+    assert_eq!(
+        file_access::read_to_string(&fft.dir.join("build.toml")).unwrap(),
+        file("Fft", &format!("Twiddle = \"{}\"\n", twiddle.key.as_str()))
+    );
 }
 
 #[test]

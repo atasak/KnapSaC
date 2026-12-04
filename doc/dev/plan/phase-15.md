@@ -99,7 +99,7 @@ installed.
   `target/` is an error at once, each error of
   the design, and that packages that depend on each other in a cycle without a
   cycle between their modules are accepted.
-- [ ] 15I1: **Building modules in the cache** (10D4, 10D6, 10D20; after 15I5). Decide
+- [x] 15I1: **Building modules in the cache** (10D4, 10D6, 10D20; after 15I5). Decide
   for each module where it is built. Compute build keys, and build each missing
   module in its own build entry with the calls of the design, through `tmp/`,
   with `build.toml`. Pass every module that it uses, directly or indirectly,
@@ -126,23 +126,10 @@ installed.
   - [x] 15I10: **Building modules in the cache** (10D4, 10D6, 10D20; after
     15I5). Everything of 15I1 except the contents of `build.toml`. *Done
     when:* the tests of 15I1's *Done when* pass.
-  - [ ] 15I11: **`build.toml`** (10D4; after 15I10). Write `build.toml` in each
+  - [x] 15I11: **`build.toml`** (10D4; after 15I10). Write `build.toml` in each
     build entry, with the inputs of its build key. *Done when:* a test shows
     the file of `Twiddle` and `Fft` in the design's example, and that the
     design describes its fields.
-    Waits for a decision: the design says only that `build.toml` "records the
-    inputs of the build key", not its fields. Options: (a, recommended) one
-    field per input of the design's table, in its order: `format = 1`,
-    `package-key`, `commit`, `dir`, `module`, `target`, `options` (a list of
-    strings, each option as given, such as `"-O3"`, without those that only
-    change the output), `sac2c-version` (the output of `sac2c -V`),
-    `configuration` (the full SHA-256 of `sac2c -t <target> -prsc` in
-    hexadecimal), `[[tree]]` tables with `path`, `size` and `modified` (RFC
-    3339 in UTC), and `[uses]` with each module used directly and its build
-    key, such as `Twiddle = "a41c09e7d2f35b80"`; (b) the same without the
-    trees, which can be long; (c) only `[uses]` and the build identity's hash,
-    the rest being visible elsewhere. Nothing is changed or stashed for this
-    part yet.
 - [ ] 15I2: **`knapsac build`** (10D6, 10D9, 10D10, 10D12, 10D21; after 15I1, 14I3). Build the
   modules of the project, of its path dependencies and of the packages that use
   them in `target/<target>/<profile>/modules/`, and the executables in

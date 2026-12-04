@@ -20,6 +20,7 @@ use super::graph::{GraphInputs, ModuleGraph, ModuleId, Used, describe};
 use crate::cache::keys::{PackageKey, RepoKey, ShortHash};
 use crate::cache::{Cache, Entry, Use};
 use crate::file_access;
+use crate::manifest::identifiers::ModuleName;
 use crate::manifest::lock_file::{PackageKind, Repository};
 use crate::output::Output;
 use crate::sac2c::Sac2c;
@@ -128,7 +129,8 @@ pub fn indirect_uses(graph: &ModuleGraph, used: &BTreeSet<Used>) -> Vec<ModuleId
 /// output, and `<dir1>`, … the build entries of every module that it uses,
 /// directly or indirectly, sorted by name. The call runs in the empty
 /// directory `tmp/<entry>.cwd`. Afterwards, the tree of the module must
-/// exist, or the build fails with [`BuildError::NoTree`].
+/// exist, or the build fails with [`BuildError::NoTree`]. Then `build.toml`,
+/// with the inputs of the build key, is written in the entry.
 ///
 /// Up to `jobs` calls run at once, and a module starts only when every
 /// module that it uses is built. When a call fails, no new call starts, and
@@ -138,8 +140,7 @@ pub fn indirect_uses(graph: &ModuleGraph, used: &BTreeSet<Used>) -> Vec<ModuleId
 ///
 /// The use of every build entry is recorded in its `.compiled`, and that of
 /// the source entry of each package with a module in the cache in its
-/// `.used`, also when the entry already existed. A build entry does not hold
-/// `build.toml` yet: step 15I11 adds it.
+/// `.used`, also when the entry already existed.
 pub fn build_in_cache(
     inputs: &GraphInputs<'_>,
     graph: &ModuleGraph,
@@ -239,6 +240,22 @@ fn build_module(
                 tree,
             });
         }
+        let repository = repository(inputs, id).expect("a module in the cache has a repository");
+        let uses: Vec<(&ModuleName, &ShortHash)> = modules_used(graph, id)
+            .map(|used| match locations.get(used) {
+                Some(Location::Cache(dependency)) => (&used.module, &dependency.key),
+                _ => panic!("{used} is used by a module in the cache, but is not in it"),
+            })
+            .collect();
+        let text = inputs.identity.build_toml(
+            &PackageKey::new(&id.package, &repository.git),
+            &repository.commit,
+            &repository.dir,
+            &id.module,
+            inputs.options,
+            &uses,
+        );
+        file_access::write(&tmp.entry.join("build.toml"), &text)?;
         Ok(())
     })?;
     cache.record_use(&build.entry, Use::Compiled)?;
