@@ -65,7 +65,15 @@ phases, and in what order:
 - **Editor integration for `KnapSaC.toml`**, such as a language server or a
   watch mode, which shows dependency problems while the file is edited. It
   would reuse the checks that [phase 21](plan/phase-21.md) moves before
-  building.
+  building. A cheap first part is a JSON Schema for `KnapSaC.toml`, which
+  TOML language servers such as Taplo and Tombi use for completion, hover
+  text and errors, found through SchemaStore or a `#:schema` comment. It
+  would be written by hand from the
+  [configuration file](../design/configuration-file.md), since the manifest
+  is read without serde, and it covers only field names and types, not
+  the checks that compare fields. A test could validate the example
+  manifests of the tests against it, so that it stays in step with the
+  design.
 - **An index from modules to packages**, so that KnapSaC can suggest a package
   for a module that cannot be found.
 - **Options for `sac2c` for a single package**, instead of for the whole
