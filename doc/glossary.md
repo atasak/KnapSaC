@@ -90,7 +90,7 @@ it is defined. A new term goes here when a design brings it.
   is complete ([the central cache](design/central-cache.md#layout)).
 - **Use files**: the files next to the entries in the central cache that record
   their last use: `.used` for a source entry, `.compiled` and `.ran` for a
-  build entry, and `.compiled` for a script entry. `knapsac cache list` and `knapsac cache clean` read them
+  build entry or a script entry. `knapsac cache list` and `knapsac cache clean` read them
   ([the central cache](design/central-cache.md#layout)).
 - **Build key, build identity**: the hash that identifies a build entry, from
   the source code, the module, the build identity and the keys of the modules

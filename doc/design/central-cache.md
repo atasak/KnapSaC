@@ -77,6 +77,7 @@ directory, and hide the mistake that every other command reports.
 ├── build/<package-key>/<module>/<build-key>.ran        when knapsac run last ran a program that uses it
 ├── script/<package-key>/<commit>/<identity>/   the output of a package's build script
 ├── script/<package-key>/<commit>/<identity>.compiled   when something that needs it was last built
+├── script/<package-key>/<commit>/<identity>.ran        when knapsac run last ran a program that uses it
 ├── index/index.toml, index/etag         the copy of the package index
 ├── locks/<entry>.lock                   one lock per entry
 └── tmp/<entry>, <entry>.git, <entry>.cwd   an entry while it is being made
@@ -118,7 +119,9 @@ directory, and hide the mistake that every other command reports.
 - **A script entry**, `script/<package-key>/<commit>/<identity>/`, holds the
   output of a package's
   [build script](building-and-running.md#build-scripts) for one build
-  identity, such as objects and headers. `<identity>` is as in a scan entry.
+  identity, such as objects, headers and
+  [libraries](building-and-running.md#libraries). `<identity>` is as in a scan
+  entry.
 - **Use is recorded** for the commands that
   [remove entries](#removing-entries), with empty files next to each entry.
   KnapSaC sets a file's time of change to record a use, and creates the files
@@ -131,12 +134,14 @@ directory, and hide the mistake that every other command reports.
   | `build/…/<build-key>.compiled` | a project that needs this module is built, also when it is up to date and nothing is compiled |
   | `build/…/<build-key>.ran` | `knapsac run` runs a program that uses this module |
   | `script/…/<identity>.compiled` | a project that needs a module or executable of this package is built, also when nothing is compiled |
+  | `script/…/<identity>.ran` | `knapsac run` runs a program that uses a module of this package |
 
   Manifest entries and scan entries are small, and record no use.
 
   A program that is run directly, without `knapsac run`, does not tell KnapSaC.
   For these, the commands that remove entries also read the **time of last
-  access of the module libraries** in a build entry, which the system's loader
+  access of the module libraries** in a build entry, and of the shared
+  libraries directly in a script entry, which the system's loader
   reads when a program starts. On Linux, the default `relatime` updates it at
   most once a day, and `noatime` not at all. On macOS, APFS updates it each
   time a program loads the library, also when it was updated a moment before.
@@ -492,7 +497,8 @@ them. They:
 - can remove entries that were not used for some time, according to the
   [recorded use](#layout), or all entries. A build entry's last use is the
   latest of `.compiled`, `.ran` and the last access of its module libraries,
-  and a script entry's last use is its `.compiled`;
+  and a script entry's the latest of `.compiled`, `.ran` and the last access
+  of the shared libraries directly in it;
 - first rename an entry into `tmp/`, and only then delete it. An interrupted
   removal therefore never leaves an entry that looks complete;
 - remove everything in `tmp/` and the files in `locks/`, which no other process

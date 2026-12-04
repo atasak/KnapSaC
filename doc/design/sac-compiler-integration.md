@@ -307,17 +307,20 @@ exist.
 passes, and then in the linker's own directories, such as `/usr/lib`. `sac2c`
 passes, in the form of the setting `LDPATH` (on Linux and macOS
 `-L<dir> -Wl,-rpath,<dir>`), each directory that exists, made absolute and only
-once (`AddLibPath` in `modules/cctools.c`):
+once (`AddLibPath` and `ReturnLinkFlags` in `modules/cctools.c`), in this
+order on the command line:
 
-1. the directories for libraries of `linkwith`: those of `-E` in the order
+1. the directories of the module libraries, `<dir>/<TARGET_ENV>/<SBI>` for each
+   directory of the [search path for libraries](#the-search-order);
+2. the directories for libraries of `linkwith`: those of `-E` in the order
    given, then the environment variable `SAC_EXTERNAL_LIBRARY_PATH`,
-   then the setting `EXTLIBPATH`;
-2. the directories of the module libraries, `<dir>/<TARGET_ENV>/<SBI>` for each
-   directory of the [search path for libraries](#the-search-order).
+   then the setting `EXTLIBPATH`.
 
-All of these are on the same command line, so a library of `linkwith` can also
-be found in a directory of module libraries. Because of the `rpath`, a shared
-library is found at run time in the directory where it was at the link.
+The linker searches them in this order for every `-l`, so a library of
+`linkwith` is looked for in the directories of module libraries first. These
+hold only module libraries, `lib<module>Mod<variant>`. Because of the `rpath`,
+a shared library is found at run time in the directory where it was at the
+link, by the module library and by the program.
 
 ### How the header is found
 
@@ -359,10 +362,9 @@ be built differently per target. For target `cuda`, the C compiler is `nvcc`.
 
 ### What a package needs from KnapSaC
 
-A package with C code needs these from KnapSaC. The first three are designed
-under [C files](building-and-running.md#c-files) and
-[build scripts](building-and-running.md#build-scripts), and the rest in
-[build scripts and C code](../dev/plan/phase-20.md):
+A package with C code needs these from KnapSaC, which are designed under
+[C files](building-and-running.md#c-files) and
+[build scripts](building-and-running.md#build-scripts):
 
 - **Its objects, built before its modules,** for the same target and options,
   where `linkobj` finds them. `sac2c` runs in an

@@ -62,7 +62,7 @@ it, and describes what a package needs from KnapSaC for it.
   and makes an object from several C files. Decide how an object that the
   build script makes passes the check for an object that is not there.
 
-- [ ] 20D4: **Libraries for `linkwith`** (20D2, 20D3). Design the libraries
+- [x] 20D4: **Libraries for `linkwith`** (20D2, 20D3). Design the libraries
   that a package builds from its C files or with its build script: static or
   shared, and where they go. Pass their directory with `-E` to the module and
   to every module and program that uses it, directly or indirectly, in a fixed
@@ -151,6 +151,24 @@ it, and describes what a package needs from KnapSaC for it.
   name as one next to a C file. A test with the installed `sac2c` builds a
   program that calls a C function from an object that a build script
   compiled with a flag of its own.
+
+- [ ] 20I5: **Libraries of build scripts** (20D4; after 20I4). Pass the output
+  directory of each build script that holds a library with `-E` to the calls
+  of the modules and executables that need it, and of `knapsac debug`, with
+  the check for two libraries with the same name just before each call.
+  Record the use of script entries in `.ran` from `knapsac run`, and have
+  `knapsac cache list` and `knapsac cache clean` take the last access of
+  their shared libraries into account. *Done when:* tests show the
+  `-E` of a module of a package with a library, of a module and an executable
+  that use it indirectly, in the order of the design and each once, and none
+  for a package whose output holds no library or for a call that compiles a C
+  file; the error for two libraries `libx.a` and `libx.so` of two packages in
+  one call, which fails only that call; a script entry's `.ran` after
+  `knapsac run`, and its last use from the last access of a shared library.
+  Tests with the installed `sac2c` build and run a program that calls a C
+  function through a module with `#pragma linkwith`, once from a static and
+  once from a shared library that a build script made, the second also from a
+  script entry in the cache.
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
 

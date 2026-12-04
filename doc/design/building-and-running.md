@@ -439,10 +439,11 @@ of `linkobj` are found next to the source file.
 For a module `M` of a package, built in output directory `<out>`:
 
 ```text
-sac2c -t <target> <options> [-Xp -I<inc> …] -o <out> -T <dir1> -L <dir1> -T <dir2> -L <dir2> … <file>
+sac2c -t <target> <options> [-Xp -I<inc> …] [-E <lib> …] -o <out> -T <dir1> -L <dir1> -T <dir2> -L <dir2> … <file>
 ```
 
-`-Xp -I<inc>` comes only with [C files](#c-files).
+`-Xp -I<inc>` comes only with [C files](#c-files), and `-E <lib>` only with
+[libraries](#libraries) that build scripts make.
 
 - **`<options>`** are the [options for `sac2c`](#options-for-sac2c), as given.
   The example below has none. `sac2c -M` gets them too, because `-D` changes
@@ -657,9 +658,9 @@ set -e
 #### What a build script makes
 
 `KNAPSAC_OUT_DIR` holds what the script makes: objects for `linkobj`, headers,
-and libraries for `linkwith` (see [build scripts and C code](../dev/plan/phase-20.md)).
-In the cache it is `tmp/<entry>` while the script runs, so the script must not
-write its own path into what it makes.
+and [libraries](#libraries) for `linkwith`. In the cache it is `tmp/<entry>`
+while the script runs, so the script must not write its own path into what it
+makes.
 
 - **An object of `linkobj`, `<path>.o`,** of a module or executable whose
   package has a build script is found in the first of these that exists:
@@ -692,6 +693,66 @@ write its own path into what it makes.
   it, it is an [include directory](#c-files) of every module and executable of
   the package, and so of everything that uses them. The check for two headers
   with the same name counts it.
+
+#### Libraries
+
+A package's own C library, for a `#pragma linkwith "<name>"`, is made only by
+its build script, as `lib<name>.a`, `lib<name>.so` or `lib<name>.dylib`
+directly in `KNAPSAC_OUT_DIR`. KnapSaC does not compile a library from C
+files itself: `linkwith` mostly names a library of the system, such as `m`,
+which KnapSaC cannot tell from one of the package, and a library from one C
+file is what `linkobj` already does.
+
+- **Static or shared is the script's choice.** KnapSaC only passes the
+  directory, and the linker takes `-l<name>` as it finds it.
+    - **A static library** needs nothing at run time. It is linked into the
+      module library, which is a shared library, so its objects must be
+      position-independent, as those of `"$@" -cc ccmod` are. It is linked
+      again into every program that uses the module, because `sac2c` passes
+      `-l<name>` to them too
+      ([what happens to the pragmas](sac-compiler-integration.md#what-happens-to-the-pragmas)).
+      A C library with state of its own may then have two copies of it, one
+      in the program and one in the module library, which on macOS stay
+      apart. This is the simplest choice for most packages.
+    - **A shared library** is found at run time through the `rpath`, in the
+      output directory, which must therefore stay while a program uses it
+      (see [removing entries](central-cache.md#removing-entries)). It must not
+      contain the path where it was made: on macOS, its install name is
+      `@rpath/lib<name>.dylib`, and a library that loads another one of the
+      output finds it through `$ORIGIN` or `@loader_path`.
+- **The output directory is passed with `-E <out>`** when it holds such a
+  library: to the calls of the package's modules and executables, and of every
+  module and executable that uses them, directly or indirectly, and of
+  [`knapsac debug`](#knapsac-debug). The directories come in the order of the
+  modules' names, as for `-T` and `-L`, each once, after the `-Xp -I` of the
+  [C files](#c-files). The calls that compile C files get none, because they
+  do not link. `sac2c` adds `-Wl,-rpath,<out>` for each, so a program and a
+  module library find a shared library there at run time
+  ([how the linker finds libraries](sac-compiler-integration.md#how-the-linker-finds-libraries)).
+  A script entry is renamed before any module uses it, so `-E` never points
+  into `tmp/`.
+- **The build key and the fingerprint need nothing new.** The path of a
+  script entry follows from the package key, the commit and the build
+  identity, which the keys of the package's modules contain. In `target/`, a
+  script runs again only when the other files of its package change, and
+  these are part of the fingerprints of its modules, and so of everything that
+  uses them.
+- **Two directories of one call with a library of the same `<name>`** are an
+  error, whatever the extensions, as for [headers](#c-files). The linker would
+  take the first one without a message:
+
+  ```text
+  error: module Solve in package matrix gets two libraries fftw
+    <cache>/script/fft-8c21d07e95a3b146/a4e17c3b…/0e4b7d9a1c2f3e58/libfftw.a (fft)
+    /home/me/matrix/target/seq/default/script/utils/libfftw.so (utils)
+    Rename one of them.
+  ```
+
+  It is checked just before the call, after the scripts have run.
+- **A library that is not there is not checked.** KnapSaC does not know the
+  linker's own directories, so it leaves `-l<name>` to the linker, whose error
+  is that of a failed call. Neither is a library of a package that hides one of
+  the system with the same name, such as `libm.a`.
 
 #### Output and failures
 
@@ -948,8 +1009,8 @@ Builds one executable, with only what it needs, and runs it.
 - **KnapSaC exits with the program's exit code.** A program that is killed by
   a signal gives `128 + n` (see
   [exit codes](command-line-interface.md#exit-codes)).
-- **The use of the build entries** is recorded in their `.ran` files (see
-  [the central cache](central-cache.md#layout)).
+- **The use of the build entries and script entries** is recorded in their
+  `.ran` files (see [the central cache](central-cache.md#layout)).
 
 The options are those of `knapsac build`, except that `-t` is given at most
 once. The executable is built with its own profile, unless `--profile` is
@@ -984,7 +1045,7 @@ Makes one call of `sac2c` on one module or program, with any option that
   The options of `sac2c` on the command line are not used for this.
 - **Then KnapSaC calls `sac2c` on `<unit>`'s file** with `-t <target>`, the
   `-T` and `-L` of the modules that it uses, the `-Xp -I` of its
-  [C files](#c-files), the profile's options, and then the options on the
+  [C files](#c-files), the `-E` of its [libraries](#libraries), the profile's options, and then the options on the
   command line. Its C files are compiled first, and the objects of its
   build script copied, with the profile's options, into
   the directory where the call runs, where `sac2c` finds them whatever `-o` is. Every option of the table is allowed except
