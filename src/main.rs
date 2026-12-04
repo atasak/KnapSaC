@@ -127,10 +127,6 @@ struct BuildArgs {
 
 /// The options of `knapsac run`.
 #[derive(Args)]
-#[expect(
-    dead_code,
-    reason = "15I3 builds and runs the executable with its arguments"
-)]
 struct RunArgs {
     /// The executable to run [default: the project's only executable]
     #[arg(value_name = "EXECUTABLE")]
@@ -399,21 +395,25 @@ fn run_with_sac2c(
                         }
                     };
                 }
-                Command::Run(args) => &args.options,
+                Command::Run(args) => {
+                    return match run_program(targets, args, &line.options, context) {
+                        Ok(code) => ExitCode::from(code),
+                        Err(error) => {
+                            report(&context.output, &error);
+                            ExitCode::from(ERROR)
+                        }
+                    };
+                }
                 Command::Debug(args) => &args.options,
                 _ => unreachable!("`prepare` gives only these commands to `run_with_sac2c`"),
             };
             match prepare_build(targets, options, context) {
                 Ok(()) => {
-                    // A temporary end, until each command does its work.
-                    let step = match kind {
-                        CommandKind::Run => "15I3",
-                        CommandKind::Debug => "15I8",
-                        CommandKind::Build => unreachable!("`knapsac build` builds above"),
-                    };
+                    // A temporary end, until 15I8 makes `knapsac debug` do its
+                    // work.
                     context.output.error(
                         format!(
-                            "knapsac {} does not work yet: it comes in step {step}",
+                            "knapsac {} does not work yet: it comes in step 15I8",
                             kind.name()
                         ),
                         &[],
@@ -462,13 +462,53 @@ fn build(
     Ok(())
 }
 
-/// What `knapsac run` and `debug` do before they build, so far: read the
-/// settings and choose the targets, check the project's directory, find
-/// `sac2c`, take the project lock, read the project and choose the
-/// library's profile, and ask `sac2c -V` for its version, with the warning
-/// for another release. The calls of `sac2c` run in
-/// `target/<target>/<profile>/work/1/` of the first target. 15I3 and 15I8
-/// continue from here.
+/// `knapsac run` with the target of the command line, if any, in `targets`,
+/// and the options of `sac2c` on it, `options`, after their checks: reads
+/// the settings, finds the project, `sac2c` and the cache, builds and runs
+/// the program. The result is KnapSaC's exit code, after the message for a
+/// program killed by a signal.
+fn run_program(
+    targets: Vec<knapsac::sac2c::Target>,
+    args: &RunArgs,
+    options: &[knapsac::sac2c::command_line::GivenOption],
+    context: &Context,
+) -> Result<u8, knapsac::Error> {
+    let settings = Context::settings()?;
+    let targets = knapsac::sac2c::command_line::choose_targets(targets, settings.target.as_ref());
+    let current_dir = Context::current_dir()?;
+    let project_dir = Context::project()?;
+    let sac2c = knapsac::sac2c::Sac2c::new(context.sac2c()?, std::env::var_os("SAC_TREE_PATH"));
+    let cache_root = Context::cache()?;
+    let request = knapsac::commands::run::RunRequest {
+        build: knapsac::commands::build::BuildRequest {
+            project_dir: &project_dir,
+            cache_root: &cache_root,
+            sac2c: &sac2c,
+            targets: &targets,
+            profile: args.options.profile.as_ref(),
+            options,
+            debug: args.debug,
+            jobs: settings.jobs(args.options.jobs),
+            locked: args.options.locked,
+        },
+        executable: args.executable.as_ref(),
+        arguments: &args.arguments,
+        current_dir: &current_dir,
+    };
+    let ran = knapsac::commands::run::run(&request, &context.output)?;
+    let (code, message) = ran.exit();
+    if let Some(message) = message {
+        context.output.error(message, &[]);
+    }
+    Ok(code)
+}
+
+/// What `knapsac debug` does before it builds, so far: read the settings
+/// and choose the targets, check the project's directory, find `sac2c`,
+/// take the project lock, read the project and choose the library's
+/// profile, and ask `sac2c -V` for its version, with the warning for another
+/// release. The calls of `sac2c` run in `target/<target>/<profile>/work/1/`
+/// of the first target. 15I8 continues from here.
 fn prepare_build(
     targets: Vec<knapsac::sac2c::Target>,
     options: &BuildOptions,

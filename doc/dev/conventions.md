@@ -112,6 +112,13 @@ Reviews check new and changed code against this page.
   installed version. A synchronous client is enough, because there is one
   request per command. Many requests could still run in parallel in threads
   that share the agent.
+- **Signals use `libc`**, only on Unix: the names of signals, whose numbers
+  differ between systems, and the handler that keeps `knapsac run` waiting
+  for its program on Ctrl-C (see
+  [exit codes](../design/command-line-interface.md#exit-codes)). The handler
+  does nothing, but is set with `sigaction`, because a signal that is ignored
+  stays ignored in the program that KnapSaC starts. Not chosen: `ctrlc`,
+  which starts a thread and brings in `nix`, and still needs the names.
 - **`knapsac::testing` adds no dependencies.** `TestDir` makes its directory
   with `std`, and runs `git` with the same code as the rest of KnapSaC. A
   library that only tests use, such as `proptest`, is a development dependency.

@@ -21,6 +21,12 @@ sha2 = { version = "0.11.3", default-features = false }
 thiserror = "2.0.21"
 toml_edit = "0.25.21"
 
+[target.'cfg(unix)'.dependencies]
+# The numbers and names of signals, and a handler for Ctrl-C, so that
+# `knapsac run` waits for its program (see "Exit codes" in
+# doc/design/command-line-interface.md).
+libc = "0.2.191"
+
 [dev-dependencies]
 # Without the default features, which pull in `rusty-fork`, `tempfile` and
 # `wait-timeout` for forking and timeouts that KnapSaC does not use.

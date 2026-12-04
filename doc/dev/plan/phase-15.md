@@ -171,7 +171,7 @@ installed.
   of their dependencies, up to `--jobs` at once, and can take the modules in
   `target/` and the executables too, so that all builds share one limit;
   `Settings::jobs` gives the number. Nothing prints `Compiling` lines yet.
-- [ ] 15I3: **`knapsac run`** (10D6, 10D9, 10D12; after 15I2). Build only what one
+- [x] 15I3: **`knapsac run`** (10D6, 10D9, 10D12; after 15I2). Build only what one
   executable needs, with its profile unless `--profile` is given, and run it in
   the current directory with the arguments after `--`. Choose the executable by
   name, or the only one. Exit with the program's
@@ -223,6 +223,14 @@ installed.
   call without running it, that nothing is recorded as built, that a build of
   the project waits until the call of `sac2c` ends, and that
   KnapSaC exits with `sac2c`'s exit code.
+  From 15I3: `commands::build::build_units` builds the library with
+  `Executables::All` or `Executables::One`, keeps both locks in `Built`, and
+  gives the program and its build entries for `One`; `debug` can extend it
+  with its own roots and `CommandKind::Debug`. `main.rs` still ends `debug`
+  in `prepare_build` with the temporary error. The Ctrl-C handler of
+  `knapsac run` is `keep_running_on_ctrl_c` in `commands::run`, and
+  `Ran::exit` gives the exit code and message for a signal, which `debug`
+  needs for `sac2c` too.
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
 

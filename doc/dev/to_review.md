@@ -404,6 +404,67 @@ Decisions:
   prints the dependency's value.
 - Lock tests run as threads with their own locks, as in 15I10.
 
+### 15I3: `knapsac run`
+
+`knapsac run` builds and runs now. `commands::build::build` became a wrapper
+of the new `build_units`, which takes `Executables::All` (build) or
+`Executables::One(name)` (run): for `One` it chooses the executable right
+after reading the project (new `commands::run::choose_executable`), plans the
+library's build with its profile and the executable's build with its own (or
+`--profile`), so other executables are not scanned or built, checks the
+options as those of `run`, and returns `Built` with both locks still held and
+the `Program` (its path in `bin/` and the build entries it uses, from
+`indirect_uses`). New `commands::run::run` (`RunRequest`): records `.ran` for
+those entries, drops the cache (`cache.lock`) and then the project lock, sets
+a Ctrl-C handler that does nothing, and runs the program in the current
+directory with the arguments after `--` and KnapSaC's standard streams.
+`Ran::exit` gives the exit code: the program's, or `128 + n` with
+`<name> was killed by signal <n> (<NAME>)`, and 130 without a message for
+`SIGINT`. New `RunError` in `knapsac::Error`. `main.rs` calls it; only `debug`
+keeps the temporary end in `prepare_build`.
+
+What to check: `src/commands/run.rs`, `build_units` in
+`src/commands/build.rs`, and `run_program` in `src/main.rs` against
+*`knapsac run`*, *The project lock* and *Only what is needed* in
+`building-and-running.md` and *Exit codes* in `command-line-interface.md`;
+the tests in `tests/run.rs` and `src/commands/run_test.rs`.
+
+Decisions:
+
+- Small (left to this step by 12I4): the dependency is `libc`, only on Unix,
+  recorded in the conventions with `ctrlc` as not chosen. It gives the names
+  of signals, whose numbers differ between systems, and `sigaction` for a
+  handler that does nothing: a handler, unlike `SIG_IGN`, is reset in the
+  program, so Ctrl-C still stops the program. The handler is set only once
+  the locks are released; during the build Ctrl-C stops KnapSaC as before.
+- **Please confirm** the error messages, which the design does not word:
+  `the project has several executables, so `knapsac run` needs the name of
+  one` and `the project has no executable `plot``, each with `Its executables
+  are: bench, solve` (or `The project has no executables.`), and `the project
+  has no executable to run` without executables. All are code 1, and come
+  before any call of `sac2c`.
+- Small: `knapsac run` builds the whole library too, with the library's
+  profile, as *Only what is needed* lists it, so it may make two builds (as
+  `knapsac build` would for that executable's profile).
+- Small: a program stopped by `SIGINT` from elsewhere also gives 130 without
+  a message, as KnapSaC cannot tell it from Ctrl-C. A signal without a name in
+  the table is printed without the name. An exit code above 255 cannot occur
+  on Unix; without a code KnapSaC exits with 1.
+- Small: no `Running` line is printed for the program, as the design names
+  none; `--verbose` prints only calls of `git` and `sac2c`.
+- Test helper: the stand-in `sac2c` now writes a program as a shell script
+  (`#!/bin/sh` plus the lines starting `#program `) and makes it executable,
+  instead of an empty file.
+- Changed tests: in `tests/build.rs`,
+  `the_settings_give_the_target_and_t_takes_precedence` checks the target with
+  `knapsac debug` instead of `run`, which now needs an executable; in
+  `tests/sac2c_options.rs`, `the_debug_option_allows_d_and_hash` gives the
+  project an executable and expects `knapsac run --debug -d nocleanup` to
+  succeed.
+- Not run: the test with the installed `sac2c`
+  (`with_the_real_sac2c_the_program_finds_its_module_libraries_in_the_cache_and_in_target`
+  in `tests/run.rs`) is skipped here, because no `sac2c` is in `PATH`.
+
 ## Review findings
 
 Findings from the current design check or full review.

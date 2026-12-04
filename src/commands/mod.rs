@@ -10,4 +10,7 @@ mod cache_test;
 pub mod init;
 #[cfg(test)]
 mod init_test;
+pub mod run;
+#[cfg(test)]
+mod run_test;
 pub mod update;

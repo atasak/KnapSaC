@@ -7,12 +7,13 @@ use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use crate::build::compile::{Build, Location, build_all, locations};
+use super::run::choose_executable;
+use crate::build::compile::{Build, Location, build_all, indirect_uses, locations};
 use crate::build::graph::{GraphInputs, ModuleGraph, ModuleId, Unit, module_graph, project_units};
 use crate::build::{BuildIdentity, check_project_dir};
-use crate::cache::Cache;
+use crate::cache::{Cache, Entry};
 use crate::git::Git;
-use crate::manifest::identifiers::ProfileName;
+use crate::manifest::identifiers::{ExecutableName, ProfileName};
 use crate::output::Output;
 use crate::project::{ProjectLock, read_project};
 use crate::resolution::locking::lock_versions;
@@ -74,18 +75,69 @@ struct Planned {
 /// `target/<target>/<profile>/work/1/` of the first target and the
 /// library's profile.
 pub fn build(request: &BuildRequest<'_>, output: &Output) -> Result<(), crate::Error> {
+    build_units(request, Executables::All, output)?;
+    Ok(())
+}
+
+/// The executables that a command builds, with the project's library.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Executables<'a> {
+    /// Every executable, for `knapsac build`.
+    All,
+    /// One executable, for `knapsac run`: the one with this name, or the
+    /// project's only one (see [`choose_executable`]).
+    One(Option<&'a ExecutableName>),
+}
+
+/// What [`build_units`] leaves to its command: the program of
+/// [`Executables::One`], and both locks, which are still held. Dropping it
+/// releases `cache.lock` first, and then `target/build.lock`.
+pub(super) struct Built {
+    /// The program, for [`Executables::One`].
+    pub(super) program: Option<Program>,
+    /// The cache, with its shared lock.
+    pub(super) cache: Cache,
+    /// The project lock.
+    pub(super) project_lock: ProjectLock,
+}
+
+/// The executable of [`Executables::One`], once it is built.
+pub(super) struct Program {
+    /// Its name.
+    pub(super) name: ExecutableName,
+    /// The program, `target/<target>/<profile>/bin/<name>`.
+    pub(super) path: PathBuf,
+    /// The build entries of the modules in the cache that it uses, directly
+    /// or indirectly.
+    pub(super) entries: Vec<Entry>,
+}
+
+/// Builds the project's library and `executables`, as [`build`] describes,
+/// and keeps the locks. For [`Executables::One`], `request.targets` holds
+/// one target, the executable gets its own profile unless `--profile` is
+/// given, the other executables are not even scanned, and the options are
+/// checked as those of `knapsac run`.
+pub(super) fn build_units(
+    request: &BuildRequest<'_>,
+    executables: Executables<'_>,
+    output: &Output,
+) -> Result<Built, crate::Error> {
     let start = Instant::now();
     let project_dir = request.project_dir;
     check_project_dir(project_dir)?;
     let project_lock = ProjectLock::take(project_dir, output)?;
     let project = read_project(project_dir)?;
+    let (chosen, kind) = match executables {
+        Executables::All => (project.executables.iter().collect(), CommandKind::Build),
+        Executables::One(name) => (vec![choose_executable(&project, name)?], CommandKind::Run),
+    };
     let library_profile = choose_profile(&project, request.profile, None)?;
     let mut profiles: Vec<Option<&ProfileName>> = Vec::new();
     if project.library.is_some() {
         profiles.push(library_profile);
     }
     let mut executable_profiles = Vec::new();
-    for executable in &project.executables {
+    for executable in chosen {
         let profile = choose_profile(&project, request.profile, Some(executable))?;
         executable_profiles.push((&executable.name, profile));
         if !profiles.contains(&profile) {
@@ -124,7 +176,7 @@ pub fn build(request: &BuildRequest<'_>, output: &Output) -> Result<(), crate::E
                 profile,
                 project_dir,
                 request.options,
-                CommandKind::Build,
+                kind,
                 request.debug,
             )?;
             let identity = BuildIdentity::new(target, &options, &version, &configuration, &modules);
@@ -181,7 +233,34 @@ pub fn build(request: &BuildRequest<'_>, output: &Output) -> Result<(), crate::E
         })
         .collect();
     build_all(&builds, sac2c, &cache, output, request.jobs, start)?;
-    Ok(())
+
+    let program = match executables {
+        Executables::All => None,
+        Executables::One(_) => executable_profiles.first().map(|(name, _)| {
+            let index = planned
+                .iter()
+                .position(|plan| plan.roots.contains(&Unit::Executable((*name).clone())))
+                .expect("the executable is the root of a build");
+            let graph = &graphs[index];
+            let entries = indirect_uses(graph, &graph.executables[*name])
+                .into_iter()
+                .filter_map(|id| match &all_locations[index][&id] {
+                    Location::Cache(cached) => Some(cached.entry.clone()),
+                    Location::Target => None,
+                })
+                .collect();
+            Program {
+                name: (*name).clone(),
+                path: planned[index].build_dir.join("bin").join(name.as_str()),
+                entries,
+            }
+        }),
+    };
+    Ok(Built {
+        program,
+        cache,
+        project_lock,
+    })
 }
 
 /// The directory of a build, `target/<target>/<profile>/`, with `default`

@@ -83,6 +83,9 @@ pub enum Error {
     /// An error of version resolution.
     #[error(transparent)]
     Resolution(#[from] resolution::ResolutionError),
+    /// An error of `knapsac run`.
+    #[error(transparent)]
+    Run(#[from] commands::run::RunError),
     /// An error of finding or running `sac2c`.
     #[error(transparent)]
     Sac2c(#[from] sac2c::Sac2cError),
@@ -109,6 +112,7 @@ impl Error {
             Error::Options(error) => return error.details(),
             Error::Project(error) => error.details(),
             Error::Resolution(error) => error.details(),
+            Error::Run(error) => error.details(),
             Error::Sac2c(error) => error.details(),
         };
         lines.into_iter().map(String::from).collect()

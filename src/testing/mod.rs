@@ -240,7 +240,9 @@ impl TestDir {
     /// declares `module <X>`, it writes an empty tree,
     /// `<out>/tree/<TARGET_ENV>/<SBI>/lib<X>Tree<variant><ext>`, and an
     /// empty module library, `<out>/<TARGET_ENV>/<SBI>/lib<X>Mod<variant><ext>`;
-    /// else it writes an empty program, `<out>`. If the file `sac2c-delay`
+    /// else it writes the program `<out>`, a shell script with the lines of
+    /// the file that start with `#program `, without that prefix, which can
+    /// be run. If the file `sac2c-delay`
     /// of this directory exists, it first waits for the seconds in it. Each
     /// such call appends `start <file>` to `sac2c-compiles.log` when it
     /// starts and `end <file>` when it ends.
@@ -273,7 +275,7 @@ impl TestDir {
         let tree_dir = format!("tree/{}/{}", setting("TARGET_ENV"), setting("SBI"));
         let lib_dir = format!("{}/{}", setting("TARGET_ENV"), setting("SBI"));
         script.push_str(&format!(
-            "out=; previous=\nfor arg in \"$@\"; do if [ \"$previous\" = -o ]; then out=$arg; fi; previous=$arg; done\nif [ -n \"$out\" ]; then\n  echo \"start $last\" >> '{log}'\n  if grep '^#compile-error' \"$last\" >&2; then echo \"end $last\" >> '{log}'; exit 1; fi\n  if [ -f '{delay}' ]; then sleep \"$(cat '{delay}')\"; fi\n  module=$(sed -n -E 's/^[[:space:]]*module[[:space:]]+([A-Za-z][A-Za-z0-9_]*).*/\\1/p' \"$last\" | head -n 1)\n  if [ -n \"$module\" ]; then\n    mkdir -p \"$out/{tree}\" \"$out/{lib}\"\n    : > \"$out/{tree}/lib${{module}}Tree{suffix}\"\n    : > \"$out/{lib}/lib${{module}}Mod{suffix}\"\n  else\n    : > \"$out\"\n  fi\n  echo \"end $last\" >> '{log}'\n  exit 0\nfi\n",
+            "out=; previous=\nfor arg in \"$@\"; do if [ \"$previous\" = -o ]; then out=$arg; fi; previous=$arg; done\nif [ -n \"$out\" ]; then\n  echo \"start $last\" >> '{log}'\n  if grep '^#compile-error' \"$last\" >&2; then echo \"end $last\" >> '{log}'; exit 1; fi\n  if [ -f '{delay}' ]; then sleep \"$(cat '{delay}')\"; fi\n  module=$(sed -n -E 's/^[[:space:]]*module[[:space:]]+([A-Za-z][A-Za-z0-9_]*).*/\\1/p' \"$last\" | head -n 1)\n  if [ -n \"$module\" ]; then\n    mkdir -p \"$out/{tree}\" \"$out/{lib}\"\n    : > \"$out/{tree}/lib${{module}}Tree{suffix}\"\n    : > \"$out/{lib}/lib${{module}}Mod{suffix}\"\n  else\n    {{ echo '#!/bin/sh'; sed -n 's/^#program //p' \"$last\"; }} > \"$out\"\n    chmod +x \"$out\"\n  fi\n  echo \"end $last\" >> '{log}'\n  exit 0\nfi\n",
             log = single_quoted(&compiles.to_string_lossy()),
             delay = single_quoted(&delay.to_string_lossy()),
             tree = single_quoted(&tree_dir),

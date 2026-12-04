@@ -91,10 +91,11 @@ fn the_debug_option_allows_d_and_hash() {
     // A project and a `sac2c`, so that the commands get past the checks.
     dir.file(
         "KnapSaC.toml",
-        "[package]\nname = \"matrix\"\n\n[library]\ndirs = \"src\"\n",
+        "[package]\nname = \"matrix\"\n\n[library]\ndirs = \"src\"\n\n[[executable]]\nname = \"bench\"\nmain = \"bench.sac\"\n",
     );
     let src = dir.dir("src");
     knapsac::file_access::write(&src.join("Matrix.sac"), "module Matrix;\n").unwrap();
+    dir.file("bench.sac", "use Matrix: all;\n");
     let sac2c = dir.sac2c(&[
         ("TREE_OUTPUTDIR", ""),
         ("TREEPATH", ""),
@@ -109,22 +110,28 @@ fn the_debug_option_allows_d_and_hash() {
     args.extend(["--sac2c", sac2c.to_str().unwrap()]);
     let output = knapsac(&dir, &args);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    for args in [
-        &["run", "--debug", "-d", "nocleanup"][..],
-        &["debug", "-d", "nocleanup", "-b", "3"],
-    ] {
-        let mut args = args.to_vec();
-        args.extend(["--sac2c", sac2c.to_str().unwrap()]);
-        let output = knapsac(&dir, &args);
-        // Past the checks: until the commands do their work, they stop
-        // there.
-        assert_eq!(output.status.code(), Some(1), "{args:?}");
-        assert!(
-            stderr(&output).contains("does not work yet"),
-            "{args:?}: {}",
-            stderr(&output)
-        );
-    }
+    let output = knapsac(
+        &dir,
+        &[
+            "run",
+            "--debug",
+            "-d",
+            "nocleanup",
+            "--sac2c",
+            sac2c.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let mut args = vec!["debug", "-d", "nocleanup", "-b", "3"];
+    args.extend(["--sac2c", sac2c.to_str().unwrap()]);
+    let output = knapsac(&dir, &args);
+    // Past the checks: until `knapsac debug` does its work, it stops there.
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        stderr(&output).contains("does not work yet"),
+        "{}",
+        stderr(&output)
+    );
 }
 
 #[test]

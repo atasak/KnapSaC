@@ -1,5 +1,5 @@
-//! Tests of `knapsac build`, and of what `knapsac run` and `debug` do
-//! before they build: the settings file, the targets, the check of the
+//! Tests of `knapsac build`, and of what `knapsac debug` does before it
+//! builds: the settings file, the targets, the check of the
 //! project's directory and the warning for another release of `sac2c` (see
 //! "Targets", "Paths" and "The settings file" in
 //! `doc/design/building-and-running.md`). The library's tests of `knapsac
@@ -146,8 +146,8 @@ fn the_settings_give_the_target_and_t_takes_precedence() {
         fixture.work_dir("mt_pth", "default")
     );
     file_access::remove_file(&fixture.dir.join("sac2c.log")).unwrap();
-    let output = fixture.knapsac(&["run", "-t", "seq"], &[]);
-    assert_temporary_end(&output, "run");
+    let output = fixture.knapsac(&["debug", "-t", "seq"], &[]);
+    assert_temporary_end(&output, "debug");
     assert_eq!(fixture.first_work_dir(), fixture.work_dir("seq", "default"));
 }
 
