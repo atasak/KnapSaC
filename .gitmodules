@@ -1,0 +1,3 @@
+[submodule "vendor/sac2c"]
+	path = vendor/sac2c
+	url = https://gitlab.sac-home.org/sac-group/sac2c.git

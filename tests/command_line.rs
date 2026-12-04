@@ -34,13 +34,17 @@ fn stderr(output: &Output) -> String {
 }
 
 #[test]
-fn version_prints_knapsac_s_version_on_standard_output() {
+fn version_prints_the_versions_of_knapsac_and_of_sac2c_s_options_on_standard_output() {
     let dir = TestDir::new();
     let output = run(&mut knapsac(&dir, &["--version"]));
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(
         String::from_utf8(output.stdout.clone()).unwrap(),
-        format!("knapsac {}\n", env!("CARGO_PKG_VERSION"))
+        format!(
+            "knapsac {} (options of sac2c {})\n",
+            env!("CARGO_PKG_VERSION"),
+            knapsac::sac2c::options::RELEASE
+        )
     );
     assert_eq!(stderr(&output), "");
 }

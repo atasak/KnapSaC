@@ -30,3 +30,8 @@ proptest = { version = "1.12.0", default-features = false, features = ["std", "b
 # Turns off restricted file access, for a build for real use. It cannot be
 # combined with tests or a development build (see doc/design/file-access.md).
 real-directories = []
+
+[build-dependencies]
+# The C preprocessor, for the table of sac2c's options (see "The table" in
+# doc/design/sac2c-options.md).
+cc = "1.12.0"

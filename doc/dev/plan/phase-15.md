@@ -10,15 +10,15 @@ and its working directory, and writes the files that `sac2c` would write. Tests
 that need the real `sac2c` are skipped with a clear message if it is not
 installed.
 
-- [ ] 15I6: **The table of `sac2c`'s options** (10D9, 3D8; after 3I6, 12I4). Add
+- [x] 15I6: **The table of `sac2c`'s options** (10D9, 3D8; after 3I6, 12I4). Add
   `sac2c` as a Git submodule in `vendor/sac2c/`, pinned at the release that
   the [design](../../design/sac2c-options.md#the-table) names. Write `build.rs`,
-  KnapSaC's own `getoptions.h` and `sac2c-options.ron` with the class of every
+  KnapSaC's own `getoptions.h` and `build/sac2c-options.rs` with the class of every
   option, as the design describes, and write the table with its version to
   `OUT_DIR`. *Done when:* the table has every option of `AnalyseCommandlineSac2c`
   in its order, with its kind, choices and flag characters, `-d` and `-#` are
   debug options, and tests of the functions of `build.rs` show that an option
-  missing from `sac2c-options.ron`, an option there that the table lacks, and an
+  missing from `sac2c-options.rs`, an option there that the table lacks, and an
   unknown macro each fail with a message that names it, and `knapsac --version`
   prints the table's version of `sac2c`.
 - [ ] 15I7: **The command line and profiles** (10D9; after 15I6, 12I1). Split

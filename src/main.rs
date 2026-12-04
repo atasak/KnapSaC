@@ -15,7 +15,18 @@ use knapsac::output::{ColorChoice, Output, Verbosity};
 
 /// A package manager and build system for Single Assignment C (SaC).
 #[derive(Parser)]
-#[command(name = "knapsac", about, version, arg_required_else_help = true)]
+#[command(
+    name = "knapsac",
+    about,
+    // `build.rs` gives the release of `sac2c` whose options KnapSaC knows.
+    version = concat!(
+        env!("CARGO_PKG_VERSION"),
+        " (options of sac2c ",
+        env!("KNAPSAC_SAC2C_RELEASE"),
+        ")"
+    ),
+    arg_required_else_help = true
+)]
 struct Cli {
     #[command(flatten)]
     global: GlobalOptions,

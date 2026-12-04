@@ -3,6 +3,13 @@
 //! empty directory (see "The working directory" there), and
 //! [the modules that it finds itself](Sac2c::found_modules) (see "A module
 //! that `sac2c` finds itself" in `doc/design/versions-and-lock-file.md`).
+//! The [table of its options](options) is in its own module.
+
+pub mod options;
+#[cfg(test)]
+mod options_test;
+#[cfg(test)]
+mod sac2c_test;
 
 use std::env;
 use std::ffi::{OsStr, OsString};

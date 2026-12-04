@@ -14,6 +14,12 @@
 //! [`cache`], which do not use each other; then [`resolution`], which uses
 //! both; then building, which uses all three.
 
+// The functions of `build.rs`, which make the table of `sac2c`'s options, so
+// that their tests run with the library's. `build.rs` uses all of them.
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../build/table.rs"]
+mod build_table;
 pub mod cache;
 pub mod commands;
 pub mod file_access;
@@ -27,8 +33,6 @@ mod output_test;
 pub mod project;
 pub mod resolution;
 pub mod sac2c;
-#[cfg(test)]
-mod sac2c_test;
 #[cfg(not(feature = "real-directories"))]
 pub mod testing;
 

@@ -64,7 +64,7 @@ error: unknown option of sac2c: -Ofast
 
 ```text
 error: -check x: x is not a flag of -check
-  The flags of -check are a, c, p, g, b, t, m, e, h, d and s.
+  The flags of -check are a, c, p, g, b, t, m, e, h and d.
 ```
 
 ## Classes of options
@@ -238,11 +238,17 @@ compiler, which `sac2c` needs anyway.
 
 ### The classes
 
-The class of each option is in `sac2c-options.ron`, in KnapSaC's repository. It
-lists **every** option of the table. `build.rs` reads it, and fails if the
-table has an option that the file does not list, or the file lists an option
-that the table does not have. Updating the submodule to a new `sac2c` therefore
-means deciding about every new option.
+The class of each option is in `build/sac2c-options.rs`, in KnapSaC's
+repository. It holds one Rust expression, a list of pairs of an option's name
+and its class, such as `("O", Allowed)`, which `build.rs` takes in with
+`include!`. So `build.rs` parses nothing, and the compiler checks every class.
+The list holds **every** option of the table. `build.rs` fails if the table has
+an option that the list does not hold, or the list holds an option that the
+table does not have, with a message that names it. Updating the submodule to a
+new `sac2c` therefore means deciding about every new option.
+
+A data file, such as RON, was not chosen for the list: `build.rs` would need a
+parser for it, and a misspelled class would only show when it reads the file.
 
 ### The version
 

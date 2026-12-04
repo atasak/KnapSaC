@@ -17,6 +17,12 @@ Reviews check new and changed code against this page.
   results and errors. Everything else is in the library.
 - **`build.rs` and `vendor/sac2c/`**, the Git submodule with `sac2c`'s source
   code, make the [table of `sac2c`'s options](../design/sac2c-options.md#the-table).
+  The other files for it are in `build/`: KnapSaC's own `getoptions.h`, the
+  classes in `sac2c-options.rs`, and `table.rs` with the functions of
+  `build.rs` that only work on text. The library takes in `table.rs` for its
+  tests only, as the private module `build_table`, so that `cargo test` runs
+  the tests in `build/table_test.rs`. The table itself is the module
+  `knapsac::sac2c::options`.
 - **The module `knapsac::testing` holds `TestDir`** and the other help for
   tests. It only exists without the feature `real-directories`, so builds for
   real use do not contain it. It is part of the library rather than a separate
