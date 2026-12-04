@@ -232,7 +232,75 @@ installed.
   `Ran::exit` gives the exit code and message for a signal, which `debug`
   needs for `sac2c` too.
 
-- [ ] **Full review** (*Procedures* in doc/dev/claude.md).
+- [x] **Full review** (*Procedures* in doc/dev/claude.md).
+
+- [ ] 15I12: **Fixes from the full review** (after 15I8, 15I9). The findings
+  R1 to R8, R10 to R13 and R15 to R18 of the full review, in this order:
+  - *R15:* split `TREE_OUTPUTDIR` on `:` as `TREEPATH`, first in the search
+    order, and say so in *The search order* in `sac-compiler-integration.md`.
+  - *R1:* `--verbose` prints every call of `sac2c` as `Running <command line>`,
+    as `command-line-interface.md` says.
+  - *R2:* remove `build_in_cache`, and let its tests in `compile_test.rs` call
+    `build_all` with one build, with the same cases.
+  - *R3:* remove the outdated "From …:" paragraphs under the ticked steps of
+    this file.
+  - *R4:* the test `a_build_waits_until_the_call_of_sac2c_ends` in
+    `tests/debug.rs` checks the build's `Waiting for another KnapSaC process
+    that uses this project` line, as `clean_test.rs` does.
+  - *R5:* keep the check of debug options in a profile under `knapsac debug`,
+    but word its message for `knapsac debug`: what the unit uses is built as
+    `knapsac build` builds it, without `--debug`. Correct the sentence in
+    `building-and-running.md` that says debug takes the other options of
+    `knapsac run`, so that it leaves out `--debug`.
+  - *R6:* reword *Options are passed as they were written* in
+    `sac2c-options.md`: options are passed as written, the build key counts
+    each option by its name and argument, so `-O3` and `-O 3` give the same
+    key, and `build.toml` shows the form of the build that made the entry.
+  - *R7:* `BuildError::NoTree` carries `sac2c`'s output, which is printed as
+    for `CompileFailed`, in `target/` and in the cache.
+  - *R8:* a unit in `target/` is up to date only if its fingerprint matches and
+    its output (`bin/<name>` or the module's tree) exists. Say so under
+    *In `target/`* in the design.
+  - *R10:* turn off clap's `help` subcommand. Phase 17 designs a `knapsac help`
+    command.
+  - *R11:* `-V`, `-prsc` and `-C` run in the first free `work/<n>/` of the
+    build, as *The working directory* says, so that no empty
+    `target/<t>/default/` is left.
+  - *R12:* `build.rs` describes `vendor/sac2c` only if
+    `git -C vendor/sac2c rev-parse --show-toplevel` is that directory, and
+    otherwise gives no description.
+  - *R16:* word every failed call of `sac2c` as
+    `` `…` failed with exit code <n> `` or
+    `` `…` was killed by signal <n> (<NAME>) ``, with the names of
+    `commands::run::exit_code`.
+  - *R17:* in `building-and-running.md`, *The working directory* says "every
+    call that compiles, also with `-M`" instead of "every call"; the build
+    identity counts a tree by its path, size and time of change, not its name.
+  - *R18:* the message ``the build has no package `<name>` `` of
+    `knapsac debug` becomes ``the project uses no package `<name>` ``.
+  - *R13:* after the step, the user runs the two tests with the real `sac2c`
+    (in `tests/build.rs` and `tests/run.rs`) with a `sac2c` and its standard
+    library in `PATH`. A failure becomes a step.
+  *Done when:* tests show `TREE_OUTPUTDIR` with two directories, the
+  `Running … -M …` and compile lines with `--verbose`, the reworded messages
+  of R5, R16 and R18, `sac2c`'s output with a missing tree, a removed
+  `bin/<name>` and a removed tree built again, that `knapsac help build` is
+  refused, and that a build with only a non-default profile leaves no
+  `target/<t>/default/`; the design pages say what R5, R6, R8, R15 and R17
+  name; and `build_in_cache` and the outdated notes are gone. The tests of
+  R13 are the user's, after the step, and are not needed for the tick.
+
+- [ ] 15I13: **Refactoring from the full review** (after 15I12). Finding R9 of
+  the full review: one helper for the arguments of a call of `sac2c`
+  (`build_module`, `build_in_target`, `debug::arguments`), one `describe`
+  (`sac2c/mod.rs`, `build/graph.rs`), one way to join standard output and
+  error, a private `Sac2c::command()` that sets `SAC_TREE_PATH` and the rest
+  of the environment, a helper in `main.rs` for the request of `build`, `run`
+  and `debug`, `run_jobs` in its own module `build/jobs.rs`, the help out of
+  `command_line.rs`, and `build_units` split into planning and building.
+  *Done when:* the duplicates are gone, no file of `src/` that the step
+  touches has more than about 600 lines, and the tests pass unchanged, except
+  for moved unit tests.
 
 - [ ] **All checks** (*Procedures* in doc/dev/claude.md).
 
