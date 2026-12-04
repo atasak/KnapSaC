@@ -101,7 +101,10 @@ Reviews check new and changed code against this page.
     5. `project`: finding the project, its path dependencies
        (`project::dependency`), and the modules of its packages
        (`project::library`).
-    6. The areas, such as `sac2c` and the cache, each with its own module.
+    6. The areas, each with its own module, in this order too: `sac2c` and
+       `cache`, which do not use each other; then `resolution`, which uses
+       both; then building, which uses all three. A new area takes its place
+       in this order when it is designed.
     7. `commands`: one module for each command, such as `commands::init`.
     8. The program, `src/main.rs`.
 - **`testing` is outside the layers.** It holds the help for tests, which may

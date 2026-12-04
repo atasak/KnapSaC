@@ -206,7 +206,7 @@ for PubGrub, which 14D1 makes.
 
 - [x] **Full review** (*Procedures* in doc/dev/claude.md).
 
-- [ ] 14D3: **Findings of the full review** (10D5, 14D2). Settle in the design
+- [x] 14D3: **Findings of the full review** (10D5, 14D2). Settle in the design
   and the [conventions](../conventions.md) what the full review found:
   the warnings for unchecked requirements are printed on every command that
   uses the lock file, also when it fits (R2);
@@ -237,13 +237,19 @@ for PubGrub, which 14D1 makes.
   project's error with its line, the report of R3 with `matrix depends on fft
   ^2`, and a stand-in `sac2c` that prints two lines refused; and the format of
   `sac2c -C` is confirmed or the step waits for it.
-- [ ] 14I11: **Messages from the full review** (14D3; after 14I10). The
-  warnings for unchecked requirements also when the lock file fits, collected
-  by the fit check (R2). A change of only the tag on the same commit printed
-  with the design's line (R4). The order within the areas in the documentation
-  of `src/lib.rs` (R10), and every text of 14D3 as the design gives it.
-  *Done when:* tests show the warning with a fitting lock file and the line of
-  a changed tag, and the messages match the design.
+- [ ] 14I11: **Messages and paths from the full review** (14D3; after 14I10).
+  The warnings for unchecked requirements also when the lock file fits,
+  collected by the fit check (R2). A change of only the tag on the same commit
+  printed as `Updating fft v1.0.0 (tag v1.0.0 -> fft-v1.0.0)` (R4). A path
+  dependency read from its normalized directory, as `choice::Provider` already
+  compares it, instead of from the path as written (R8). The `[packages]`-only
+  error with its line that lists the packages, and the `--locked` error for a
+  lock file that no longer fits with ``commit the changed KnapSaC.lock`` (R9).
+  The order within the areas in the documentation of `src/lib.rs` (R10), and
+  every text of 14D3 as the design gives it. *Done when:* tests show the
+  warning with a fitting lock file, the line of a changed tag, a path
+  `a/link/../b` read from `a/b`, and the `[packages]`-only error with and
+  without packages, and the messages match the design.
 
 - [ ] **All checks** (*Procedures* in doc/dev/claude.md).
 

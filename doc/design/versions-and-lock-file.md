@@ -136,9 +136,12 @@ name: the index, one Git repository, or one path.
   it declares. The project has no version, so its requirement is not checked
   either, with the same warning.
 - **The warning** names the package that has the requirement, with its
-  version, and the source that the project uses. KnapSaC prints it after the
-  versions are chosen, only for packages in the result, so a version that was
-  tried and then left does not cause it:
+  version, and the source that the project uses. KnapSaC prints it on every
+  command that uses the lock file, also when the lock file fits, so that it
+  reminds the developer as long as the replacement is there. It is printed
+  after the versions are chosen, or after KnapSaC finds that the lock file
+  fits, and only for packages in the result, so a version that was tried and
+  then left does not cause it:
 
   ```text
   warning: solvers 1.0.0 requires fft ^0.3, which is not checked: matrix uses fft from ../fft
@@ -155,6 +158,14 @@ name: the index, one Git repository, or one path.
   [the central cache](central-cache.md#keys)) are the same source. A package
   from the index is the same source as a Git dependency on the URL that the
   index gives.
+- **A path is one directory, found as text.** KnapSaC joins a relative path
+  to the directory of the `KnapSaC.toml` that declares it, and removes `.` and
+  `..` from the result as text, without resolving symbolic links: `a/link/../b`
+  is `a/b`, also when `link` points elsewhere. Two path dependencies are the
+  same source when these directories are equal, so two different paths to one
+  directory through symbolic links are two sources. KnapSaC uses this
+  directory for everything: comparing, reading its `KnapSaC.toml`, the lock
+  file's `relative-path` and building. Cargo does the same.
 - **A branch or a commit is part of the source.** Two path dependencies of the
   project that declare one Git package with different `branch` or `rev` values
   disagree, even with the same URL, because a build can use only one commit of
@@ -359,6 +370,15 @@ write it.
 **`--locked`** makes `knapsac build` and `knapsac run` fail instead of changing
 the lock file, with an error that says what does not fit. This is meant for CI.
 
+- **When the lock file no longer fits,** the error gives the first reason
+  that KnapSaC found:
+
+  ```text
+  error: KnapSaC.lock no longer fits, and --locked does not allow changing it
+    matrix requires fft ^2, but KnapSaC.lock has fft 1.0.0
+    Run `knapsac build` without --locked, and commit the changed KnapSaC.lock.
+  ```
+
 - **Without a lock file,** `--locked` is an error, as in Cargo, because
   KnapSaC would have to write one:
 
@@ -421,6 +441,16 @@ knapsac update [<name>...] [--dry-run]
   Updating plot main 5d2b8f1e -> 0a9c7e5b
   Adding window v0.1.0
   Removing oldfft v0.2.9
+  ```
+
+  A [moved tag](#a-moved-or-missing-tag) that it accepts keeps its version and
+  shows both commits. A version that keeps its commit but gets another tag,
+  such as when the maintainer adds `fft-v1.0.0` on the commit of `v1.0.0`,
+  shows both tags:
+
+  ```text
+  Updating fft v1.0.0 5d2b8f1e -> 0a9c7e5b
+  Updating fft v1.0.0 (tag v1.0.0 -> fft-v1.0.0)
   ```
 
 - **It never changes `KnapSaC.toml`.** To move to a version that the
@@ -561,6 +591,10 @@ error: module Array in package mathx is also found by sac2c
   sac2c would load /usr/local/libexec/sac2c/2.1.0/tree/host/seq/libArrayTree.so
   Ask the maintainer of mathx to rename the module.
 ```
+
+For a module of the project itself, the last line is `Rename the module.`
+For one of the compiler's own modules, the line about the tree is
+`sac2c loads its own module sacprelude for every program`.
 
 This check happens when building, not when choosing versions, because it
 depends on the machine and not on the lock file.

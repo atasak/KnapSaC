@@ -95,7 +95,20 @@ always be found first and the entry would never be used.
   that commit (see [versions](versions-and-lock-file.md#versions-are-tags)).
 - **A root file may have only `[packages]`**, without `[package]`. It then
   describes no package, only where the packages are, and cannot be built. This
-  is not a workspace: the packages are not built together.
+  is not a workspace: the packages are not built together. A command in such a
+  project is an error, which names the packages in `[packages]`, or leaves out
+  that line if there are none:
+
+  ```text
+  error: `/home/me/numerics/KnapSaC.toml` has no [package], so it describes no package to build
+    It lists the packages fft2d and blas. Run KnapSaC in the directory of one of them.
+  ```
+
+  `knapsac update` takes the
+  [project lock](building-and-running.md#the-project-lock) before it reads
+  `KnapSaC.toml`, so it may leave `target/build.lock` in such a directory. This
+  is accepted: `target/` is ignored by Git in projects made with
+  `knapsac init`.
 - **A repository with one package in its root** needs no `[packages]`.
 - **`[packages]` is only used in the root of a repository** that KnapSaC
   downloads. In other files, including the project's own, KnapSaC ignores it.
@@ -232,7 +245,13 @@ only by their name, so a different name would only hide which package is meant.
 A dependency gives **the package's library**, and never its executables. A
 dependency on a package without a library is an error, reported when KnapSaC
 reads that package's `KnapSaC.toml` for the chosen version, with the chain of
-packages that leads to it (`matrix → tool`).
+packages that leads to it:
+
+```text
+error: tool 1.0.0 has no library, so it cannot be a dependency
+  matrix → solvers depends on tool
+```
+
 Which modules a program uses is decided by `use` and `import` in the SaC code.
 [Clashes](versions-and-lock-file.md#a-module-in-two-packages) are checked across all modules of a
 package.
