@@ -251,6 +251,6 @@ for PubGrub, which 14D1 makes.
   `a/link/../b` read from `a/b`, and the `[packages]`-only error with and
   without packages, and the messages match the design.
 
-- [ ] **All checks** (*Procedures* in doc/dev/claude.md).
+- [x] **All checks** (*Procedures* in doc/dev/claude.md).
 
 - [ ] **Wrap-up** (*Procedures* in doc/dev/claude.md).
