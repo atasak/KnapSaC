@@ -62,6 +62,10 @@ phases, and in what order:
   directory.
 - **An update check**, which reminds the user of newer versions, or runs from
   time to time. It never changes the lock file without the developer's consent.
+- **Editor integration for `KnapSaC.toml`**, such as a language server or a
+  watch mode, which shows dependency problems while the file is edited. It
+  would reuse the checks that [phase 21](plan/phase-21.md) moves before
+  building.
 - **An index from modules to packages**, so that KnapSaC can suggest a package
   for a module that cannot be found.
 - **Options for `sac2c` for a single package**, instead of for the whole

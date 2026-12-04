@@ -9,7 +9,8 @@ designs it, and replaces the previous plan, phases 3 to 9, which was based on th
 thesis. Phases 11 to 15 build the first usable version, with dependencies from
 Git and from a path. Phase 16 adds the package index, and phase 20 build
 scripts and C code, which compile a package's C code. Phases 18 and 19 add
-commands that come after the first version.
+commands that come after the first version, and phase 21 guides the developer
+to dependency versions that work.
 
 | Phase | Result |
 |---|---|
@@ -25,6 +26,7 @@ commands that come after the first version.
 | [20: build scripts and C code](phase-20.md) | Packages can compile their own C code, from C files or with a build script, before `sac2c` builds them |
 | [17: help](phase-17.md) | The help is complete |
 | [18: editing dependencies](phase-18.md) | `knapsac add` and `knapsac remove` change the dependencies in `KnapSaC.toml` |
+| [21: guiding dependency choices](phase-21.md) | KnapSaC asks the developer questions where it now fails on dependencies, and offers versions installed on the system |
 | [19: more commands](phase-19.md) | `knapsac tree`, `fetch` and `search`, and `--offline` |
 
 **The order of the phases is their order in `doc/SUMMARY.md`.** A phase keeps its

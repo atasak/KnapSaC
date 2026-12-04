@@ -27,6 +27,7 @@
     - [Phase 20: build scripts and C code](dev/plan/phase-20.md)
     - [Phase 17: help](dev/plan/phase-17.md)
     - [Phase 18: editing dependencies](dev/plan/phase-18.md)
+    - [Phase 21: guiding dependency choices](dev/plan/phase-21.md)
     - [Phase 19: more commands](dev/plan/phase-19.md)
 - [Finished phases](dev/done/index.md)
     - [Phase 1: workflow](dev/done/phase-1.md)
