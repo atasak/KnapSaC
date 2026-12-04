@@ -54,11 +54,29 @@ several packages, and on `utils`, which is next to the project on this machine.
 | Field | Required | Meaning |
 |---|---|---|
 | `name` | yes | The package's name. A dependency on the package uses this name. |
+| `build` | no | The package's [build script](building-and-running.md#build-scripts), a file in the package. |
+| `build-in` | no | Only with `build`: the directory in the package where the build script runs. Without it, the script runs in an empty directory. |
 
 ```toml
 [package]
 name = "matrix"
 ```
+
+```toml
+[package]
+name = "fft"
+build = "build.sh"
+build-in = "c"
+```
+
+- **`build` names a regular file** inside the package, not a symbolic link and
+  without one on its way from the package's directory, as for an executable's
+  `main`. It does not need to be executable: KnapSaC reads its first line to
+  decide how to run it.
+- **`build-in` names a directory** inside the package, with the same rules. It
+  must not be, contain or lie inside `target/` or `.git/`. The script may
+  read files there, but must not change them (see
+  [build scripts](building-and-running.md#build-scripts)).
 
 **There is no `version` field.** A package's versions are its Git tags (see
 [versions](versions-and-lock-file.md)). A field could disagree with the tag, such
@@ -166,7 +184,8 @@ dirs = ["src/linalg", "src/solvers", "contrib/Blas.sac"]
   the build reports when `sac2c` makes no tree for it.
 - **C files are not declared.** KnapSaC compiles the C file of each object that
   a module's `#pragma linkobj` names (see
-  [C files](building-and-running.md#c-files)).
+  [C files](building-and-running.md#c-files)), or takes the object from the
+  package's [build script](building-and-running.md#build-scripts).
 - **Symbolic links are not followed.** A symbolic link, or any other file that
   is not a regular file or a directory, in one of the library's directories is an error
   that names it. So is an entry of `dirs` or an executable's `main` that is a

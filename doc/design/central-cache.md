@@ -75,6 +75,8 @@ directory, and hide the mistake that every other command reports.
 ├── build/<package-key>/<module>/<build-key>/   one build of one module
 ├── build/<package-key>/<module>/<build-key>.compiled   when something that needs it was last built
 ├── build/<package-key>/<module>/<build-key>.ran        when knapsac run last ran a program that uses it
+├── script/<package-key>/<commit>/<identity>/   the output of a package's build script
+├── script/<package-key>/<commit>/<identity>.compiled   when something that needs it was last built
 ├── index/index.toml, index/etag         the copy of the package index
 ├── locks/<entry>.lock                   one lock per entry
 └── tmp/<entry>, <entry>.git, <entry>.cwd   an entry while it is being made
@@ -113,6 +115,10 @@ directory, and hide the mistake that every other command reports.
   are needed are built. Path dependencies, and modules that use their modules,
   are not in the cache; they are built in the project's `target/` (see
   [where a module is built](building-and-running.md#where-a-module-is-built)).
+- **A script entry**, `script/<package-key>/<commit>/<identity>/`, holds the
+  output of a package's
+  [build script](building-and-running.md#build-scripts) for one build
+  identity, such as objects and headers. `<identity>` is as in a scan entry.
 - **Use is recorded** for the commands that
   [remove entries](#removing-entries), with empty files next to each entry.
   KnapSaC sets a file's time of change to record a use, and creates the files
@@ -124,6 +130,7 @@ directory, and hide the mistake that every other command reports.
   | `src/…/<commit>.used` | a command uses this source code: to read a `KnapSaC.toml`, to check for [module clashes](versions-and-lock-file.md#a-module-in-two-packages), or to scan or build its modules, also when every module is already built |
   | `build/…/<build-key>.compiled` | a project that needs this module is built, also when it is up to date and nothing is compiled |
   | `build/…/<build-key>.ran` | `knapsac run` runs a program that uses this module |
+  | `script/…/<identity>.compiled` | a project that needs a module or executable of this package is built, also when nothing is compiled |
 
   Manifest entries and scan entries are small, and record no use.
 
@@ -484,7 +491,8 @@ them. They:
   process uses the cache;
 - can remove entries that were not used for some time, according to the
   [recorded use](#layout), or all entries. A build entry's last use is the
-  latest of `.compiled`, `.ran` and the last access of its module libraries;
+  latest of `.compiled`, `.ran` and the last access of its module libraries,
+  and a script entry's last use is its `.compiled`;
 - first rename an entry into `tmp/`, and only then delete it. An interrupted
   removal therefore never leaves an entry that looks complete;
 - remove everything in `tmp/` and the files in `locks/`, which no other process

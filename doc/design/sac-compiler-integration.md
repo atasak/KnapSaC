@@ -360,7 +360,8 @@ be built differently per target. For target `cuda`, the C compiler is `nvcc`.
 ### What a package needs from KnapSaC
 
 A package with C code needs these from KnapSaC. The first three are designed
-under [C files](building-and-running.md#c-files), and the rest in
+under [C files](building-and-running.md#c-files) and
+[build scripts](building-and-running.md#build-scripts), and the rest in
 [build scripts and C code](../dev/plan/phase-20.md):
 
 - **Its objects, built before its modules,** for the same target and options,

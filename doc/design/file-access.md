@@ -144,8 +144,9 @@ from `knapsac::testing`. Git remotes are local, as described above.
 
 ## `sac2c` and the programs that are run
 
-`sac2c` and the programs that `knapsac run` starts use files without these
-checks. KnapSaC does not restrict them, but:
+`sac2c`, [build scripts](building-and-running.md#build-scripts) and the
+programs that `knapsac run` starts use files without these checks. KnapSaC
+does not restrict them, but:
 
 - **checks every path that it gives `sac2c`**: the source file, the working
   directory, `-o`, `-T` and `-L`. For
@@ -153,6 +154,8 @@ checks. KnapSaC does not restrict them, but:
   user's options, it checks the paths of `-o` and `-olib`. `-install` is
   [never accepted](sac2c-options.md#classes-of-options), also with the
   feature;
+- **checks every path that it gives a build script**: the script, its working
+  directory, `KNAPSAC_OUT_DIR` and `KNAPSAC_PACKAGE_DIR`;
 - **runs each call in a directory inside the test directory**, as for every
   call (see [the working directory](building-and-running.md#the-working-directory)),
   and runs programs in the current directory, which is inside it too: KnapSaC
@@ -172,8 +175,9 @@ What is not checked:
   follow links when it finds modules and computes fingerprints (see
   [the configuration file](configuration-file.md#library)), but it does not
   check what `sac2c` reads.
-- **A program that `knapsac run` starts** can do anything. Tests only run
-  programs that they wrote.
+- **A program that `knapsac run` starts, and a build script,** can do
+  anything. Tests only run programs and build scripts that they wrote, which
+  write only in their test directory.
 
 ## Not chosen
 

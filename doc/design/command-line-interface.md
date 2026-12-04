@@ -176,7 +176,8 @@ Total: 6 entries, 9.3 MiB
 
 - **The last use** is the day of the latest [recorded use](central-cache.md#layout):
   for a source entry its `.used`, and for a build entry the latest of its
-  `.compiled`, its `.ran` and the last access of its module libraries. Manifest
+  `.compiled`, its `.ran` and the last access of its module libraries, and for
+  a script entry its `.compiled`. Manifest
   entries, scan entries and the copy of the index record no use, and show `-`.
 - **`--unused-days <n>`** shows only the entries that
   `knapsac cache clean --unused-days <n>` would remove.

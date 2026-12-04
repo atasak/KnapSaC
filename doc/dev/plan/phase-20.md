@@ -48,7 +48,7 @@ it, and describes what a package needs from KnapSaC for it.
   fingerprint, a C file that several modules use, the errors, and an example.
   Add the implementation steps.
 
-- [ ] 20D3: **Build scripts** (20D2). Design how a package declares a build
+- [x] 20D3: **Build scripts** (20D2). Design how a package declares a build
   script and what runs it; what it gets, such as an output directory, the
   target, the path of `sac2c`, the package's directory and the build's options;
   what it may produce, objects for `linkobj` and libraries for `linkwith`
@@ -72,6 +72,11 @@ it, and describes what a package needs from KnapSaC for it.
   From 20D2: C files are not declared, but found from the objects of
   `linkobj`. Decide whether a library is found from `linkwith` in the same
   way, or only made by a build script.
+  From 20D3: a build script writes into `KNAPSAC_OUT_DIR`, which in the cache
+  is `tmp/<entry>` while it runs and a script entry afterwards, so a library
+  there must not depend on its own path, and the `rpath` must point to the
+  script entry. A script entry then has to stay while a program uses it, which
+  its use files and `knapsac cache clean` must cover.
 
 - [ ] **Design check** (*Procedures* in doc/dev/claude.md).
 
@@ -103,6 +108,49 @@ it, and describes what a package needs from KnapSaC for it.
   `knapsac debug --command-only` leaves the objects in its directory. A test with
   the installed `sac2c` builds a program that calls a C function through a
   module with a `#pragma header`.
+
+- [ ] 20I3: **Running build scripts** (20D3; after 20I2). Read `build` and
+  `build-in` in `[package]`, with their checks. Run the build script of each
+  package of which a module or executable is needed, once per build identity,
+  before them and as one job of `--jobs`: with the program of its `#!` line or
+  `sh`, the command that compiles C as its arguments, the four variables, and
+  its working directory. Make script entries in the cache with their
+  `.compiled`, and in `target/` the output directory and its fingerprint,
+  with the check that the script changed no file of the package. Print the
+  `Running` line, the output and the failures of the design, and have
+  `knapsac cache list` and `knapsac cache clean` treat script entries as the
+  design says. *Done when:* tests show the arguments, the variables and the
+  working directory that a script gets, with and without `build-in`, and with
+  a `#!` line, without one and without the executable bit; that a script runs
+  once for two modules of its package, and not when nothing of the package is
+  needed; that a second build runs nothing, also from another project for a
+  package in the cache, and that a package in the cache whose modules are
+  built in `target/` still uses the script entry; that changing a file of a
+  path dependency runs its script again, but changing one of its SaC files
+  does not; that a script that writes into the package fails with the error of
+  the design; that a failed script, by exit code or by signal, prints its
+  command line, directory, variables and output, and leaves no entry and no
+  fingerprint; that its output is shown only for the project and its path
+  dependencies; the errors for a `build` or `build-in` that is missing, a
+  symbolic link or outside the package; and the last use of a script entry in
+  `knapsac cache list`, and its removal by `knapsac cache clean`.
+
+- [ ] 20I4: **What build scripts make** (20D3; after 20I3). Find each object
+  of a module or executable of a package with a build script in the output
+  directory, the C file or next to the SaC file, in that order, and copy one
+  from the output into the working directory. Check the objects and headers of
+  such a package just before each call, and add the output directory to the
+  include directories when it holds a header. *Done when:* tests show that an
+  object from the output is copied into the working directory and its C file
+  not compiled; that an object only next to the SaC file is left to `sac2c`;
+  the error for an object that is nowhere, which names the script, and that it
+  fails only that module; the error for `..` with an object in the output;
+  that the output directory comes before the directories of the C files in the
+  `-Xp -I` of the package's modules and of a program that uses them, only when
+  it holds a header; and the error for a header in the output with the same
+  name as one next to a C file. A test with the installed `sac2c` builds a
+  program that calls a C function from an object that a build script
+  compiled with a flag of its own.
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
 

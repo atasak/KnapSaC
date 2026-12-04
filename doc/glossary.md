@@ -81,15 +81,16 @@ it is defined. A new term goes here when a design brings it.
   is the short form of an SSH URL that Git accepts, `[<user>@]<host>:<path>`,
   such as `git@github.com:sac/fft.git`
   ([the central cache](design/central-cache.md#urls)).
-- **Source entry, build entry, manifest entry, scan entry**: the kinds of
+- **Source entry, build entry, manifest entry, scan entry, script entry**: the kinds of
   entries in the central cache. A source entry holds the files of a repository
   at one commit, a build entry one build of one module, a manifest entry only
   the `KnapSaC.toml` files of a repository at one commit, and a scan entry the
-  modules that each module of a package uses and the objects that it links. An entry is only visible when it
+  modules that each module of a package uses and the objects that it links,
+  and a script entry the output of a package's build script. An entry is only visible when it
   is complete ([the central cache](design/central-cache.md#layout)).
 - **Use files**: the files next to the entries in the central cache that record
-  their last use: `.used` for a source entry, and `.compiled` and `.ran` for a
-  build entry. `knapsac cache list` and `knapsac cache clean` read them
+  their last use: `.used` for a source entry, `.compiled` and `.ran` for a
+  build entry, and `.compiled` for a script entry. `knapsac cache list` and `knapsac cache clean` read them
   ([the central cache](design/central-cache.md#layout)).
 - **Build key, build identity**: the hash that identifies a build entry, from
   the source code, the module, the build identity and the keys of the modules
@@ -107,6 +108,10 @@ it is defined. A new term goes here when a design brings it.
   `#pragma linkobj "<path>.o"` names its object. KnapSaC compiles it with
   `sac2c -cc` before the module or program
   ([building](design/building-and-running.md#c-files)).
+- **Build script**: a program in a package, named by `build` in
+  `[package]`, that KnapSaC runs before it builds the package's modules, and
+  that can make objects and headers for them
+  ([building](design/building-and-running.md#build-scripts)).
 - **Fingerprint**: the hash of everything that a module or executable in
   `target/` was built from. A module is built again when it changes
   ([building](design/building-and-running.md#fingerprints-what-changed-in-target)).
