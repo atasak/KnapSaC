@@ -8,7 +8,7 @@ package manager for SaC only, which works like Cargo does for Rust. Phase 10
 designs it, and replaces the previous plan, phases 3 to 9, which was based on the
 thesis. Phases 11 to 15 build the first usable version, with dependencies from
 Git and from a path. Phase 16 adds the package index, and phase 20 build
-scripts that compile a package's C code. Phases 18 and 19 add
+scripts and C code, which compile a package's C code. Phases 18 and 19 add
 commands that come after the first version.
 
 | Phase | Result |
@@ -22,7 +22,7 @@ commands that come after the first version.
 | [14: version resolution](../done/phase-14.md) | The versions of all dependencies are chosen and locked |
 | [15: building and running](phase-15.md) | Dependencies are built in the cache, and projects are built and run with `sac2c` |
 | [16: the package index](phase-16.md) | Dependencies can refer to packages in the index on the SaC website |
-| [20: build scripts](phase-20.md) | Packages can compile their own C code before `sac2c` builds them |
+| [20: build scripts and C code](phase-20.md) | Packages can compile their own C code, from C files or with a build script, before `sac2c` builds them |
 | [17: help](phase-17.md) | The help is complete |
 | [18: editing dependencies](phase-18.md) | `knapsac add` and `knapsac remove` change the dependencies in `KnapSaC.toml` |
 | [19: more commands](phase-19.md) | `knapsac tree`, `fetch` and `search`, and `--offline` |
