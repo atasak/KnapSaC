@@ -12,7 +12,7 @@ use crate::output::{Output, Verbosity};
 use crate::project::ProjectLock;
 use crate::resolution::ResolutionError;
 use crate::resolution::locking::{lock_versions, update_versions};
-use crate::testing::{OutputBuffer, TestDir};
+use crate::testing::{OutputBuffer, TestDir, no_index};
 
 fn name(name: &str) -> PackageName {
     PackageName::new(name).unwrap()
@@ -98,7 +98,15 @@ impl Setup {
         let project_lock = ProjectLock::take(&self.project_dir(), &self.output).unwrap();
         let git = Git::new(&self.output);
         let cache = Cache::open(&self.dir.path().join("cache"), &self.output).unwrap();
-        lock_versions(&project_lock, &project, locked, &git, &cache, &self.output)
+        lock_versions(
+            &project_lock,
+            &project,
+            locked,
+            &git,
+            &cache,
+            &no_index(),
+            &self.output,
+        )
     }
 
     /// Writes the project `matrix` with `dependencies`, and runs
@@ -116,6 +124,7 @@ impl Setup {
             false,
             &git,
             &cache,
+            &no_index(),
             &self.output,
         )
     }

@@ -20,6 +20,7 @@ use crate::cache::keys::normalized_url;
 use crate::cache::package::Lookup;
 use crate::cache::{Cache, CacheError, Revision};
 use crate::git::Git;
+use crate::index::PackageIndex;
 use crate::manifest::configuration::{Dependency, GitReference, Package};
 use crate::manifest::identifiers::PackageName;
 use crate::manifest::lock_file::{self, LockFile, PackageKind, Reference, Repository, Source};
@@ -68,7 +69,7 @@ use crate::project::dependency::{normalize, path_package};
 /// use knapsac::manifest::lock_file::LockFile;
 /// use knapsac::project::ProjectLock;
 /// use knapsac::resolution::locking::lock_versions;
-/// use knapsac::testing::{TestDir, no_output};
+/// use knapsac::testing::{TestDir, no_index, no_output};
 ///
 /// let dir = TestDir::new();
 /// let toml = "[package]\nname = \"matrix\"\n\n[library]\ndirs = \"src\"\n";
@@ -78,7 +79,7 @@ use crate::project::dependency::{normalize, path_package};
 /// let project_lock = ProjectLock::take(dir.path(), &output).unwrap();
 /// let git = Git::new(&output);
 /// let cache = Cache::open(&dir.path().join("cache"), &output).unwrap();
-/// let lock = lock_versions(&project_lock, &project, false, &git, &cache, &output).unwrap();
+/// let lock = lock_versions(&project_lock, &project, false, &git, &cache, &no_index(), &output).unwrap();
 /// assert_eq!(LockFile::read(&dir.path().join("KnapSaC.lock")).unwrap(), Some(lock));
 /// ```
 pub fn lock_versions(
@@ -87,6 +88,7 @@ pub fn lock_versions(
     locked: bool,
     git: &Git,
     cache: &Cache,
+    index: &PackageIndex,
     output: &Output,
 ) -> Result<LockFile, ResolutionError> {
     let project_dir = project_lock.project_dir();
@@ -124,7 +126,7 @@ pub fn lock_versions(
         return Err(ResolutionError::NoLockFile);
     }
     let keep = old.as_ref().map_or(Keep::Nothing, Keep::Fitting);
-    let new = choose_versions(project_dir, project, keep, git, cache, output)?;
+    let new = choose_versions(project_dir, project, keep, git, cache, index, output)?;
     finish(&path, old.as_ref(), new, false, output)
 }
 
@@ -154,7 +156,7 @@ pub fn lock_versions(
 /// use knapsac::manifest::configuration::Configuration;
 /// use knapsac::project::ProjectLock;
 /// use knapsac::resolution::locking::update_versions;
-/// use knapsac::testing::{TestDir, no_output};
+/// use knapsac::testing::{TestDir, no_index, no_output};
 ///
 /// let dir = TestDir::new();
 /// let toml = "[package]\nname = \"matrix\"\n\n[library]\ndirs = \"src\"\n";
@@ -164,9 +166,13 @@ pub fn lock_versions(
 /// let project_lock = ProjectLock::take(dir.path(), &output).unwrap();
 /// let git = Git::new(&output);
 /// let cache = Cache::open(&dir.path().join("cache"), &output).unwrap();
-/// update_versions(&project_lock, &project, &[], true, &git, &cache, &output).unwrap();
+/// update_versions(&project_lock, &project, &[], true, &git, &cache, &no_index(), &output).unwrap();
 /// assert!(!dir.path().join("KnapSaC.lock").exists());
 /// ```
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the arguments of `knapsac update`, and what choosing versions reads from"
+)]
 pub fn update_versions(
     project_lock: &ProjectLock,
     project: &Package,
@@ -174,6 +180,7 @@ pub fn update_versions(
     dry_run: bool,
     git: &Git,
     cache: &Cache,
+    index: &PackageIndex,
     output: &Output,
 ) -> Result<LockFile, ResolutionError> {
     let project_dir = project_lock.project_dir();
@@ -196,7 +203,7 @@ pub fn update_versions(
         Some(old) if !names.is_empty() => Keep::AllBut(old, &again),
         _ => Keep::Nothing,
     };
-    let new = choose_versions(project_dir, project, keep, git, cache, output)?;
+    let new = choose_versions(project_dir, project, keep, git, cache, index, output)?;
     if old.is_none()
         && let Some(error) = not_in_build(&new)
     {

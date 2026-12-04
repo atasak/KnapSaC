@@ -34,6 +34,7 @@ use crate::cache::keys::normalized_url;
 use crate::cache::package::{GitPackage, Lookup};
 use crate::cache::{Cache, Revision, check_tag};
 use crate::git::Git;
+use crate::index::{Index, PackageIndex};
 use crate::manifest::configuration::{Dependency, GitReference, Package};
 use crate::manifest::git_url::GitUrl;
 use crate::manifest::identifiers::{Commit, PackageName, RefName};
@@ -187,13 +188,17 @@ pub(crate) trait Repositories {
         name: &PackageName,
         commit: &Commit,
     ) -> Result<GitPackage, ResolutionError>;
+    /// The package index, read the first time that it is needed.
+    fn index(&self) -> Result<&Index, ResolutionError>;
 }
 
-/// The real repositories, through `git` and the central cache.
+/// The real repositories, through `git` and the central cache, and the
+/// package index.
 struct GitRepositories<'a> {
     releases: Releases<'a>,
     git: &'a Git<'a>,
     cache: &'a Cache,
+    index: &'a PackageIndex,
     output: &'a Output,
 }
 
@@ -260,6 +265,12 @@ impl Repositories for GitRepositories<'_> {
             }),
         }
     }
+
+    fn index(&self) -> Result<&Index, ResolutionError> {
+        self.index
+            .get(self.cache, self.output)
+            .map_err(|error| ResolutionError::Index(Box::new(error)))
+    }
 }
 
 /// Chooses a version of each package that the project in `project_dir`,
@@ -287,7 +298,8 @@ impl Repositories for GitRepositories<'_> {
 /// the kept version, and ends with the command that also chooses the kept
 /// packages in it again. Two sources for one name
 /// in the result [`ResolutionError::TwoSources`]. A dependency from the
-/// package index is [`ResolutionError::IndexNotSupported`].
+/// package index reads the index from `index`, and is then
+/// [`ResolutionError::IndexNotSupported`].
 ///
 /// ```
 /// use knapsac::cache::Cache;
@@ -296,7 +308,7 @@ impl Repositories for GitRepositories<'_> {
 /// use knapsac::manifest::identifiers::PackageName;
 /// use knapsac::manifest::lock_file::{PackageKind, Reference};
 /// use knapsac::resolution::choice::{Keep, choose_versions};
-/// use knapsac::testing::{TestDir, no_output};
+/// use knapsac::testing::{TestDir, no_index, no_output};
 ///
 /// let dir = TestDir::new();
 /// let library = "[library]\ndirs = \"src\"\n";
@@ -312,7 +324,8 @@ impl Repositories for GitRepositories<'_> {
 /// let git = Git::new(&output);
 /// let cache = Cache::open(&dir.path().join("cache"), &output).unwrap();
 /// let project = project.package.unwrap();
-/// let lock = choose_versions(dir.path(), &project, Keep::Nothing, &git, &cache, &output).unwrap();
+/// let index = no_index();
+/// let lock = choose_versions(dir.path(), &project, Keep::Nothing, &git, &cache, &index, &output).unwrap();
 /// let fft = &lock.packages[&PackageName::new("fft").unwrap()];
 /// let PackageKind::Repository(repository) = &fft.kind else { panic!("fft is from Git") };
 /// let Reference::Version { version, .. } = &repository.reference else { panic!("a version") };
@@ -324,12 +337,14 @@ pub fn choose_versions(
     keep: Keep,
     git: &Git,
     cache: &Cache,
+    index: &PackageIndex,
     output: &Output,
 ) -> Result<LockFile, ResolutionError> {
     let repositories = GitRepositories {
         releases: Releases::new(git, cache, output),
         git,
         cache,
+        index,
         output,
     };
     choose_with(&repositories, project_dir, project, keep, output)
@@ -640,6 +655,8 @@ impl<R: Repositories> Provider<'_, R> {
     ) -> Result<PackageId, ResolutionError> {
         let source = match dependency {
             Dependency::Index { .. } => {
+                // Step 16I2 finds the package in the index instead.
+                self.repositories.index()?;
                 return Err(ResolutionError::IndexNotSupported {
                     depender: self.describe(depender, version),
                     name: name.clone(),

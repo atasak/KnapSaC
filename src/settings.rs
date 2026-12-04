@@ -8,8 +8,9 @@
 
 use std::ffi::OsStr;
 use std::io;
-use std::num::NonZeroUsize;
+use std::num::{NonZeroU64, NonZeroUsize};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use toml_edit::{Document, Key};
 
@@ -26,6 +27,14 @@ pub struct Settings {
     /// `target`, the default for `-t`, if the file gives it. Without it, the
     /// target is `default_sbi`.
     pub target: Option<Target>,
+    /// `index_connect_timeout`, the seconds to wait for a connection to the
+    /// package index, if the file gives it. Without it, the limit is 10
+    /// seconds.
+    pub index_connect_timeout: Option<NonZeroU64>,
+    /// `index_timeout`, the seconds that the whole download of the package
+    /// index may take, if the file gives it. Without it, the limit is 60
+    /// seconds.
+    pub index_timeout: Option<NonZeroU64>,
 }
 
 /// An error of reading the settings file.
@@ -88,9 +97,14 @@ pub enum SettingsProblem {
     Target(Box<Sac2cError>),
 }
 
-/// The fields of the settings file. Phase 16 adds the timeouts of the
-/// package index.
-const FIELDS: &[&str] = &["jobs", "target"];
+/// The fields of the settings file.
+const FIELDS: &[&str] = &["jobs", "target", "index_connect_timeout", "index_timeout"];
+
+/// The default of `index_connect_timeout`, in seconds.
+const INDEX_CONNECT_TIMEOUT: u64 = 10;
+
+/// The default of `index_timeout`, in seconds.
+const INDEX_TIMEOUT: u64 = 60;
 
 impl Settings {
     /// The number of calls of `sac2c` that may run at once: `given`, from
@@ -100,13 +114,35 @@ impl Settings {
     /// use std::num::NonZeroUsize;
     /// use knapsac::settings::Settings;
     ///
-    /// let settings = Settings { jobs: NonZeroUsize::new(4), target: None };
+    /// let settings = Settings { jobs: NonZeroUsize::new(4), ..Settings::default() };
     /// assert_eq!(settings.jobs(None).get(), 4);
     /// assert_eq!(settings.jobs(NonZeroUsize::new(2)).get(), 2);
     /// assert_eq!(Settings::default().jobs(None).get(), 1);
     /// ```
     pub fn jobs(&self, given: Option<NonZeroUsize>) -> NonZeroUsize {
         given.or(self.jobs).unwrap_or(NonZeroUsize::MIN)
+    }
+
+    /// The time to wait for a connection to the package index:
+    /// `index_connect_timeout` of the settings file, else 10 seconds.
+    ///
+    /// ```
+    /// use std::num::NonZeroU64;
+    /// use std::time::Duration;
+    /// use knapsac::settings::Settings;
+    ///
+    /// assert_eq!(Settings::default().index_connect_timeout(), Duration::from_secs(10));
+    /// let settings = Settings { index_connect_timeout: NonZeroU64::new(3), ..Settings::default() };
+    /// assert_eq!(settings.index_connect_timeout(), Duration::from_secs(3));
+    /// ```
+    pub fn index_connect_timeout(&self) -> Duration {
+        seconds(self.index_connect_timeout, INDEX_CONNECT_TIMEOUT)
+    }
+
+    /// The time that the whole download of the package index may take:
+    /// `index_timeout` of the settings file, else 60 seconds.
+    pub fn index_timeout(&self) -> Duration {
+        seconds(self.index_timeout, INDEX_TIMEOUT)
     }
 
     /// Reads and checks the settings file at `path`. A missing file means
@@ -168,6 +204,18 @@ impl Settings {
                         .ok_or_else(|| invalid(SettingsProblem::NotPositive(number)))?;
                     settings.jobs = Some(jobs);
                 }
+                "index_connect_timeout" | "index_timeout" => {
+                    let number = item.as_integer().ok_or_else(|| wrong_type("an integer"))?;
+                    let seconds = u64::try_from(number)
+                        .ok()
+                        .and_then(NonZeroU64::new)
+                        .ok_or_else(|| invalid(SettingsProblem::NotPositive(number)))?;
+                    if key == "index_timeout" {
+                        settings.index_timeout = Some(seconds);
+                    } else {
+                        settings.index_connect_timeout = Some(seconds);
+                    }
+                }
                 _ => {
                     let name = item.as_str().ok_or_else(|| wrong_type("a string"))?;
                     let target = Target::new(name)
@@ -178,6 +226,11 @@ impl Settings {
         }
         Ok(settings)
     }
+}
+
+/// `given` seconds, else `default` seconds.
+fn seconds(given: Option<NonZeroU64>, default: u64) -> Duration {
+    Duration::from_secs(given.map_or(default, NonZeroU64::get))
 }
 
 /// Where the settings file is: `KNAPSAC_SETTINGS`, which must be an

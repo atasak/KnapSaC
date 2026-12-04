@@ -181,7 +181,7 @@ it, and describes what a package needs from KnapSaC for it.
 
 - [x] **Design check** (*Procedures* in doc/dev/claude.md).
 
-- [ ] 16I1: **Reading the index** (10D7, 3D11, 16D1; after 13I1). Read the index from the
+- [x] 16I1: **Reading the index** (10D7, 3D11, 16D1; after 13I1). Read the index from the
   location that the caller gives: a URL with `https`, or a file. Download it at
   most once per command with a conditional request, keep the parsed index in
   memory for the command, and keep the copy, its URL and its `ETag` in

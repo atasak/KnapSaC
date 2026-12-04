@@ -19,7 +19,7 @@ use crate::resolution::ResolutionError;
 use crate::sac2c::command_line::{CommandKind, split};
 use crate::sac2c::profile::ProfileChoice;
 use crate::sac2c::{Sac2c, Target};
-use crate::testing::{OutputBuffer, TestDir, no_output};
+use crate::testing::{OutputBuffer, TestDir, no_index, no_output};
 
 /// Writes `contents` to `path`, with any missing parents.
 fn write(path: &Path, contents: &str) {
@@ -183,6 +183,7 @@ impl Setup {
         let request = BuildRequest {
             project_dir: &self.project_dir,
             cache_root: &cache_root,
+            index: &no_index(),
             sac2c: &self.sac2c,
             targets: &targets,
             profile: profile.as_ref(),
@@ -948,7 +949,15 @@ fn a_build_waits_for_knapsac_update_and_the_other_way_round() {
             building.text().contains("Compiling")
         });
         let output = Output::to_writer(Verbosity::Normal, false, Box::new(updating.clone()));
-        update(&setup.project_dir, &[], false, &setup.cache_dir(), &output).unwrap();
+        update(
+            &setup.project_dir,
+            &[],
+            false,
+            &setup.cache_dir(),
+            &no_index(),
+            &output,
+        )
+        .unwrap();
         assert!(
             updating
                 .text()

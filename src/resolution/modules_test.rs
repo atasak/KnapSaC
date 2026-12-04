@@ -15,7 +15,7 @@ use crate::resolution::ResolutionError;
 use crate::resolution::choice::{Keep, choose_versions};
 use crate::resolution::modules::{BuildPackage, check_found_modules, check_modules};
 use crate::sac2c::{FoundModules, Sac2c, Target};
-use crate::testing::{TestDir, no_output};
+use crate::testing::{TestDir, no_index, no_output};
 
 /// A `KnapSaC.toml` of the package `name` with the library `dirs`, whose
 /// `[dependencies]` are `dependencies`, one per line.
@@ -99,6 +99,7 @@ impl Setup {
             Keep::Nothing,
             &git,
             &self.cache(),
+            &no_index(),
             &self.output,
         )
         .unwrap()

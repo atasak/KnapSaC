@@ -1,6 +1,7 @@
 use std::ffi::OsStr;
-use std::num::NonZeroUsize;
+use std::num::{NonZeroU64, NonZeroUsize};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::file_access::FileAccessError;
 use crate::sac2c::Sac2cError;
@@ -81,6 +82,18 @@ fn a_value_of_the_wrong_type_is_an_error() {
         ("jobs = 2.0\n", "jobs", "an integer", "a float"),
         ("target = 1\n", "target", "a string", "an integer"),
         ("target = [\"seq\"]\n", "target", "a string", "a list"),
+        (
+            "index_timeout = \"60\"\n",
+            "index_timeout",
+            "an integer",
+            "a string",
+        ),
+        (
+            "index_connect_timeout = 1.5\n",
+            "index_connect_timeout",
+            "an integer",
+            "a float",
+        ),
     ] {
         let problem = problem_of(text, field, 1);
         assert!(
@@ -106,6 +119,46 @@ fn jobs_must_be_greater_than_zero() {
         SettingsProblem::NotPositive(0).to_string(),
         "it must be a whole number greater than 0, not 0"
     );
+}
+
+#[test]
+fn the_timeouts_of_the_index_have_defaults() {
+    let settings = Settings::default();
+    assert_eq!(settings.index_connect_timeout(), Duration::from_secs(10));
+    assert_eq!(settings.index_timeout(), Duration::from_secs(60));
+}
+
+#[test]
+fn the_timeouts_of_the_index_are_read() {
+    let dir = TestDir::new();
+    let path = dir.file(
+        "settings.toml",
+        "index_connect_timeout = 3\nindex_timeout = 120\n",
+    );
+    let settings = Settings::read(&path).unwrap();
+    assert_eq!(settings.index_connect_timeout, NonZeroU64::new(3));
+    assert_eq!(settings.index_timeout, NonZeroU64::new(120));
+    assert_eq!(settings.index_connect_timeout(), Duration::from_secs(3));
+    assert_eq!(settings.index_timeout(), Duration::from_secs(120));
+    // Only the one that the file gives changes.
+    let path = dir.file("timeout.toml", "index_timeout = 5\n");
+    let settings = Settings::read(&path).unwrap();
+    assert_eq!(settings.index_connect_timeout(), Duration::from_secs(10));
+    assert_eq!(settings.index_timeout(), Duration::from_secs(5));
+}
+
+#[test]
+fn the_timeouts_of_the_index_must_be_greater_than_zero() {
+    for field in ["index_connect_timeout", "index_timeout"] {
+        for number in [0, -1] {
+            let text = format!("{field} = {number}\n");
+            let problem = problem_of(&text, field, 1);
+            assert!(
+                matches!(problem, SettingsProblem::NotPositive(given) if given == number),
+                "{text}: {problem:?}"
+            );
+        }
+    }
 }
 
 #[test]

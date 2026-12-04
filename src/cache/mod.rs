@@ -651,6 +651,21 @@ impl Cache {
         Ok(file_access::touch(&self.use_path(entry, kind))?)
     }
 
+    /// Takes the lock of the copy of the package index,
+    /// `locks/index.lock`, which is held until the file is dropped. While
+    /// another process holds it, this prints once `Waiting for another
+    /// KnapSaC process that downloads the package index`, and waits.
+    pub(crate) fn lock_index(&self, output: &Output) -> Result<File, CacheError> {
+        let path = self.root.join("locks/index.lock");
+        create_parent(&path)?;
+        lock(
+            &path,
+            Mode::Exclusive,
+            "downloads the package index",
+            output,
+        )
+    }
+
     /// The paths in `tmp/` in which an entry is made.
     pub fn tmp_paths(&self, entry: &Entry) -> TmpPaths {
         let tmp = self.root.join("tmp");

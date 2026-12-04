@@ -179,6 +179,74 @@ needed; the edit was made with the Edit tool).
 - **What to check:** the reworded step, and the test with the real `sac2c`
   if you want to run it again.
 
+### 16I1: Reading the index
+
+All of the *Done when* is met. What changed:
+
+- **The new area `knapsac::index`** (`src/index/`), between `cache` and
+  `resolution`; the list of layers in the conventions and in `lib.rs` says
+  so. It holds `Index` (the parsed file, with `Index::parse` and
+  `Index::git(name)`), `location(KNAPSAC_INDEX)` with `Location` and
+  `LocationError`, `DEFAULT_URL`, the trait `Download` with its result
+  `Downloaded` (`NotModified`, `New { body, etag }`, `Failed(reason)`),
+  `PackageIndex` (the index of one command, read on the first `get` and kept
+  in a `OnceCell`), and `IndexError`, also in `knapsac::Error`.
+  `index::https::HttpsClient` is the `ureq` client of the conventions; without
+  `real-directories` it returns `Failed(REFUSED)` before it connects.
+  `knapsac::testing::FakeDownload` is the fake (scripted responses in order,
+  requests with their `If-None-Match`); `testing::no_index()` is a
+  `PackageIndex` whose location is missing, for tests that never need it.
+- **Dependency:** `ureq` 3.5.2, with `default-features = false` and
+  `rustls` and `platform-verifier`, as the conventions name it. Note that
+  its `rustls` feature still compiles in `webpki-roots`; the agent uses
+  `RootCerts::PlatformVerifier`, so they are not used.
+- **Settings:** `index_connect_timeout` and `index_timeout`
+  (`Option<NonZeroU64>`), with `Settings::index_connect_timeout()` and
+  `index_timeout()` giving 10 and 60 seconds by default. The doc example of
+  `Settings::jobs` now uses `..Settings::default()`.
+- **The program:** `Context::index(settings)` builds the `PackageIndex` from
+  `KNAPSAC_INDEX` and the timeouts. `knapsac update` now also reads the
+  settings file, for the timeouts. `BuildRequest` has `index`, and
+  `choose_versions`, `lock_versions`, `update_versions` and
+  `commands::update::update` take `&PackageIndex`.
+- **Decision, temporary until 16I2:** so that "giving its error only for a
+  command that needs the index" can be tested, a dependency from the index
+  now reads the index first (through the new `Repositories::index`), and
+  only then gives `IndexNotSupported`. The comment in `source_of` names
+  16I2. `FitCheck` (the lock file check) was not changed.
+- **Decision:** every error of `KNAPSAC_INDEX` is reported only when a
+  command needs the index, also a relative path and a URL that is not
+  `https` (`LocationError::NotHttps`, not named by the design). The design
+  only says this explicitly for a missing one and a URL.
+- **Decision, wording not in the design:** the warning for a copy that is
+  used is `warning: cannot download the package index <url>: <reason>` with
+  the detail `Using the copy from 3 days ago.` (rounded down to minutes,
+  hours or days, or `less than a minute`). An invalid download's reason is
+  `the download cannot be read: <its error>`. Other messages:
+  `the package index <location> is invalid: <problem>`, `… has the format 2
+  instead of 1, so it needs a newer version of KnapSaC`, and the
+  `KNAPSAC_INDEX` errors in `LocationError`. A `304` without a copy is
+  treated as a server error. An entry is also invalid when it is not a
+  table, or its `git` is a URL that `GitUrl::new` refuses.
+- **Decision:** `#[expect(clippy::too_many_arguments)]` on
+  `update_versions`, which now has 8 arguments.
+- **Tests:** `src/index/index_test.rs` and `https_test.rs`, three new tests
+  in `settings_test.rs`, and
+  `the_location_of_the_index_is_only_an_error_for_a_command_that_needs_the_index`
+  in `tests/update.rs`. Changed tests: the call sites that now pass
+  `no_index()`; in `choice_test.rs`, `Setup` has an index in the file
+  `index.toml` of its test directory, `a_dependency_from_the_index_is_an_error`
+  writes that file first, and the new
+  `a_dependency_from_the_index_reads_the_index_first` checks the error of the
+  missing file. The order "copy, then `url`, then `etag`" is only checked by
+  the end state, not by interrupting the writes.
+- **What to check:** the messages above, and whether the temporary reading of
+  the index in `source_of` is how you want 16I2 to start.
+
+Refused command: `sed -i … Cargo.toml && sed -n … && ls …` (a compound
+command, refused for approval); the same edit to `Cargo.toml` was made with
+the Edit tool, which the work instructions prescribe for files anyway.
+
 ## Review findings
 
 Findings from the current design check or full review.

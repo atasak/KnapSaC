@@ -8,9 +8,12 @@ use std::io::IsTerminal;
 use std::path::PathBuf;
 
 use knapsac::commands::build::BuildRequest;
+use knapsac::index::PackageIndex;
+use knapsac::index::https::HttpsClient;
 use knapsac::output::{ColorChoice, Output, Verbosity};
 use knapsac::sac2c::command_line::GivenOption;
 use knapsac::sac2c::{Sac2c, Target};
+use knapsac::settings::Settings;
 
 #[cfg(not(feature = "real-directories"))]
 use super::TEST_DIR;
@@ -85,7 +88,7 @@ impl Context {
     /// default file, or the defaults if there is no file. Without the
     /// feature `real-directories`, the default file is `settings.toml` in
     /// the test directory.
-    pub(crate) fn settings() -> Result<knapsac::settings::Settings, knapsac::Error> {
+    pub(crate) fn settings() -> Result<Settings, knapsac::Error> {
         #[cfg(not(feature = "real-directories"))]
         let default = TEST_DIR.get().map(|dir| dir.join("settings.toml"));
         #[cfg(feature = "real-directories")]
@@ -96,9 +99,18 @@ impl Context {
         let location =
             knapsac::settings::location(std::env::var_os("KNAPSAC_SETTINGS").as_deref(), default)?;
         match location {
-            Some(path) => Ok(knapsac::settings::Settings::read(&path)?),
-            None => Ok(knapsac::settings::Settings::default()),
+            Some(path) => Ok(Settings::read(&path)?),
+            None => Ok(Settings::default()),
         }
+    }
+
+    /// The package index: at `KNAPSAC_INDEX`, or the default, downloaded with
+    /// the timeouts of `settings`. An error of its location is only reported
+    /// when the command needs the index.
+    pub(crate) fn index(settings: &Settings) -> PackageIndex {
+        let location = knapsac::index::location(std::env::var_os("KNAPSAC_INDEX").as_deref());
+        let client = HttpsClient::new(settings.index_connect_timeout(), settings.index_timeout());
+        PackageIndex::new(location, Box::new(client))
     }
 
     /// The `sac2c` to use, only for a command that calls it, with
@@ -117,10 +129,11 @@ impl Context {
 }
 
 /// What `knapsac build`, `run` and `debug` get from the settings and the
-/// environment, for their [`BuildRequest`].
+/// environment, for their [`BuildRequest`], with the package index.
 pub(crate) struct Building {
     project_dir: PathBuf,
     cache_root: PathBuf,
+    index: PackageIndex,
     sac2c: Sac2c,
     targets: Vec<Target>,
     jobs: std::num::NonZeroUsize,
@@ -141,6 +154,7 @@ impl Building {
             project_dir: Context::project()?,
             sac2c: context.sac2c()?,
             cache_root: Context::cache()?,
+            index: Context::index(&settings),
             targets,
             jobs: settings.jobs(options.jobs),
         })
@@ -157,6 +171,7 @@ impl Building {
         BuildRequest {
             project_dir: &self.project_dir,
             cache_root: &self.cache_root,
+            index: &self.index,
             sac2c: &self.sac2c,
             targets: &self.targets,
             profile: options.profile.as_ref(),

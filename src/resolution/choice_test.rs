@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -7,8 +8,10 @@ use semver::{Version, VersionReq};
 
 use crate::cache::package::GitPackage;
 use crate::cache::{Cache, CacheError, Revision, Unversioned};
+use crate::file_access::FileAccessError;
 use crate::file_access::git::git_command;
 use crate::git::{Git, run_git};
+use crate::index::{Index, IndexError, Location, PackageIndex};
 use crate::manifest::configuration::{Configuration, PackagePath};
 use crate::manifest::git_url::GitUrl;
 use crate::manifest::identifiers::{Commit, PackageName, RefName};
@@ -16,7 +19,7 @@ use crate::manifest::lock_file::{LockFile, PackageKind, Reference, Repository};
 use crate::output::{Output, Verbosity};
 use crate::resolution::ResolutionError;
 use crate::resolution::choice::{Keep, Repositories, choose_versions, choose_with};
-use crate::testing::{OutputBuffer, TestDir, no_output};
+use crate::testing::{FakeDownload, OutputBuffer, TestDir, no_output};
 
 fn name(name: &str) -> PackageName {
     PackageName::new(name).unwrap()
@@ -65,22 +68,30 @@ fn release(dir: &TestDir, remote: &Path, name: &str, version: &str, dependencies
     dir.tag(remote, &format!("v{version}"), false);
 }
 
-/// What a test needs: the test directory, and the output, whose messages
-/// are kept.
+/// What a test needs: the test directory, the output, whose messages are
+/// kept, and the package index, in the file `index.toml` of the test
+/// directory, which a test writes if it needs it.
 struct Setup {
     dir: TestDir,
     buffer: OutputBuffer,
     output: Output,
+    index: PackageIndex,
 }
 
 impl Setup {
     fn new() -> Self {
         let buffer = OutputBuffer::default();
         let output = Output::to_writer(Verbosity::Normal, false, Box::new(buffer.clone()));
+        let dir = TestDir::new();
+        let index = PackageIndex::new(
+            Ok(Location::File(dir.join("index.toml"))),
+            Box::new(FakeDownload::default()),
+        );
         Setup {
-            dir: TestDir::new(),
+            dir,
             buffer,
             output,
+            index,
         }
     }
 
@@ -103,7 +114,15 @@ impl Setup {
         let git = Git::new(&self.output);
         let cache = Cache::open(&self.dir.path().join("cache"), &self.output).unwrap();
         let keep = locked.map_or(Keep::Nothing, Keep::Fitting);
-        choose_versions(&project_dir, &project, keep, &git, &cache, &self.output)
+        choose_versions(
+            &project_dir,
+            &project,
+            keep,
+            &git,
+            &cache,
+            &self.index,
+            &self.output,
+        )
     }
 
     /// Writes the package `name` with `dependencies` in the directory
@@ -676,8 +695,28 @@ fn a_dependency_back_on_the_project_is_the_project_with_a_warning() {
 }
 
 #[test]
+fn a_dependency_from_the_index_reads_the_index_first() {
+    let setup = Setup::new();
+    let error = setup
+        .choose(&["fft = \"0.3\"".to_string()], None)
+        .unwrap_err();
+    let ResolutionError::Index(index_error) = &error else {
+        panic!("not the error of the index: {error:?}");
+    };
+    let IndexError::FileAccess(FileAccessError::Io { path, source, .. }) = index_error.as_ref()
+    else {
+        panic!("not the error of a missing index: {index_error:?}");
+    };
+    assert_eq!(
+        (path, source.kind()),
+        (&setup.dir.join("index.toml"), io::ErrorKind::NotFound)
+    );
+}
+
+#[test]
 fn a_dependency_from_the_index_is_an_error() {
     let setup = Setup::new();
+    setup.dir.file("index.toml", "version = 1\n\n[packages]\n");
     let error = setup
         .choose(&["fft = \"0.3\"".to_string()], None)
         .unwrap_err();
@@ -811,6 +850,10 @@ impl Repositories for Universe {
         _: &Commit,
     ) -> Result<GitPackage, ResolutionError> {
         unreachable!("a universe has no branches")
+    }
+
+    fn index(&self) -> Result<&Index, ResolutionError> {
+        unreachable!("a universe has no packages from the index")
     }
 }
 

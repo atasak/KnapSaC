@@ -1,4 +1,5 @@
-//! Help for tests: [`TestDir`] and [`OutputBuffer`].
+//! Help for tests: [`TestDir`], [`OutputBuffer`], and [`FakeDownload`], the
+//! fake of the download of the package index.
 //!
 //! This module only exists without the feature `real-directories`, so builds
 //! for real use do not contain it. Unit tests, documentation tests and the
@@ -365,6 +366,76 @@ impl Write for OutputBuffer {
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
+}
+
+/// A fake of the [download of the package index](crate::index::Download),
+/// which gives scripted responses in order and records each request. Its
+/// clones share the responses and the requests, so a test keeps one clone
+/// to look at the requests after it gives the other away.
+///
+/// ```
+/// use knapsac::index::{Download, Downloaded};
+/// use knapsac::testing::FakeDownload;
+///
+/// let fake = FakeDownload::new(vec![Downloaded::NotModified]);
+/// assert_eq!(fake.download("https://example.org/index.toml", Some("\"e1\"")), Downloaded::NotModified);
+/// assert_eq!(
+///     fake.requests(),
+///     [("https://example.org/index.toml".to_string(), Some("\"e1\"".to_string()))]
+/// );
+/// ```
+#[derive(Debug, Clone, Default)]
+pub struct FakeDownload(Arc<Mutex<FakeState>>);
+
+#[derive(Debug, Default)]
+struct FakeState {
+    responses: std::collections::VecDeque<crate::index::Downloaded>,
+    requests: Vec<(String, Option<String>)>,
+}
+
+impl FakeDownload {
+    /// A fake that gives `responses`, one for each request.
+    pub fn new(responses: Vec<crate::index::Downloaded>) -> Self {
+        FakeDownload(Arc::new(Mutex::new(FakeState {
+            responses: responses.into(),
+            requests: Vec::new(),
+        })))
+    }
+
+    /// Each request so far: the URL and its `If-None-Match`.
+    pub fn requests(&self) -> Vec<(String, Option<String>)> {
+        let state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        state.requests.clone()
+    }
+}
+
+impl crate::index::Download for FakeDownload {
+    /// The next response.
+    ///
+    /// # Panics
+    ///
+    /// If there is none left: the test asked for more requests than it
+    /// expected.
+    fn download(&self, url: &str, etag: Option<&str>) -> crate::index::Downloaded {
+        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        state
+            .requests
+            .push((url.to_string(), etag.map(str::to_string)));
+        state
+            .responses
+            .pop_front()
+            .unwrap_or_else(|| panic!("no response left for the request of {url}"))
+    }
+}
+
+/// A [`PackageIndex`](crate::index::PackageIndex) without a location, for a
+/// test that never needs the index: reading it is the error of a missing
+/// `KNAPSAC_INDEX`.
+pub fn no_index() -> crate::index::PackageIndex {
+    crate::index::PackageIndex::new(
+        Err(crate::index::LocationError::Missing),
+        Box::new(FakeDownload::default()),
+    )
 }
 
 /// An [`Output`](crate::output::Output) that prints nothing, for a test that

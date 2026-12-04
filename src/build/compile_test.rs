@@ -25,7 +25,7 @@ use crate::resolution::choice::{Keep, choose_versions};
 use crate::resolution::modules::{BuildPackage, check_modules};
 use crate::sac2c::command_line::{CommandKind, GivenOption, split};
 use crate::sac2c::{FoundModules, Sac2c, Target};
-use crate::testing::{TestDir, no_output};
+use crate::testing::{TestDir, no_index, no_output};
 
 /// Writes `contents` to `path`, with any missing parents.
 fn write(path: &Path, contents: &str) {
@@ -149,6 +149,7 @@ impl Setup {
             Keep::Nothing,
             &git,
             &cache,
+            &no_index(),
             &self.output,
         )
         .unwrap();

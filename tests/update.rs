@@ -261,3 +261,88 @@ fn update_waits_for_another_process_that_holds_the_project_lock_and_says_so() {
         ]
     );
 }
+
+/// Runs `knapsac update --color never` with `KNAPSAC_INDEX` set to
+/// `index`, or without it.
+fn run_with_index(dir: &TestDir, index: Option<&str>) -> Output {
+    let mut command = knapsac(dir, &["--color", "never"]);
+    match index {
+        Some(index) => command.env("KNAPSAC_INDEX", index),
+        None => command.env_remove("KNAPSAC_INDEX"),
+    };
+    command.output().expect("the program starts")
+}
+
+#[test]
+fn the_location_of_the_index_is_only_an_error_for_a_command_that_needs_the_index() {
+    let dir = TestDir::new();
+    let fft = remote(&dir, "fft");
+    release(&dir, &fft, "fft", "1.0.0", &[]);
+    project(&dir, &[requires("fft", &fft, "1")]);
+    let url = "https://www.sac-home.org/knapsac/index.toml";
+    // Without a package from the index, neither a missing `KNAPSAC_INDEX`
+    // nor a URL in it is an error.
+    for index in [None, Some(url)] {
+        let output = run_with_index(&dir, index);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{index:?}: {}",
+            stderr(&output)
+        );
+    }
+
+    // With one, both are.
+    project(&dir, &["blas = \"1\"".to_string()]);
+    let output = run_with_index(&dir, None);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        stderr(&output),
+        "error: KNAPSAC_INDEX is not set; this build only reads a local index, so set it to a file in the test directory, or use a build with the feature `real-directories`\n"
+    );
+    let output = run_with_index(&dir, Some(url));
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        stderr(&output),
+        format!(
+            "error: KNAPSAC_INDEX is the URL `{url}`, but this build only reads a local index; set it to a file in the test directory, or use a build with the feature `real-directories`\n"
+        )
+    );
+    // So is a relative path.
+    let output = run_with_index(&dir, Some("index.toml"));
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        stderr(&output),
+        "error: KNAPSAC_INDEX is `index.toml`, which is not an absolute path\n"
+    );
+    assert!(!lock_text(&dir).contains("blas"));
+
+    // A file in the test directory is read. Step 16I2 then finds the
+    // package in it.
+    let index = dir.file(
+        "index.toml",
+        &format!(
+            "version = 1\n\n[packages]\nblas = {{ git = \"{}\" }}\n",
+            fft.display()
+        ),
+    );
+    let output = run_with_index(&dir, Some(index.to_str().unwrap()));
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        stderr(&output),
+        "error: matrix depends on blas from the package index, which KnapSaC does not support yet\n"
+    );
+    // A file that cannot be read is an error of reading it.
+    file_access::write(&index, "version = 1\n").unwrap();
+    let output = run_with_index(&dir, Some(index.to_str().unwrap()));
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        stderr(&output),
+        format!(
+            "error: the package index {} is invalid: it has no `[packages]`\n",
+            index.display()
+        )
+    );
+    // The copy in the cache is never made for a file.
+    assert!(!file_access::exists(&dir.path().join("cache/index")).unwrap());
+}

@@ -142,9 +142,11 @@ Reviews check new and changed code against this page.
        (`project::dependency`), and the modules of its packages
        (`project::library`).
     6. The areas, each with its own module, in this order too: `sac2c` and
-       `cache`, which do not use each other; then `resolution`, which uses
-       both; then building, `build`, which uses all three. A new area takes
-       its place in this order when it is designed.
+       `cache`, which do not use each other; then `index`, the
+       [package index](../design/package-index.md), which keeps its copy in
+       the cache; then `resolution`, which uses these; then building,
+       `build`, which uses all of them. A new area takes its place in this
+       order when it is designed.
     7. `settings`: the [settings file](../design/building-and-running.md#the-settings-file),
        which holds values for the areas, such as a target.
     8. `commands`: one module for each command, such as `commands::init`.

@@ -11,8 +11,9 @@
 //! The modules are layers, and each uses only the layers before it:
 //! [`output`], [`file_access`], [`manifest`], [`git`], [`project`], the
 //! areas, and [`commands`]. The areas are in this order too: [`sac2c`] and
-//! [`cache`], which do not use each other; then [`resolution`], which uses
-//! both; then [`build`], which uses all three. After the areas comes
+//! [`cache`], which do not use each other; then [`index`], the package
+//! index, which uses the cache; then [`resolution`], which uses these; then
+//! [`build`], which uses all of them. After the areas comes
 //! [`settings`], the settings file of the user.
 
 // The functions of `build.rs`, which make the table of `sac2c`'s options, so
@@ -28,6 +29,7 @@ pub mod file_access;
 pub mod git;
 #[cfg(test)]
 mod git_test;
+pub mod index;
 pub mod manifest;
 pub mod output;
 #[cfg(test)]
@@ -67,6 +69,9 @@ pub enum Error {
     /// An error of running `git`.
     #[error(transparent)]
     Git(#[from] git::GitError),
+    /// An error of the package index.
+    #[error(transparent)]
+    Index(#[from] index::IndexError),
     /// An error of `knapsac init`.
     #[error(transparent)]
     Init(#[from] commands::init::InitError),
@@ -107,6 +112,7 @@ impl Error {
             Error::Configuration(_)
             | Error::Dependency(_)
             | Error::FileAccess(_)
+            | Error::Index(_)
             | Error::Library(_)
             | Error::Settings(_) => Vec::new(),
             Error::Git(error) => error.details(),

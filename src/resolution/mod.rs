@@ -30,6 +30,7 @@ use semver::Version;
 use crate::cache::CacheError;
 use crate::cache::package::NotInVersion;
 use crate::git::{GitError, Tag};
+use crate::index::IndexError;
 use crate::manifest::identifiers::{Commit, ModuleName, PackageName};
 use crate::manifest::lock_file::LockFileError;
 use crate::project::dependency::DependencyError;
@@ -88,7 +89,8 @@ pub enum ResolutionError {
         /// of packages that declares it, and the suggestion.
         details: Vec<String>,
     },
-    /// A dependency from the package index, which phase 16 adds.
+    /// A dependency from the package index, which step 16I2 adds. The index
+    /// is read first, so that its errors come before this one.
     #[error(
         "{depender} depends on {name} from the package index, which KnapSaC does not support yet"
     )]
@@ -187,6 +189,9 @@ pub enum ResolutionError {
     /// Running `git` failed, such as listing the tags of a repository.
     #[error(transparent)]
     Git(#[from] GitError),
+    /// The package index cannot be read.
+    #[error(transparent)]
+    Index(Box<IndexError>),
 }
 
 impl ResolutionError {
@@ -214,6 +219,7 @@ impl ResolutionError {
             | ResolutionError::NotInCommit { .. }
             | ResolutionError::NotInBuild { .. }
             | ResolutionError::Library(_)
+            | ResolutionError::Index(_)
             | ResolutionError::Dependency(_) => Vec::new(),
         }
     }

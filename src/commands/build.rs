@@ -15,6 +15,7 @@ use crate::build::location::{Location, indirect_uses, locations};
 use crate::build::{BuildIdentity, check_project_dir};
 use crate::cache::{Cache, Entry};
 use crate::git::Git;
+use crate::index::PackageIndex;
 use crate::manifest::configuration::Package;
 use crate::manifest::identifiers::{ExecutableName, PackageName, ProfileName};
 use crate::manifest::lock_file::LockFile;
@@ -34,6 +35,9 @@ pub struct BuildRequest<'a> {
     pub project_dir: &'a Path,
     /// The location of the central cache.
     pub cache_root: &'a Path,
+    /// The package index, which is only read if versions are chosen for a
+    /// package from it.
+    pub index: &'a PackageIndex,
     /// The `sac2c` to run.
     pub sac2c: &'a Sac2c,
     /// The targets, at least one, from
@@ -298,6 +302,7 @@ fn plan(
         request.locked,
         &git,
         &cache,
+        request.index,
         output,
     )?;
     let packages = check_modules(project_dir, &project, &lock, &git, &cache, output)?;

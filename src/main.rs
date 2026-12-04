@@ -520,11 +520,13 @@ fn run(command: Command, context: &Context) -> Result<(), knapsac::Error> {
         Command::Update(args) => {
             let project_dir = Context::project()?;
             let root = Context::cache()?;
+            let index = Context::index(&Context::settings()?);
             knapsac::commands::update::update(
                 &project_dir,
                 &args.names,
                 args.dry_run,
                 &root,
+                &index,
                 &context.output,
             )?;
             Ok(())
