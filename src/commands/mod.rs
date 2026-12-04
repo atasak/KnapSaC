@@ -7,6 +7,9 @@ mod build_test;
 pub mod cache;
 #[cfg(test)]
 mod cache_test;
+pub mod clean;
+#[cfg(test)]
+mod clean_test;
 pub mod init;
 #[cfg(test)]
 mod init_test;

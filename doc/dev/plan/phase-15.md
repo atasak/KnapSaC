@@ -198,7 +198,7 @@ installed.
   `run` can share the planning with only the executable as root. `main.rs`
   still ends `run` and `debug` in `prepare_build` with the temporary error.
 
-- [ ] 15I9: **`knapsac clean`** (10D8; after 15I2). Remove everything in the
+- [x] 15I9: **`knapsac clean`** (10D8; after 15I2). Remove everything in the
   project's `target/` except `target/build.lock`, while holding that lock, as
   the [design](../../design/command-line-interface.md#knapsac-clean) describes.
   *Done when:* tests show that `target/` is emptied but `build.lock` stays, that

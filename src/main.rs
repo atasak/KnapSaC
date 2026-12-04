@@ -88,6 +88,8 @@ enum Command {
         override_usage = "knapsac debug [<unit>] [-t <name>] [<sac2c option>…] [--profile <name>] [--jobs <n>] [--locked] [--command-only]"
     )]
     Debug(DebugArgs),
+    /// Remove the project's target/, except target/build.lock
+    Clean,
     /// Show or remove the entries of the central cache
     #[command(subcommand)]
     Cache(CacheCommand),
@@ -677,6 +679,11 @@ fn run(command: Command, context: &Context) -> Result<(), knapsac::Error> {
                 &root,
                 &context.output,
             )?;
+            Ok(())
+        }
+        Command::Clean => {
+            let project_dir = Context::project()?;
+            knapsac::commands::clean::clean(&project_dir, &context.output)?;
             Ok(())
         }
         Command::Cache(CacheCommand::List(args)) => {

@@ -465,6 +465,32 @@ Decisions:
   (`with_the_real_sac2c_the_program_finds_its_module_libraries_in_the_cache_and_in_target`
   in `tests/run.rs`) is skipped here, because no `sac2c` is in `PATH`.
 
+### 15I9: `knapsac clean`
+
+New `knapsac::commands::clean::clean`: if the project has a `target/`, it
+takes the project lock (so it waits for a build of the project, with the
+`Waiting` line), and removes every entry of `target/` except `build.lock`,
+without following symbolic links; then it prints
+`Removed <n> files, <size>` (size as in `knapsac cache`, through
+`commands::cache::format_size`) and returns `Removed { files, bytes }`. The
+cache is not opened. `main.rs` has the command `clean`, between `debug` and
+`cache`, with no options of its own.
+
+What to check: `src/commands/clean.rs` against *`knapsac clean`* in
+`command-line-interface.md`; the tests in `src/commands/clean_test.rs` and
+`tests/clean.rs`.
+
+Decisions:
+
+- Small: without `target/` it checks for it first and does not take the
+  project lock, because the lock would create `target/`; it then prints
+  `Removed 0 files, 0 B`, as the design says that it prints what it removed.
+- Small: directories are not counted as files; a symbolic link counts as a
+  file, with the size of the link itself. A `target/` without `build.lock`
+  gets one from the lock and keeps it.
+- Small: the help line is `Remove the project's target/, except
+  target/build.lock`.
+
 ## Review findings
 
 Findings from the current design check or full review.
