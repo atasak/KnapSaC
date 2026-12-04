@@ -16,6 +16,11 @@ fn parse(text: &str) -> Result<Configuration, ConfigurationError> {
     Configuration::parse(text, Path::new(PATH))
 }
 
+/// A valid version requirement.
+fn req(text: &str) -> semver::VersionReq {
+    semver::VersionReq::parse(text).unwrap()
+}
+
 /// The package of a file that must be valid.
 fn package(text: &str) -> crate::manifest::configuration::Package {
     parse(text)
@@ -111,13 +116,13 @@ utils = { relative-path = "../utils" }
     assert_eq!(
         package.dependencies[&name("fft")],
         Dependency::Index {
-            version: "0.3".to_string()
+            version: req("0.3")
         }
     );
     match &package.dependencies[&name("blas")] {
         Dependency::Git { url, reference } => {
             assert_eq!(url.as_str(), "https://gitlab.com/sac/numerics.git");
-            assert_eq!(*reference, GitReference::Version("1.2".to_string()));
+            assert_eq!(*reference, GitReference::Version(req("1.2")));
         }
         other => panic!("{other:?}"),
     }
@@ -214,14 +219,14 @@ sac2c = ["-check", "c", "-cppI", "include"]
 #[test]
 fn the_dependencies_of_the_design_are_read() {
     let index = Dependency::Index {
-        version: "0.3".to_string(),
+        version: req("0.3"),
     };
     assert_eq!(dependency("\"0.3\""), index);
     assert_eq!(dependency("{ version = \"0.3\" }"), index);
     match dependency("{ git = \"https://gitlab.com/x/fft.git\", version = \"0.3\" }") {
         Dependency::Git { url, reference } => {
             assert_eq!(url.as_str(), "https://gitlab.com/x/fft.git");
-            assert_eq!(reference, GitReference::Version("0.3".to_string()));
+            assert_eq!(reference, GitReference::Version(req("0.3")));
         }
         other => panic!("{other:?}"),
     }
@@ -271,7 +276,7 @@ fn a_dependency_can_be_a_table_of_its_own() {
     ));
     assert!(matches!(
         &package.dependencies[&name("fft")],
-        Dependency::Git { reference: GitReference::Version(version), .. } if version == "0.3"
+        Dependency::Git { reference: GitReference::Version(version), .. } if *version == req("0.3")
     ));
 }
 
@@ -301,9 +306,7 @@ fn other_forms_of_the_same_toml_are_read() {
     assert_eq!(package.profiles.len(), 1);
     assert_eq!(
         package.dependencies[&name("fft")],
-        Dependency::Index {
-            version: "1".to_string()
-        }
+        Dependency::Index { version: req("1") }
     );
 }
 
@@ -1086,4 +1089,43 @@ proptest! {
     ) {
         let _ = parse(&pieces.concat());
     }
+}
+
+#[test]
+fn a_requirement_that_is_not_valid_is_an_error_with_its_line() {
+    let cases = [
+        ("\"one\"", "dependencies.d", "one"),
+        ("{ version = \"1.x.y\" }", "dependencies.d.version", "1.x.y"),
+        (
+            "{ git = \"/srv/fft\", version = \">=1 <2\" }",
+            "dependencies.d.version",
+            ">=1 <2",
+        ),
+    ];
+    for (value, field, requirement) in cases {
+        match invalid_dependency(value, field) {
+            Problem::Requirement {
+                requirement: found,
+                reason,
+            } => {
+                assert_eq!(found, requirement);
+                assert_eq!(
+                    reason,
+                    semver::VersionReq::parse(requirement)
+                        .unwrap_err()
+                        .to_string()
+                );
+            }
+            other => panic!("{value}: {other:?}"),
+        }
+    }
+    let error = parse(&with_executable("[dependencies]\nfft = \"one\"\n")).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "`/project/KnapSaC.toml`, line 9: invalid `dependencies.fft`"
+    );
+    assert_eq!(
+        std::error::Error::source(&error).unwrap().to_string(),
+        "`one` is not a valid version requirement: unexpected character 'o' while parsing major version number"
+    );
 }

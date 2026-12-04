@@ -696,16 +696,30 @@ fn a_dependency_from_the_index_is_an_error() {
 }
 
 #[test]
-fn a_requirement_that_is_not_valid_is_an_error() {
+fn a_release_with_a_requirement_that_is_not_valid_is_skipped_with_its_warning() {
     let setup = Setup::new();
-    let fft = remote(&setup.dir, "fft");
-    let error = setup
-        .choose(&[requires("fft", &fft, "one")], None)
-        .unwrap_err();
-    let ResolutionError::Requirement { requirement, .. } = &error else {
-        panic!("not the error for a requirement: {error:?}");
-    };
-    assert_eq!(requirement, "one");
+    let (fft, blas) = (remote(&setup.dir, "fft"), remote(&setup.dir, "blas"));
+    release(&setup.dir, &fft, "fft", "0.3.4", &[]);
+    release(
+        &setup.dir,
+        &fft,
+        "fft",
+        "0.3.5",
+        &[requires("blas", &blas, "one")],
+    );
+    let lock = setup.choose(&[requires("fft", &fft, "0.3")], None).unwrap();
+    assert_eq!(locked_version(&lock, "fft"), "0.3.4");
+    let text = setup.buffer.text();
+    let start = format!(
+        "warning: skipping v0.3.5 of {}: the root KnapSaC.toml is not valid: ",
+        fft.display()
+    );
+    assert!(text.starts_with(&start), "{text}");
+    assert!(
+        text.contains("line 8: invalid `dependencies.blas.version`: `one` is not a valid version requirement: "),
+        "{text}"
+    );
+    assert_eq!(text.lines().count(), 1, "{text}");
 }
 
 /// Packages in memory, for the property test: the dependencies of each

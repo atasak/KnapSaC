@@ -99,19 +99,6 @@ pub enum ResolutionError {
         /// The dependency.
         name: PackageName,
     },
-    /// A version requirement is not valid.
-    #[error("{depender} requires {name} `{requirement}`, which is not a valid version requirement")]
-    Requirement {
-        /// The package that has the requirement, with its version if it
-        /// has one.
-        depender: String,
-        /// The dependency.
-        name: PackageName,
-        /// The requirement as it is written.
-        requirement: String,
-        /// What is wrong with it.
-        source: Box<semver::Error>,
-    },
     /// The commit of a dependency on a branch or a commit does not contain
     /// the package, or its `KnapSaC.toml` is not valid.
     #[error("{url} at {commit} does not give the package {name}: {reason}")]
@@ -224,7 +211,6 @@ impl ResolutionError {
             ResolutionError::Cache(error) => error.details(),
             ResolutionError::Git(error) => error.details(),
             ResolutionError::IndexNotSupported { .. }
-            | ResolutionError::Requirement { .. }
             | ResolutionError::NotInCommit { .. }
             | ResolutionError::NotInBuild { .. }
             | ResolutionError::Library(_)

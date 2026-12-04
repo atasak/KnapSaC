@@ -283,8 +283,9 @@ impl Repositories for GitRepositories<'_> {
 /// No choice is [`ResolutionError::Conflict`], with the report of the
 /// design, or [`ResolutionError::NoKnownVersion`] if a requirement has no
 /// known version that was not skipped. With [`Keep::AllBut`], a conflict
-/// leaves out the requirements on kept packages, and ends with the command
-/// that also chooses the kept packages in it again. Two sources for one name
+/// leaves out the requirements on kept packages, except those that exclude
+/// the kept version, and ends with the command that also chooses the kept
+/// packages in it again. Two sources for one name
 /// in the result [`ResolutionError::TwoSources`]. A dependency from the
 /// package index is [`ResolutionError::IndexNotSupported`].
 ///
@@ -570,18 +571,7 @@ impl<R: Repositories> Provider<'_, R> {
         name: &PackageName,
         dependency: &Dependency,
     ) -> Result<(PackageId, VersionSet), ResolutionError> {
-        let requirement =
-            match requirement_text(dependency) {
-                Some(text) => Some(VersionReq::parse(text).map_err(|source| {
-                    ResolutionError::Requirement {
-                        depender: self.describe(depender, version),
-                        name: name.clone(),
-                        requirement: text.to_string(),
-                        source: Box::new(source),
-                    }
-                })?),
-                None => None,
-            };
+        let requirement = requirement_of(dependency);
         let is_project = depender.source == PackageSource::Project;
         let target = if *name == self.project.name {
             PackageId {
@@ -940,10 +930,10 @@ impl<R: Repositories> Provider<'_, R> {
             .map_or_else(|| root.name.clone(), |package| package.name.clone());
         let mut details: Vec<String> = Vec::new();
         // A kept package's only version is no requirement, so it is only
-        // named in the conclusion.
+        // named in the conclusion, unless the requirement excludes it.
         for requirement in requirements
             .iter()
-            .filter(|r| self.pinned(&r.target).is_none())
+            .filter(|r| self.pinned(&r.target).is_none() || self.excludes_kept(r))
         {
             let (depender, plural) = self.depender_text(requirement);
             let verb = if plural { "depend" } else { "depends" };
@@ -1162,11 +1152,21 @@ impl<R: Repositories> Provider<'_, R> {
         })
     }
 
+    /// Whether `requirement` is on a kept package and excludes its only
+    /// version.
+    fn excludes_kept(&self, requirement: &Requirement) -> bool {
+        self.pinned(&requirement.target)
+            .is_some_and(|pinned| !requirement.target_set.contains(&pinned))
+    }
+
     /// The package that a requirement is on, with the requirement, such as
-    /// `fft ^0.3`, or only the name for every version.
+    /// `fft ^0.3`, or only the name for every version. A requirement on a
+    /// kept package gives its only version, unless it excludes that version.
     fn target_text(&self, requirement: &Requirement) -> String {
         let target = &requirement.target;
-        if let Some(pinned) = self.pinned(target) {
+        if let Some(pinned) = self.pinned(target)
+            && requirement.target_set.contains(&pinned)
+        {
             return format!("{} {pinned}", target.name);
         }
         if requirement.target_set == Ranges::full() || !target.has_versions() {
@@ -1358,7 +1358,7 @@ fn and_list(items: &[String]) -> String {
 }
 
 /// The version requirement of a dependency, if it has one.
-pub(super) fn requirement_text(dependency: &Dependency) -> Option<&str> {
+pub(super) fn requirement_of(dependency: &Dependency) -> Option<&VersionReq> {
     match dependency {
         Dependency::Index { version }
         | Dependency::Git {

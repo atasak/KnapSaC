@@ -480,6 +480,32 @@ fn a_setting_that_cannot_be_part_of_a_path_is_refused() {
 }
 
 #[test]
+fn a_setting_with_a_line_break_or_another_control_character_is_refused() {
+    for value in ["seq\nmt_pth", "seq\r", "a\tb", "seq\n"] {
+        let dir = TestDir::new();
+        let work = dir.join("work");
+        let sac2c = Sac2c::new(dir.sac2c(&with(settings("", ""), "SBI", value)), None);
+        let error = sac2c.setting(&seq(), "SBI", &work).unwrap_err();
+        assert!(
+            matches!(&error, Sac2cError::ControlCharacter { value: given, .. } if given == value),
+            "{value:?}: {error:?}"
+        );
+        assert!(!file_access::exists(&work).unwrap());
+    }
+    let dir = TestDir::new();
+    let sac2c = Sac2c::new(
+        dir.sac2c(&with(settings("", ""), "SBI", "seq\nmt_pth")),
+        None,
+    );
+    let error = sac2c.found_modules(&seq(), &dir.join("work")).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "sac2c -t seq -C SBI gives \"seq\\nmt_pth\", which contains a line break or another control character"
+    );
+    assert!(error.details().is_empty());
+}
+
+#[test]
 fn each_call_runs_in_an_empty_directory_that_is_removed_afterwards() {
     let dir = TestDir::new();
     let work = dir.join("work");

@@ -445,6 +445,51 @@ for a name, the conflict on standard error, `target/` with only
 the property tests implements `check_locked_tag` as unreachable. No tests
 were removed.
 
+### 14I10: fixes from the full review
+
+What it did:
+
+- R1: `Dependency::Index::version` and `GitReference::Version` hold a
+  `semver::VersionReq`, checked when `KnapSaC.toml` is read. An invalid one
+  is `ConfigurationError::Invalid` with its line and field (such as
+  `dependencies.fft.version`) and the new `Problem::Requirement`:
+  `` `one` is not a valid version requirement: <semver's reason> ``. So a
+  release with one is skipped with the existing warning for an invalid
+  `KnapSaC.toml`, and `ResolutionError::Requirement` is gone.
+  `choice::requirement_text` is now `requirement_of` and returns the
+  `VersionReq`. Messages are unchanged, because they already printed the
+  parsed requirement.
+- R3: with `knapsac update <name>`, a requirement on a kept package that
+  excludes its locked version keeps its line in the conflict report, with
+  the requirement (`matrix depends on fft ^2`), and the conclusion uses it
+  too (`So matrix cannot use fft ^2.`, before: `fft 1.0.0` and no line).
+- R5: `sac2c`'s source confirms the format: `RSCprintConfigEntry` prints a
+  string setting with `printf ("%s\n", ...)`, without quoting. `Sac2c::setting`
+  removes that one `\n` and refuses a value with any control character
+  (`char::is_control`, so also `\r` and a tab) with the new
+  `Sac2cError::ControlCharacter`.
+
+Small decisions:
+
+- The texts, which the design does not give:
+  `` `one` is not a valid version requirement: unexpected character 'o' while parsing major version number ``
+  (the reason of the field's error), and
+  `sac2c -t seq -C SBI gives "seq\nmt_pth", which contains a line break or another control character`.
+- `Sac2c::setting` no longer removes a `\r` before the final `\n`, since
+  `sac2c` never prints one; such a value is now refused.
+
+What to check: the new tests
+`a_requirement_that_is_not_valid_is_an_error_with_its_line`
+(`configuration_test.rs`),
+`a_release_with_a_requirement_that_is_not_valid_is_skipped_with_its_warning`
+(`choice_test.rs`, which replaces the removed
+`a_requirement_that_is_not_valid_is_an_error`),
+`update_with_names_reports_the_requirement_that_excludes_a_kept_version`
+(`locking_test.rs`) and
+`a_setting_with_a_line_break_or_another_control_character_is_refused`
+(`sac2c_test.rs`). Changed tests: the expected dependencies in
+`configuration_test.rs` are `VersionReq`s instead of strings.
+
 ## Review findings
 
 Findings from the current design check or full review.

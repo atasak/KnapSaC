@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
+use semver::VersionReq;
 use toml_edit::{Document, Item, Key, Table, TableLike, Value};
 
 use crate::file_access::{self, FileAccessError};
@@ -87,7 +88,7 @@ pub enum Dependency {
     /// A package from the package index.
     Index {
         /// The version requirement, which version resolution checks.
-        version: String,
+        version: VersionReq,
     },
     /// A package from a Git repository.
     Git {
@@ -108,7 +109,7 @@ pub enum Dependency {
 pub enum GitReference {
     /// The versions that fit this requirement, which version resolution
     /// checks.
-    Version(String),
+    Version(VersionReq),
     /// The newest commit of a branch.
     Branch(RefName),
     /// One commit.
@@ -335,6 +336,14 @@ pub enum Problem {
     /// A Git dependency without `version`, `branch` or `rev`.
     #[error("a dependency from Git needs one of `version`, `branch` and `rev`")]
     NoGitReference,
+    /// A `version` that is not a valid version requirement.
+    #[error("`{requirement}` is not a valid version requirement: {reason}")]
+    Requirement {
+        /// The requirement as it is written.
+        requirement: String,
+        /// What is wrong with it.
+        reason: String,
+    },
 }
 
 /// The fields of each table. The tables `[packages]`, `[profile]` and
@@ -805,9 +814,9 @@ impl Reader<'_> {
     }
 
     fn dependency(&self, field: &Field<'_>) -> Result<Dependency, ConfigurationError> {
-        if let Some(version) = field.node.as_str() {
+        if field.node.as_str().is_some() {
             return Ok(Dependency::Index {
-                version: version.to_string(),
+                version: self.requirement(field)?,
             });
         }
         if field.node.as_table_like().is_none() {
@@ -838,16 +847,14 @@ impl Reader<'_> {
                     ));
                 };
                 Ok(Dependency::Index {
-                    version: self.string(version)?.to_string(),
+                    version: self.requirement(version)?,
                 })
             }
             Some(("git", url_field)) => {
                 let url = GitUrl::new(self.string(url_field)?)
                     .map_err(|error| self.field_error(url_field, error))?;
                 let reference = match self.only_one([&version, &branch, &rev])? {
-                    Some(("version", field)) => {
-                        GitReference::Version(self.string(field)?.to_string())
-                    }
+                    Some(("version", field)) => GitReference::Version(self.requirement(field)?),
                     Some(("branch", field)) => GitReference::Branch(
                         RefName::new(self.string(field)?)
                             .map_err(|error| self.field_error(field, error))?,
@@ -876,6 +883,20 @@ impl Reader<'_> {
                 })
             }
         }
+    }
+
+    /// A `version`, which must be a valid version requirement.
+    fn requirement(&self, field: &Field<'_>) -> Result<VersionReq, ConfigurationError> {
+        let text = self.string(field)?;
+        VersionReq::parse(text).map_err(|error| {
+            self.field_error(
+                field,
+                Problem::Requirement {
+                    requirement: text.to_string(),
+                    reason: error.to_string(),
+                },
+            )
+        })
     }
 
     /// The one field of `choices` that is given, if any, or an error for the

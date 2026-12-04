@@ -12,10 +12,8 @@
 use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 
-use semver::VersionReq;
-
 use super::ResolutionError;
-use super::choice::{Keep, choose_versions, normalize, requirement_text};
+use super::choice::{Keep, choose_versions, normalize, requirement_of};
 use super::modules::describe;
 use crate::cache::keys::normalized_url;
 use crate::cache::package::Lookup;
@@ -380,21 +378,14 @@ impl FitCheck<'_> {
         if !fits {
             return Ok(other_source());
         }
-        let (Some(text), PackageKind::Repository(repository)) =
-            (requirement_text(dependency), &entry.kind)
+        let (Some(requirement), PackageKind::Repository(repository)) =
+            (requirement_of(dependency), &entry.kind)
         else {
             return Ok(None);
         };
         let Reference::Version { version, .. } = &repository.reference else {
             return Ok(None);
         };
-        let requirement =
-            VersionReq::parse(text).map_err(|source| ResolutionError::Requirement {
-                depender: depender.clone(),
-                name: name.clone(),
-                requirement: text.to_string(),
-                source: Box::new(source),
-            })?;
         if requirement.matches(version) {
             Ok(None)
         } else {

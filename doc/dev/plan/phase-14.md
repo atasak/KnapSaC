@@ -223,7 +223,7 @@ for PubGrub, which 14D1 makes.
   and the order within the areas in *The modules*: `sac2c` and the cache
   before `resolution`, building after them (R10). *Done when:* the pages
   describe these, and 14I10 and 14I11 match them.
-- [ ] 14I10: **Fixes from the full review** (10D5, 14D2; after 14I9). A `version`
+- [x] 14I10: **Fixes from the full review** (10D5, 14D2; after 14I9). A `version`
   requirement is checked when `KnapSaC.toml` is read, with its line and field,
   and kept as a `VersionReq`, so a release with an invalid one is skipped with
   its warning and `ResolutionError::Requirement` goes away (R1). The report of

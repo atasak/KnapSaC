@@ -98,6 +98,15 @@ pub enum Sac2cError {
         /// The value, without the line break at the end.
         value: String,
     },
+    /// A setting of `sac2c -C` contains a line break or another control
+    /// character, so that its end cannot be told from `sac2c`'s output.
+    #[error("{command} gives {value:?}, which contains a line break or another control character")]
+    ControlCharacter {
+        /// The command with its arguments, such as `sac2c -t seq -C SBI`.
+        command: String,
+        /// The output, without the line break at the end.
+        value: String,
+    },
     /// Creating, listing or removing a directory failed, or restricted file
     /// access refused it.
     #[error(transparent)]
@@ -119,6 +128,7 @@ impl Sac2cError {
             | Sac2cError::Start { .. }
             | Sac2cError::NotUtf8 { .. }
             | Sac2cError::Setting { .. }
+            | Sac2cError::ControlCharacter { .. }
             | Sac2cError::FileAccess(_) => Vec::new(),
         }
     }
@@ -246,6 +256,12 @@ impl Sac2c {
     /// The setting `name` of `sac2c -t <target> -C <name>`, without the line
     /// break at the end, run in the empty directory `work_dir` as with
     /// [`Sac2c::run`].
+    ///
+    /// `sac2c` prints the value followed by one `\n`, without quoting it
+    /// (`RSCprintConfigEntry` in `src/libsac2c/global/resource.c` of
+    /// `sac2c`). A value with a line break could therefore not be told from
+    /// other output, so a value with a line break or another control
+    /// character is [`Sac2cError::ControlCharacter`].
     pub fn setting(
         &self,
         target: &Target,
@@ -274,9 +290,9 @@ impl Sac2c {
         })?;
         if value.ends_with('\n') {
             value.pop();
-            if value.ends_with('\r') {
-                value.pop();
-            }
+        }
+        if value.chars().any(char::is_control) {
+            return Err(Sac2cError::ControlCharacter { command, value });
         }
         Ok(value)
     }

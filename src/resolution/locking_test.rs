@@ -629,6 +629,36 @@ fn update_with_names_gives_the_conflict_with_the_command_that_changes_the_locked
 }
 
 #[test]
+fn update_with_names_reports_the_requirement_that_excludes_a_kept_version() {
+    let setup = Setup::new();
+    let (blas, fft) = (remote(&setup.dir, "blas"), remote(&setup.dir, "fft"));
+    release(&setup.dir, &blas, "blas", "1.0.0", &[]);
+    release(&setup.dir, &fft, "fft", "1.0.0", &[]);
+    release(&setup.dir, &fft, "fft", "2.0.0", &[]);
+    let before = [requires("blas", &blas, "1"), requires("fft", &fft, "1")];
+    setup.update(&before, &[]).unwrap();
+    let text = setup.lock_text();
+    setup.messages();
+
+    let after = [requires("blas", &blas, "1"), requires("fft", &fft, "^2")];
+    let error = setup.update(&after, &["blas"]).unwrap_err();
+    assert!(
+        matches!(error, ResolutionError::Conflict { .. }),
+        "{error:?}"
+    );
+    assert_eq!(error.to_string(), "no version of fft fits all requirements");
+    assert_eq!(
+        error.details(),
+        [
+            "matrix depends on fft ^2",
+            "So matrix cannot use fft ^2.",
+            "To change these too, run `knapsac update blas fft`.",
+        ]
+    );
+    assert_eq!(setup.lock_text(), text);
+}
+
+#[test]
 fn update_of_a_name_that_is_not_in_the_build_is_an_error() {
     let setup = Setup::new();
     let fft = remote(&setup.dir, "fft");
