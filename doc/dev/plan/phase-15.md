@@ -65,12 +65,6 @@ installed.
   an empty directory that is removed afterwards, and that a project directory
   with a space is refused, and that a target name such as `../x`, `a/b` or
   one of 65 characters is refused, from `-t` and from the settings file.
-  From 15I7: `knapsac::sac2c::command_line::split` gives the targets of `-t`
-  as written, without checks or a count, and `release_warning` the warning
-  for the output of `sac2c -V`, which this step prints once per command.
-  `build_options` gives the options of a build, with the profile's first;
-  `knapsac build`, `run` and `debug` end with a temporary error after the
-  checks, which 15I2, 15I3 and 15I8 replace.
 - [x] 15I5: **The module graph** (10D6, 10D18, 10D19, 10D20; after 15I4, 13I3). Find the modules
   that each file uses with `sac2c -t <target> <options> -M`, without the
   output-only options, starting at the
@@ -117,10 +111,6 @@ installed.
   run at once and a module waits for those that it uses, that another target or
   option gives another entry, and that two processes that need the same module
   build it once.
-  From 15I5: `knapsac::build::graph::module_graph` gives the checked graph
-  from the roots, such as `project_units`, and keeps the `-M` result of a
-  module in `target/` in its fingerprint's file with `identity`, `source` and
-  `uses`; the fingerprint itself is still to be added to that file.
   The step is split into two parts, because the contents of `build.toml`, a
   format in the cache, need a decision:
   - [x] 15I10: **Building modules in the cache** (10D4, 10D6, 10D20; after
@@ -164,13 +154,6 @@ installed.
   `sac2c`, a test shows that the program uses the
   dependencies' modules and not other modules with the same name in the
   directory where KnapSaC is run.
-  From 15I10: `knapsac::build::compile::locations` gives where each module of
-  a graph is built, with the build key and entry of each module in the cache,
-  `build_in_cache` builds those, and `indirect_uses` gives the modules for
-  `-T` and `-L` in their order. `run_jobs`, visible only in `build`, runs jobs in the order
-  of their dependencies, up to `--jobs` at once, and can take the modules in
-  `target/` and the executables too, so that all builds share one limit;
-  `Settings::jobs` gives the number. Nothing prints `Compiling` lines yet.
 - [x] 15I3: **`knapsac run`** (10D6, 10D9, 10D12; after 15I2). Build only what one
   executable needs, with its profile unless `--profile` is given, and run it in
   the current directory with the arguments after `--`. Choose the executable by
@@ -188,15 +171,6 @@ installed.
   not wait for it; and with the real `sac2c`, that the
   program finds the module libraries of its dependencies in the cache and in
   `target/`.
-  From 12I4: KnapSaC has no handler for Ctrl-C yet, so the signal stops it and
-  a shell shows 130 with nothing printed. Waiting for the program needs a
-  handler, which needs `libc` or a crate such as `ctrlc`; this step decides
-  the dependency.
-  From 15I2: `knapsac::commands::build::build` plans one build per target and
-  profile from `project_units`, makes the graphs and locations, and builds
-  with `build::compile::build_all`, which takes the roots of each build, so
-  `run` can share the planning with only the executable as root. `main.rs`
-  still ends `run` and `debug` in `prepare_build` with the temporary error.
 
 - [x] 15I9: **`knapsac clean`** (10D8; after 15I2). Remove everything in the
   project's `target/` except `target/build.lock`, while holding that lock, as
@@ -223,18 +197,10 @@ installed.
   call without running it, that nothing is recorded as built, that a build of
   the project waits until the call of `sac2c` ends, and that
   KnapSaC exits with `sac2c`'s exit code.
-  From 15I3: `commands::build::build_units` builds the library with
-  `Executables::All` or `Executables::One`, keeps both locks in `Built`, and
-  gives the program and its build entries for `One`; `debug` can extend it
-  with its own roots and `CommandKind::Debug`. `main.rs` still ends `debug`
-  in `prepare_build` with the temporary error. The Ctrl-C handler of
-  `knapsac run` is `keep_running_on_ctrl_c` in `commands::run`, and
-  `Ran::exit` gives the exit code and message for a signal, which `debug`
-  needs for `sac2c` too.
 
 - [x] **Full review** (*Procedures* in doc/dev/claude.md).
 
-- [ ] 15I12: **Fixes from the full review** (after 15I8, 15I9). The findings
+- [x] 15I12: **Fixes from the full review** (after 15I8, 15I9). The findings
   R1 to R8, R10 to R13 and R15 to R18 of the full review, in this order:
   - *R15:* split `TREE_OUTPUTDIR` on `:` as `TREEPATH`, first in the search
     order, and say so in *The search order* in `sac-compiler-integration.md`.

@@ -574,8 +574,33 @@ fn a_profile_is_checked_like_the_command_line() {
             command: CommandKind::Run
         })
     );
-    assert!(profile_result(r#"["-b", "3"]"#, CommandKind::Debug, false).is_ok());
     assert!(profile_result(r#"["-d", "nocleanup"]"#, CommandKind::Build, true).is_ok());
+    // `knapsac debug` builds what the unit uses as `knapsac build` does,
+    // without `--debug`.
+    let error = profile_result(r#"["-b", "3"]"#, CommandKind::Debug, false).unwrap_err();
+    assert_eq!(
+        error,
+        in_release(OptionError::Refused {
+            option: "-b".to_string(),
+            class: OptionClass::StopsBuild,
+            command: CommandKind::Build
+        })
+    );
+    let error = profile_result(r#"["-d", "nocleanup"]"#, CommandKind::Debug, true).unwrap_err();
+    assert_eq!(
+        error,
+        in_release(OptionError::DebugInProfile {
+            option: "-d".to_string()
+        })
+    );
+    assert_eq!(
+        error.to_string(),
+        "[profile.release] in KnapSaC.toml: -d exists only in a debug build of sac2c, so knapsac debug does not accept it in a profile: what the unit uses is built as knapsac build builds it, without --debug"
+    );
+    assert_eq!(
+        error.details(),
+        ["To pass it only to the call on the unit, use `knapsac debug <unit> -d …`."]
+    );
     let error = profile_result(r#"["-O"]"#, CommandKind::Build, false).unwrap_err();
     assert_eq!(
         error,

@@ -171,7 +171,7 @@ fn package_and_module_is_a_module_of_any_package_of_the_build() {
     assert_eq!(error.to_string(), "package `fft` has no module `Plot`");
     assert_eq!(error.details(), ["Its modules are: Fft, Twiddle"]);
     let error = choose(&project, &packages, Some("blas/Blas")).unwrap_err();
-    assert_eq!(error.to_string(), "the build has no package `blas`");
+    assert_eq!(error.to_string(), "the project uses no package `blas`");
     assert!(error.details().is_empty());
     let error = choose(&project, &packages, Some("exec/solve")).unwrap_err();
     assert_eq!(error.to_string(), "the project has no executable `solve`");

@@ -108,8 +108,8 @@ pub enum DebugError {
         /// The line that lists the project's executables.
         details: Vec<String>,
     },
-    /// The build has no package with the name of `<package>/<Module>`.
-    #[error("the build has no package `{name}`")]
+    /// The project uses no package with the name of `<package>/<Module>`.
+    #[error("the project uses no package `{name}`")]
     UnknownPackage {
         /// The name.
         name: PackageName,

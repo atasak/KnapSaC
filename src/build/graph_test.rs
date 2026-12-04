@@ -151,9 +151,15 @@ impl Setup {
             .options;
         let target = Target::new("seq").unwrap();
         let work = self.dir.join("work");
-        let version = self.sac2c.version(&work).unwrap();
-        let configuration = self.sac2c.configuration(&target, &work).unwrap();
-        let found = self.sac2c.found_modules(&target, &work).unwrap();
+        let version = self.sac2c.version(&work, &no_output()).unwrap();
+        let configuration = self
+            .sac2c
+            .configuration(&target, &work, &no_output())
+            .unwrap();
+        let found = self
+            .sac2c
+            .found_modules(&target, &work, &no_output())
+            .unwrap();
         let identity = BuildIdentity::new(&target, &options, &version, &configuration, &found);
         let build_dir = self.build_dir();
         let inputs = GraphInputs {

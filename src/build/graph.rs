@@ -520,7 +520,7 @@ impl Scanner<'_> {
     fn scan(&self, file: &Path, work_dir: &Path) -> Result<Scan, BuildError> {
         let arguments = self.arguments(file);
         let words: Vec<&OsStr> = arguments.iter().map(OsString::as_os_str).collect();
-        let result = self.sac2c.run(&words, work_dir)?;
+        let result = self.sac2c.run(&words, work_dir, self.output)?;
         let mut output = String::from_utf8_lossy(&result.stdout).into_owned();
         output.push_str(&String::from_utf8_lossy(&result.stderr));
         match result.status.code() {

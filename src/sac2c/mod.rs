@@ -86,7 +86,7 @@ pub enum Sac2cError {
     },
     /// A call of `sac2c` failed. What it wrote is not in the message, but in
     /// the [details](Sac2cError::details).
-    #[error("`{command}` failed ({status})")]
+    #[error("`{command}` {}", ended(*status))]
     Failed {
         /// The command with its arguments.
         command: String,
@@ -245,12 +245,17 @@ impl Sac2c {
     /// absolute.
     ///
     /// The result is what `sac2c` returned, also if it failed: the caller
-    /// checks its exit status.
+    /// checks its exit status. With `--verbose`, `output` gets the call.
     ///
     /// # Panics
     ///
     /// If `work_dir` is not absolute, which would be a bug in KnapSaC.
-    pub fn run(&self, args: &[&OsStr], work_dir: &Path) -> Result<process::Output, Sac2cError> {
+    pub fn run(
+        &self,
+        args: &[&OsStr],
+        work_dir: &Path,
+        output: &Output,
+    ) -> Result<process::Output, Sac2cError> {
         assert!(
             work_dir.is_absolute(),
             "the directory for sac2c is not absolute: {}",
@@ -266,6 +271,7 @@ impl Sac2c {
             Some(value) => command.env("SAC_TREE_PATH", value),
             None => command.env_remove("SAC_TREE_PATH"),
         };
+        output.running(&command);
         let result = command.output();
         file_access::remove_dir_all(work_dir)?;
         result.map_err(|source| Sac2cError::Start {
@@ -279,7 +285,8 @@ impl Sac2c {
     /// `doc/design/building-and-running.md`). Unlike [`Sac2c::run`], `dir`
     /// is the caller's: it must exist, and is kept afterwards.
     ///
-    /// The result is how `sac2c` ended, also if it failed.
+    /// The result is how `sac2c` ended, also if it failed. The caller prints
+    /// the call, also without `--verbose`.
     ///
     /// # Panics
     ///
@@ -340,8 +347,13 @@ impl Sac2c {
     /// The standard output of `sac2c` with `args`, run in the empty directory
     /// `work_dir` as with [`Sac2c::run`], or [`Sac2cError::Failed`] with what
     /// it wrote if it fails.
-    fn standard_output(&self, args: &[&OsStr], work_dir: &Path) -> Result<Vec<u8>, Sac2cError> {
-        let output = self.run(args, work_dir)?;
+    fn standard_output(
+        &self,
+        args: &[&OsStr],
+        work_dir: &Path,
+        messages: &Output,
+    ) -> Result<Vec<u8>, Sac2cError> {
+        let output = self.run(args, work_dir, messages)?;
         if !output.status.success() {
             let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
             text.push_str(&String::from_utf8_lossy(&output.stderr));
@@ -359,9 +371,9 @@ impl Sac2c {
     /// (see "Build keys" in `doc/design/building-and-running.md`), and its
     /// first line
     /// gives the [warning for another release](command_line::release_warning).
-    pub fn version(&self, work_dir: &Path) -> Result<String, Sac2cError> {
+    pub fn version(&self, work_dir: &Path, messages: &Output) -> Result<String, Sac2cError> {
         let args = [OsStr::new("-V")];
-        let output = self.standard_output(&args, work_dir)?;
+        let output = self.standard_output(&args, work_dir, messages)?;
         String::from_utf8(output).map_err(|_| Sac2cError::NotUtf8 {
             command: describe(&args),
         })
@@ -371,13 +383,18 @@ impl Sac2c {
     /// target, such as the C compiler and its flags and the search paths,
     /// run in the empty directory `work_dir` as with [`Sac2c::run`]. Its
     /// SHA-256 is part of the build identity.
-    pub fn configuration(&self, target: &Target, work_dir: &Path) -> Result<Vec<u8>, Sac2cError> {
+    pub fn configuration(
+        &self,
+        target: &Target,
+        work_dir: &Path,
+        messages: &Output,
+    ) -> Result<Vec<u8>, Sac2cError> {
         let args = [
             OsStr::new("-t"),
             OsStr::new(target.as_str()),
             OsStr::new("-prsc"),
         ];
-        self.standard_output(&args, work_dir)
+        self.standard_output(&args, work_dir, messages)
     }
 
     /// The setting `name` of `sac2c -t <target> -C <name>`, without the line
@@ -394,6 +411,7 @@ impl Sac2c {
         target: &Target,
         name: &str,
         work_dir: &Path,
+        messages: &Output,
     ) -> Result<String, Sac2cError> {
         let args = [
             OsStr::new("-t"),
@@ -401,7 +419,7 @@ impl Sac2c {
             OsStr::new("-C"),
             OsStr::new(name),
         ];
-        let output = self.standard_output(&args, work_dir)?;
+        let output = self.standard_output(&args, work_dir, messages)?;
         let command = describe(&args);
         let mut value = String::from_utf8(output).map_err(|_| Sac2cError::NotUtf8 {
             command: command.clone(),
@@ -423,8 +441,9 @@ impl Sac2c {
         name: &str,
         may_be_empty: bool,
         work_dir: &Path,
+        messages: &Output,
     ) -> Result<String, Sac2cError> {
-        let value = self.setting(target, name, work_dir)?;
+        let value = self.setting(target, name, work_dir, messages)?;
         if value.contains('/') || value == ".." || (value.is_empty() && !may_be_empty) {
             let args = ["-t", target.as_str(), "-C", name].map(OsStr::new);
             return Err(Sac2cError::Setting {
@@ -441,7 +460,8 @@ impl Sac2c {
     /// Each call of `sac2c` runs in the empty directory `work_dir`, as with
     /// [`Sac2c::run`].
     ///
-    /// `TREEPATH` and `SAC_TREE_PATH` are split on `:`. Empty and relative
+    /// `TREE_OUTPUTDIR`, `TREEPATH` and `SAC_TREE_PATH` are split on `:`, as
+    /// `sac2c` adds them to its search path as text. Empty and relative
     /// entries are left out, because they find nothing in an empty
     /// directory, and so is a directory that does not exist. The directories
     /// are listed through [`list_dir`], which also reads outside the test
@@ -450,7 +470,7 @@ impl Sac2c {
     /// ```
     /// use knapsac::manifest::identifiers::ModuleName;
     /// use knapsac::sac2c::{FoundModule, Sac2c, Target};
-    /// use knapsac::testing::TestDir;
+    /// use knapsac::testing::{TestDir, no_output};
     ///
     /// let dir = TestDir::new();
     /// let trees = dir.dir("lib").join("tree/host/seq");
@@ -467,7 +487,9 @@ impl Sac2c {
     /// ]);
     /// let sac2c = Sac2c::new(sac2c, None);
     /// let target = Target::new("seq").unwrap();
-    /// let found = sac2c.found_modules(&target, &dir.join("work")).unwrap();
+    /// let found = sac2c
+    ///     .found_modules(&target, &dir.join("work"), &no_output())
+    ///     .unwrap();
     /// let array = ModuleName::new("array").unwrap();
     /// let Some(FoundModule::Tree(tree)) = found.find(&array) else { panic!() };
     /// assert_eq!(tree.path, trees.join("libArrayTree.so"));
@@ -476,17 +498,18 @@ impl Sac2c {
         &self,
         target: &Target,
         work_dir: &Path,
+        messages: &Output,
     ) -> Result<FoundModules, Sac2cError> {
-        let output_dir = self.setting(target, "TREE_OUTPUTDIR", work_dir)?;
-        let tree_path = self.setting(target, "TREEPATH", work_dir)?;
-        let target_env = self.path_part(target, "TARGET_ENV", false, work_dir)?;
-        let sbi = self.path_part(target, "SBI", false, work_dir)?;
-        let variant = self.path_part(target, "VARIANT", true, work_dir)?;
-        let extension = self.path_part(target, "TREE_DLLEXT", false, work_dir)?;
+        let output_dir = self.setting(target, "TREE_OUTPUTDIR", work_dir, messages)?;
+        let tree_path = self.setting(target, "TREEPATH", work_dir, messages)?;
+        let target_env = self.path_part(target, "TARGET_ENV", false, work_dir, messages)?;
+        let sbi = self.path_part(target, "SBI", false, work_dir, messages)?;
+        let variant = self.path_part(target, "VARIANT", true, work_dir, messages)?;
+        let extension = self.path_part(target, "TREE_DLLEXT", false, work_dir, messages)?;
 
         // The order in which `sac2c` searches (see "The search order" in
         // `doc/design/sac-compiler-integration.md`).
-        let mut dirs: Vec<PathBuf> = vec![PathBuf::from(output_dir)];
+        let mut dirs: Vec<PathBuf> = env::split_paths(&output_dir).collect();
         if let Some(value) = &self.sac_tree_path {
             dirs.extend(env::split_paths(value));
         }
@@ -547,6 +570,27 @@ impl Sac2c {
             tree_suffix: with_variant,
             tree_dir,
         })
+    }
+}
+
+/// How a call that failed ended, as the messages word it after the command:
+/// `failed with exit code <n>`, or `was killed by signal <n> (<NAME>)` with
+/// the names that [`exit_code`](crate::commands::run::exit_code) uses.
+pub fn ended(status: ExitStatus) -> String {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+
+        if let Some(signal) = status.signal() {
+            return match crate::commands::run::signal_name(signal) {
+                Some(name) => format!("was killed by signal {signal} ({name})"),
+                None => format!("was killed by signal {signal}"),
+            };
+        }
+    }
+    match status.code() {
+        Some(code) => format!("failed with exit code {code}"),
+        None => format!("failed ({status})"),
     }
 }
 

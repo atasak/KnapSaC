@@ -12,7 +12,7 @@ use crate::manifest::git_url::GitUrl;
 use crate::manifest::identifiers::{Commit, ModuleName, PackageName};
 use crate::sac2c::command_line::{CommandKind, GivenOption, split};
 use crate::sac2c::{Sac2c, Sac2cError, Target};
-use crate::testing::TestDir;
+use crate::testing::{TestDir, no_output};
 
 /// A test directory with a stand-in for `sac2c` for the target `host/seq`,
 /// whose trees are in `lib/tree/host/seq/`, through `TREEPATH`.
@@ -61,9 +61,9 @@ impl Fixture {
         );
         let target = Target::new(target).unwrap();
         let work = self.dir.join("work");
-        let version = sac2c.version(&work).unwrap();
-        let configuration = sac2c.configuration(&target, &work).unwrap();
-        let found = sac2c.found_modules(&target, &work).unwrap();
+        let version = sac2c.version(&work, &no_output()).unwrap();
+        let configuration = sac2c.configuration(&target, &work, &no_output()).unwrap();
+        let found = sac2c.found_modules(&target, &work, &no_output()).unwrap();
         BuildIdentity::new(&target, &options(words), &version, &configuration, &found)
     }
 
@@ -227,11 +227,11 @@ fn each_call_runs_in_an_empty_directory_that_is_removed_afterwards() {
     file_access::create_dir(&work).unwrap();
     file_access::write(&work.join("tree"), "").unwrap();
     let sac2c = Sac2c::new(fixture.sac2c.clone(), None);
-    let version = sac2c.version(&work).unwrap();
+    let version = sac2c.version(&work, &no_output()).unwrap();
     assert_eq!(version, "sac2c 2.1.0-PuurGeluk\nbuild-type: RELEASE\n");
     assert!(!file_access::exists(&work).unwrap());
     let configuration = sac2c
-        .configuration(&Target::new("seq").unwrap(), &work)
+        .configuration(&Target::new("seq").unwrap(), &work, &no_output())
         .unwrap();
     assert_eq!(configuration, b"CC: gcc\nCFLAGS: -O2\n");
     assert!(!file_access::exists(&work).unwrap());
@@ -247,7 +247,7 @@ fn a_failed_call_gives_its_output() {
     let sac2c = Sac2c::new(fixture.sac2c.clone(), None);
     let work = fixture.dir.join("work");
     let error = sac2c
-        .configuration(&Target::new("mt_pth").unwrap(), &work)
+        .configuration(&Target::new("mt_pth").unwrap(), &work, &no_output())
         .unwrap_err();
     assert!(matches!(error, Sac2cError::Failed { .. }), "{error:?}");
     assert!(
@@ -260,7 +260,7 @@ fn a_failed_call_gives_its_output() {
     assert!(!file_access::exists(&work).unwrap());
 
     file_access::write(&fixture.dir.join("sac2c-version"), [0xff, b'\n']).unwrap();
-    let error = sac2c.version(&work).unwrap_err();
+    let error = sac2c.version(&work, &no_output()).unwrap_err();
     assert!(matches!(error, Sac2cError::NotUtf8 { .. }), "{error:?}");
     assert_eq!(
         error.to_string(),

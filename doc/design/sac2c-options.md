@@ -16,8 +16,10 @@ A project can also record options in [profiles](#profiles).
   its own build extracts from `sac2c`'s source code. An option that the table
   does not know is an error.
 - **Options are passed as they were written.** `-O3` stays `-O3` and is not
-  changed into `-O 3`, so the build key follows what was given. Only
-  [paths](#paths) are changed.
+  changed into `-O 3`. Only [paths](#paths) are changed. The
+  [build key](building-and-running.md#build-keys) counts each option by its
+  name and argument, so `-O3` and `-O 3` give the same key, and the
+  `build.toml` of an entry shows the form of the build that made it.
 
 How `sac2c` itself reads its options is described on
 [the SaC compiler page](sac-compiler-integration.md#options).
@@ -253,7 +255,10 @@ parser for it, and a misspelled class would only show when it reads the file.
 ### The version
 
 `build.rs` takes the version of the table from `git describe --tags` in the
-submodule, as `sac2c`'s own build does, such as `v2.1.0-PuurGeluk`. KnapSaC
+submodule, as `sac2c`'s own build does, such as `v2.1.0-PuurGeluk`. It stops
+with an error if the submodule is not a Git repository of its own, for example
+in sources without its `.git`, because Git would then describe an outer
+repository. KnapSaC
 compares its release number, `2.1.0`, with that of `sac2c -V`. If they differ,
 it prints a warning once per command, and continues:
 

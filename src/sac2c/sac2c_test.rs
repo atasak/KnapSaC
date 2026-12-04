@@ -4,7 +4,7 @@ use std::path::{Component, Path, PathBuf};
 use crate::file_access;
 use crate::manifest::identifiers::ModuleName;
 use crate::sac2c::{FoundModule, FoundModules, Sac2c, Sac2cError, Sac2cOrigin, Target, find_sac2c};
-use crate::testing::TestDir;
+use crate::testing::{TestDir, no_output};
 
 const SCRIPT: &str = "#!/bin/sh\n";
 
@@ -255,7 +255,7 @@ fn found(
     sac_tree_path: Option<&str>,
 ) -> Result<FoundModules, Sac2cError> {
     let sac2c = Sac2c::new(dir.sac2c(settings), sac_tree_path.map(OsString::from));
-    sac2c.found_modules(&seq(), &dir.join("work"))
+    sac2c.found_modules(&seq(), &dir.join("work"), &no_output())
 }
 
 /// The path of the tree that `found` gives for the module `name`.
@@ -276,6 +276,10 @@ fn the_trees_of_tree_outputdir_sac_tree_path_and_treepath_are_found_in_search_or
     let dir = TestDir::new();
     let (output_dir, variable, tree_path) = (dir.dir("out"), dir.dir("var"), dir.dir("path"));
     let output_trees = trees(&output_dir, &["libsacpreludeTree.so", "libStdIOTree.so"]);
+    // `TREE_OUTPUTDIR` is a list, as `sac2crc` files add to it with `+=`.
+    let second_output = dir.dir("out2");
+    let second_output_trees = trees(&second_output, &["libStdIOTree.so", "libFftTree.so"]);
+    let output_dirs = format!("{}:{}", text(&output_dir), text(&second_output));
     let variable_trees = trees(&variable, &["libStdIOTree.so", "libFftTree.so"]);
     let path_trees = trees(
         &tree_path,
@@ -289,7 +293,7 @@ fn the_trees_of_tree_outputdir_sac_tree_path_and_treepath_are_found_in_search_or
     );
     let found = found(
         &dir,
-        &settings(text(&output_dir), text(&tree_path)),
+        &settings(&output_dirs, text(&tree_path)),
         Some(text(&variable)),
     )
     .unwrap();
@@ -299,6 +303,8 @@ fn the_trees_of_tree_outputdir_sac_tree_path_and_treepath_are_found_in_search_or
         [
             output_trees.join("libStdIOTree.so"),
             output_trees.join("libsacpreludeTree.so"),
+            second_output_trees.join("libFftTree.so"),
+            second_output_trees.join("libStdIOTree.so"),
             variable_trees.join("libFftTree.so"),
             variable_trees.join("libStdIOTree.so"),
             path_trees.join("libArrayTree.so"),
@@ -311,7 +317,7 @@ fn the_trees_of_tree_outputdir_sac_tree_path_and_treepath_are_found_in_search_or
     );
     assert_eq!(
         tree_of(&found, "Fft"),
-        Some(variable_trees.join("libFftTree.so"))
+        Some(second_output_trees.join("libFftTree.so"))
     );
     assert_eq!(tree_of(&found, "Matrix"), None);
     // The size and time of change, for the build identity.
@@ -485,7 +491,9 @@ fn a_setting_with_a_line_break_or_another_control_character_is_refused() {
         let dir = TestDir::new();
         let work = dir.join("work");
         let sac2c = Sac2c::new(dir.sac2c(&with(settings("", ""), "SBI", value)), None);
-        let error = sac2c.setting(&seq(), "SBI", &work).unwrap_err();
+        let error = sac2c
+            .setting(&seq(), "SBI", &work, &no_output())
+            .unwrap_err();
         assert!(
             matches!(&error, Sac2cError::ControlCharacter { value: given, .. } if given == value),
             "{value:?}: {error:?}"
@@ -497,7 +505,9 @@ fn a_setting_with_a_line_break_or_another_control_character_is_refused() {
         dir.sac2c(&with(settings("", ""), "SBI", "seq\nmt_pth")),
         None,
     );
-    let error = sac2c.found_modules(&seq(), &dir.join("work")).unwrap_err();
+    let error = sac2c
+        .found_modules(&seq(), &dir.join("work"), &no_output())
+        .unwrap_err();
     assert_eq!(
         error.to_string(),
         "sac2c -t seq -C SBI gives \"seq\\nmt_pth\", which contains a line break or another control character"
@@ -513,7 +523,7 @@ fn each_call_runs_in_an_empty_directory_that_is_removed_afterwards() {
     file_access::create_dir(&work).unwrap();
     file_access::write(&work.join("tree"), "").unwrap();
     let sac2c = Sac2c::new(dir.sac2c(&settings("", "")), Some(OsString::from("/x:y")));
-    let value = sac2c.setting(&seq(), "SBI", &work).unwrap();
+    let value = sac2c.setting(&seq(), "SBI", &work, &no_output()).unwrap();
     assert_eq!(value, "seq");
     assert!(!file_access::exists(&work).unwrap());
     let log = file_access::read_to_string(&dir.join("sac2c.log")).unwrap();
@@ -522,7 +532,7 @@ fn each_call_runs_in_an_empty_directory_that_is_removed_afterwards() {
     // Every call of `found_modules`, also without `SAC_TREE_PATH`.
     let without = Sac2c::new(sac2c.path().to_path_buf(), None);
     file_access::remove_file(&dir.join("sac2c.log")).unwrap();
-    without.found_modules(&seq(), &work).unwrap();
+    without.found_modules(&seq(), &work, &no_output()).unwrap();
     assert!(!file_access::exists(&work).unwrap());
     let log = file_access::read_to_string(&dir.join("sac2c.log")).unwrap();
     let call = format!("{}\nSAC_TREE_PATH unset\n", text(&work));
@@ -534,11 +544,13 @@ fn a_failed_call_gives_its_output_and_still_removes_the_directory() {
     let dir = TestDir::new();
     let work = dir.join("work");
     let sac2c = Sac2c::new(dir.sac2c(&[]), None);
-    let error = sac2c.setting(&seq(), "SBI", &work).unwrap_err();
+    let error = sac2c
+        .setting(&seq(), "SBI", &work, &no_output())
+        .unwrap_err();
     assert!(matches!(error, Sac2cError::Failed { .. }), "{error:?}");
     assert_eq!(
         error.to_string(),
-        "`sac2c -t seq -C SBI` failed (exit status: 1)"
+        "`sac2c -t seq -C SBI` failed with exit code 1"
     );
     assert_eq!(error.details(), ["unknown setting SBI"]);
     assert!(!file_access::exists(&work).unwrap());
@@ -549,7 +561,9 @@ fn a_sac2c_that_cannot_be_started_is_an_error() {
     let dir = TestDir::new();
     let work = dir.join("work");
     let sac2c = Sac2c::new(dir.join("missing"), None);
-    let error = sac2c.setting(&seq(), "SBI", &work).unwrap_err();
+    let error = sac2c
+        .setting(&seq(), "SBI", &work, &no_output())
+        .unwrap_err();
     assert!(matches!(error, Sac2cError::Start { .. }), "{error:?}");
     assert_eq!(error.to_string(), "cannot run `sac2c -t seq -C SBI`");
     assert!(!file_access::exists(&work).unwrap());
@@ -570,7 +584,9 @@ fn the_real_sac2c_finds_its_own_modules() {
         return;
     };
     let sac2c = Sac2c::new(path, std::env::var_os("SAC_TREE_PATH"));
-    let found = sac2c.found_modules(&seq(), &dir.join("work")).unwrap();
+    let found = sac2c
+        .found_modules(&seq(), &dir.join("work"), &no_output())
+        .unwrap();
     let prelude = ["sacprelude", "sacprelude_d"].into_iter().find_map(|name| {
         match found.find(&module(name)) {
             Some(FoundModule::Tree(tree)) => Some(tree.path.clone()),

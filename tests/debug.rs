@@ -318,6 +318,51 @@ fn debug_calls_sac2c_on_an_executable_after_what_it_uses() {
 }
 
 #[test]
+fn debug_of_an_executable_with_another_profile_leaves_no_default_directory() {
+    let fixture = Fixture::new();
+    // `bench` uses only `Fft` of the cache, and has the profile `release`.
+    let output = fixture.knapsac(&["debug", "bench"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let log = file_access::read_to_string(&fixture.dir.join("sac2c.log")).unwrap();
+    let first = log.lines().next().unwrap();
+    assert_eq!(
+        Path::new(first),
+        fixture.build_dir("release").join("work/1")
+    );
+    assert!(!exists(&fixture.build_dir("default")));
+}
+
+#[test]
+fn a_debug_option_in_the_profile_is_refused_with_a_message_for_debug() {
+    let fixture = Fixture::new();
+    let toml = fixture.project_dir.join("KnapSaC.toml");
+    let text = file_access::read_to_string(&toml).unwrap();
+    file_access::write(
+        &toml,
+        text.replace("sac2c = [\"-O3\"]", "sac2c = [\"-d\", \"nocleanup\"]"),
+    )
+    .unwrap();
+    let output = fixture.knapsac(&["debug", "bench"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).ends_with(
+            "error: [profile.release] in KnapSaC.toml: -d exists only in a debug build of sac2c, so knapsac debug does not accept it in a profile: what the unit uses is built as knapsac build builds it, without --debug\n  To pass it only to the call on the unit, use `knapsac debug <unit> -d …`.\n"
+        ),
+        "{}",
+        stderr(&output)
+    );
+    // On the command line, it is passed to the call on the unit.
+    file_access::write(&toml, &text).unwrap();
+    let output = fixture.knapsac(&["debug", "bench", "-d", "nocleanup"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        fixture.last_call().contains(" -O3 -d nocleanup -o "),
+        "{}",
+        fixture.last_call()
+    );
+}
+
+#[test]
 fn package_and_module_names_a_module_of_a_dependency() {
     let fixture = Fixture::new();
     let output = fixture.knapsac(&["debug", "fft/Fft"]);
@@ -472,8 +517,20 @@ fn a_build_waits_until_the_call_of_sac2c_ends() {
     let started = fixture.dir.join("go.started");
     let mut debug = fixture.spawn(&["debug", "solve"]);
     wait_until("sac2c starts", || exists(&started));
-    let mut build = fixture.spawn(&["build"]);
-    thread::sleep(Duration::from_millis(300));
+    // The build's standard error, which says that it waits.
+    let log = fixture.dir.join("build.stderr");
+    let file = std::fs::File::create(&log).unwrap();
+    let mut build = fixture
+        .command(&["build"])
+        .stdout(Stdio::null())
+        .stderr(file)
+        .spawn()
+        .expect("the program starts");
+    wait_until("the build waits", || {
+        file_access::read_to_string(&log)
+            .unwrap()
+            .contains("Waiting for another KnapSaC process that uses this project\n")
+    });
     assert!(
         build.try_wait().unwrap().is_none(),
         "the build did not wait"

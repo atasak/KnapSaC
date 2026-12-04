@@ -117,6 +117,13 @@ The search path for trees is therefore, for a module:
 <o> : TREE_OUTPUTDIR : -T … : $SAC_TREE_PATH : TREE_OUTPUTDIR : TREEPATH (. : standard library : …)
 ```
 
+`sac2c` adds each setting and variable to the path as text, so each can hold
+several directories separated by `:`. `TREE_OUTPUTDIR` is often such a list,
+because `sac2crc` files add to it with `+=`, for example the standard library's
+directory. KnapSaC splits `TREE_OUTPUTDIR`, `SAC_TREE_PATH` and `TREEPATH` on
+`:` in the same way when it looks for the trees that `sac2c` finds itself, with
+`TREE_OUTPUTDIR` first.
+
 For a program, `<o>` is left out. The search path for libraries is built in
 the same way, with `-olib`, `-L`, `SAC_LIBRARY_PATH`, `LIB_OUTPUTDIR` and
 `LIBPATH`.

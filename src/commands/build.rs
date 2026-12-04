@@ -73,8 +73,8 @@ struct Planned {
 /// `target/<target>/<profile>/`, and builds them all with
 /// [`build_all`]. Every check comes before anything is compiled. Both locks
 /// are held until it ends. The calls of `sac2c` that ask about itself run in
-/// `target/<target>/<profile>/work/1/` of the first target and the
-/// library's profile.
+/// `target/<target>/<profile>/work/1/` of the first build, so that they
+/// leave no directory of a build that the command does not make.
 pub fn build(request: &BuildRequest<'_>, output: &Output) -> Result<(), crate::Error> {
     build_units(request, Roots::All, output)?;
     Ok(())
@@ -145,7 +145,9 @@ pub(super) struct Program {
 /// what the unit uses is built, with the profile that the unit gets as in
 /// `knapsac run`, but without the options of the command line, which are
 /// left to the call of `sac2c` on the unit. The profile is checked as by
-/// `knapsac build`.
+/// `knapsac build` without `--debug`, with the message of
+/// [`DebugInProfile`](crate::sac2c::command_line::OptionError::DebugInProfile)
+/// for a debug option.
 pub(super) fn build_units(
     request: &BuildRequest<'_>,
     roots: Roots<'_>,
@@ -167,7 +169,7 @@ pub(super) fn build_units(
             CommandKind::Run,
             request.options,
         ),
-        Roots::Debug(_) => (Vec::new(), CommandKind::Build, &[][..]),
+        Roots::Debug(_) => (Vec::new(), CommandKind::Debug, &[][..]),
     };
     let library_profile = choose_profile(&project, request.profile, None)?;
     let mut profiles: Vec<Option<&ProfileName>> = Vec::new();
@@ -182,9 +184,40 @@ pub(super) fn build_units(
             profiles.push(profile);
         }
     }
-    let work_dir = build_dir(project_dir, &request.targets[0], library_profile).join("work/1");
+    if let Roots::Debug(name) = roots {
+        // The profile of the unit, as in `knapsac run`. `choose_unit` checks
+        // the name once the packages are known.
+        let executable = match name {
+            None => match project.executables.as_slice() {
+                [only] => Some(only),
+                _ => None,
+            },
+            Some(UnitName::Executable(name)) => project
+                .executables
+                .iter()
+                .find(|executable| &executable.name == name),
+            Some(UnitName::Name(name)) => project
+                .executables
+                .iter()
+                .find(|executable| executable.name.as_str() == name),
+            Some(UnitName::Module(..)) => None,
+        };
+        let profile = match executable {
+            Some(executable) => {
+                let profile = choose_profile(&project, request.profile, Some(executable))?;
+                executable_profiles.push((&executable.name, profile));
+                profile
+            }
+            None => library_profile,
+        };
+        profiles.push(profile);
+    }
+    // The calls that ask `sac2c` about itself run in the first `work/<n>/`
+    // of the first build.
+    let first_profile = profiles.first().copied().unwrap_or(library_profile);
+    let work_dir = build_dir(project_dir, &request.targets[0], first_profile).join("work/1");
     let sac2c = request.sac2c;
-    let version = sac2c.version(&work_dir)?;
+    let version = sac2c.version(&work_dir, output)?;
     if let Some(warning) = release_warning(&version) {
         output.warning(warning, &[]);
     }
@@ -204,20 +237,6 @@ pub(super) fn build_units(
     let mut skip = None;
     if let Roots::Debug(name) = roots {
         let unit = choose_unit(&project, &packages, name)?;
-        let profile = match &unit {
-            Unit::Executable(name) => {
-                let executable = project
-                    .executables
-                    .iter()
-                    .find(|executable| &executable.name == name)
-                    .expect("the unit is an executable of the project");
-                let profile = choose_profile(&project, request.profile, Some(executable))?;
-                executable_profiles.push((&executable.name, profile));
-                profile
-            }
-            Unit::Module(_) => library_profile,
-        };
-        profiles.push(profile);
         units = vec![unit.clone()];
         skip = Some(unit);
     }
@@ -225,8 +244,8 @@ pub(super) fn build_units(
     let mut found: Vec<FoundModules> = Vec::new();
     let mut planned: Vec<Planned> = Vec::new();
     for (index, target) in request.targets.iter().enumerate() {
-        let configuration = sac2c.configuration(target, &work_dir)?;
-        let modules = sac2c.found_modules(target, &work_dir)?;
+        let configuration = sac2c.configuration(target, &work_dir, output)?;
+        let modules = sac2c.found_modules(target, &work_dir, output)?;
         check_found_modules(&project, &lock, &packages, &modules)?;
         for &profile in &profiles {
             let options =

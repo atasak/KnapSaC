@@ -171,7 +171,7 @@ inputs, written in a fixed order:
 | The [options for `sac2c`](#options-for-sac2c), in their order, except those that [only change the output](sac2c-options.md#classes-of-options) | They change the code that `sac2c` makes. |
 | The output of `sac2c -V` | The version of `sac2c`. |
 | The SHA-256 of the output of `sac2c -t <target> -prsc` | The configuration for the target, such as the C compiler and its flags, and the search paths. |
-| The name, size and time of change of every tree that `sac2c` finds through `sac2crc` | A standard library that is built again gives new builds. KnapSaC lists these trees anyway, to check [module names](versions-and-lock-file.md#a-module-that-sac2c-finds-itself). |
+| The path, size and time of change of every tree that `sac2c` finds through `sac2crc` | A standard library that is built again gives new builds. KnapSaC lists these trees anyway, to check [module names](versions-and-lock-file.md#a-module-that-sac2c-finds-itself). |
 | The build keys of the modules that it uses directly | The modules that it was compiled against. Their keys cover what they use in turn. |
 
 The `-M` results of the package are part of the key through the commit, the
@@ -210,6 +210,10 @@ target/
   `target/<target>/<profile>/modules/<package>/<Module>/`, without `tmp/`. Its
   fingerprint shows whether it is complete: KnapSaC removes the fingerprint
   before it calls `sac2c`, and writes it after the call succeeds.
+- **A module or executable in `target/` is up to date** only if its
+  fingerprint matches and its output exists: the module's tree, or
+  `bin/<executable>`. A removed output is built again, without
+  `knapsac clean`.
 - **To build several targets at the same time,** one command is given all of
   them, rather than one command per target, because two commands in one
   project wait for each other (see [the project lock](#the-project-lock)).
@@ -406,7 +410,7 @@ the environment variable `KNAPSAC_SAC2C`, else the one that `PATH` gives.
 `.` is in `sac2c`'s search paths, and is the first place where it looks for
 objects of `linkobj` (see
 [the SaC compiler](sac-compiler-integration.md#what-this-means-for-knapsac)).
-So every call of `sac2c`, also with `-M`, and every
+So every call of `sac2c` that compiles, also with `-M`, and every
 [build script](#build-scripts) without `build-in`, runs in a new **empty directory**,
 which KnapSaC creates before the call and removes after it:
 
@@ -417,6 +421,12 @@ which KnapSaC creates before the call and removes after it:
   the same time. KnapSaC empties it before each module or executable, because an interrupted
   build can leave files in it. [`target/build.lock`](#the-project-lock) keeps
   other processes out.
+
+The calls that ask `sac2c` about itself, `-V`, `-prsc` and `-C`, run in an
+empty directory too: the first free `work/<n>/` of the command's first build,
+so that they leave no directory of a build that the command does not make.
+`sac2c -h <page>` runs in the current directory, because it only prints the
+page.
 
 The calls that compile a module's or an executable's [C files](#c-files) run in
 the same directory as its own call, just before it, and leave their objects
@@ -825,7 +835,12 @@ Finished target seq in 48.1s
   use [`knapsac debug`](#knapsac-debug), or `knapsac clean` first.
 - **When a call fails**, also one that compiles a [C file](#c-files), KnapSaC
   starts no new calls, and waits for the calls that are running. It then prints the failed call, with its full command line
-  and output, and stops with an error. The failed module's entry is not created
+  and output, and stops with an error. The error says
+  `` `<command line>` failed with exit code <n> ``, or
+  `` `<command line>` was killed by signal <n> (<NAME>) ``, as
+  [`knapsac run`](command-line-interface.md#exit-codes) names signals. A call
+  that succeeds but makes no tree of its module fails too, with its output
+  printed in the same way. The failed module's entry is not created
   (see [making an entry](central-cache.md#making-an-entry)), and in `target/`
   it has no fingerprint.
 - **The use of every build entry** that the project needs is recorded in its
@@ -1042,7 +1057,14 @@ Makes one call of `sac2c` on one module or program, with any option that
 - **First, everything that `<unit>` uses is built,** as by `knapsac build`, with
   the profile of `--profile`, or else that of the executable, or else none.
   This includes the [build script](#build-scripts) of `<unit>`'s package.
-  The options of `sac2c` on the command line are not used for this.
+  The options of `sac2c` on the command line are not used for this. The
+  profile is checked as by `knapsac build` without `--debug`, so a debug option
+  of `sac2c` in it is refused:
+
+  ```text
+  error: [profile.dbg] in KnapSaC.toml: -d exists only in a debug build of sac2c, so knapsac debug does not accept it in a profile: what the unit uses is built as knapsac build builds it, without --debug
+    To pass it only to the call on the unit, use `knapsac debug <unit> -d …`.
+  ```
 - **Then KnapSaC calls `sac2c` on `<unit>`'s file** with `-t <target>`, the
   `-T` and `-L` of the modules that it uses, the `-Xp -I` of its
   [C files](#c-files), the `-E` of its [libraries](#libraries), the profile's options, and then the options on the
@@ -1070,7 +1092,7 @@ Makes one call of `sac2c` on one module or program, with any option that
   `knapsac build` ignores `debug/`. KnapSaC exits with `sac2c`'s exit code, and
   adds no error of its own when `sac2c` fails or stops early.
 
-The other options are those of `knapsac run`.
+The other options are those of `knapsac run`, except `--debug`.
 
 ## The settings file
 

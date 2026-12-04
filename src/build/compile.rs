@@ -3,11 +3,10 @@
 //!
 //! [`locations`] decides for each module of the [module graph](ModuleGraph)
 //! where it is built, with the build key of each module in the cache, and
-//! [`build_in_cache`] builds the modules in the cache that are missing, each
-//! in its own build entry, up to `--jobs` calls of `sac2c` at once, a module
-//! only after the modules that it uses. [`build_all`] builds the modules in
-//! the cache and those in `target/`, with the executables, of all builds of
-//! a command at once.
+//! [`build_all`] builds the modules in the cache that are missing and those
+//! in `target/`, with the executables, of all builds of a command at once,
+//! up to `--jobs` calls of `sac2c` at once, a module only after the modules
+//! that it uses.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
@@ -124,59 +123,6 @@ pub fn indirect_uses(graph: &ModuleGraph, used: &BTreeSet<Used>) -> Vec<ModuleId
     sorted
 }
 
-/// Builds every module of `graph` that `locations` puts in the cache and
-/// whose build entry does not exist yet, as in "Making an entry" in
-/// `doc/design/central-cache.md`, with one call per module:
-///
-/// ```text
-/// sac2c -t <target> <options> -o <cache>/tmp/<entry> -T <dir1> -L <dir1> … <file>
-/// ```
-///
-/// `<options>` are those of the build without the ones that only change the
-/// output, and `<dir1>`, … the build entries of every module that it uses,
-/// directly or indirectly, sorted by name. The call runs in the empty
-/// directory `tmp/<entry>.cwd`. Afterwards, the tree of the module must
-/// exist, or the build fails with [`BuildError::NoTree`]. Then `build.toml`,
-/// with the inputs of the build key, is written in the entry.
-///
-/// Up to `jobs` calls run at once, and a module starts only when every
-/// module that it uses is built. When a call fails, no new call starts, and
-/// the result is [`BuildError::CompileFailed`] with the call and its output,
-/// once the running calls have ended. The failed module's entry is not
-/// made.
-///
-/// The use of every build entry is recorded in its `.compiled`, and that of
-/// the source entry of each package with a module in the cache in its
-/// `.used`, also when the entry already existed.
-pub fn build_in_cache(
-    inputs: &GraphInputs<'_>,
-    graph: &ModuleGraph,
-    locations: &BTreeMap<ModuleId, Location>,
-    sac2c: &Sac2c,
-    cache: &Cache,
-    output: &Output,
-    jobs: NonZeroUsize,
-) -> Result<(), BuildError> {
-    let builds: BTreeMap<&ModuleId, &CacheBuild> = locations
-        .iter()
-        .filter_map(|(id, location)| match location {
-            Location::Cache(build) => Some((id, build)),
-            Location::Target => None,
-        })
-        .collect();
-    let mut sources: Vec<Entry> = Vec::new();
-    record_sources(inputs, locations, cache, &mut sources)?;
-    let dependencies: BTreeMap<&ModuleId, BTreeSet<&ModuleId>> = builds
-        .keys()
-        .map(|&id| (id, modules_used(graph, id).collect()))
-        .collect();
-    run_jobs(&dependencies, jobs, |&id| {
-        build_module(
-            inputs, graph, locations, id, builds[id], sac2c, cache, output, "",
-        )
-    })
-}
-
 /// One build of a command: what it builds for one target with one profile
 /// (see "Several builds in one command" in
 /// `doc/design/building-and-running.md`).
@@ -218,10 +164,28 @@ enum Job {
     Target(usize, Unit),
 }
 
-/// Builds everything that `builds` need: the modules in the cache that are
-/// missing, as [`build_in_cache`] does, and the modules and executables in
-/// `target/` whose [fingerprint](super::fingerprint::Fingerprint) changed. A module that
-/// several builds need with the same build key is built once.
+/// Builds everything that `builds` need: the modules in the cache whose
+/// build entry does not exist yet, and the modules and executables in
+/// `target/` whose [fingerprint](super::fingerprint::Fingerprint) changed or
+/// whose output, `bin/<executable>` or the module's tree, is missing. A
+/// module that several builds need with the same build key is built once.
+///
+/// A module in the cache is built as in "Making an entry" in
+/// `doc/design/central-cache.md`, with one call:
+///
+/// ```text
+/// sac2c -t <target> <options> -o <cache>/tmp/<entry> -T <dir1> -L <dir1> … <file>
+/// ```
+///
+/// `<options>` are those of the build without the ones that only change the
+/// output, and `<dir1>`, … the build entries of every module that it uses,
+/// directly or indirectly, sorted by name. The call runs in the empty
+/// directory `tmp/<entry>.cwd`. Afterwards, the tree of the module must
+/// exist, or the build fails with [`BuildError::NoTree`]. Then `build.toml`,
+/// with the inputs of the build key, is written in the entry. The use of
+/// every build entry is recorded in its `.compiled`, and that of the source
+/// entry of each package with a module in the cache in its `.used`, also
+/// when the entry already existed.
 ///
 /// A unit in `target/` is built in place, in
 /// `target/<target>/<profile>/modules/<package>/<Module>/`, or
@@ -241,8 +205,13 @@ enum Job {
 /// Each unit that is compiled prints `Compiling <name> (<package>)`, with
 /// the target and the profile if there are several builds, and each build
 /// prints `Finished` with the time since `start` at which its last unit
-/// was done. All builds share `jobs`, and a failure stops all of them, as
-/// in [`build_in_cache`].
+/// was done.
+///
+/// Up to `jobs` calls run at once, shared by all builds, and a module starts
+/// only when every module that it uses is built. When a call fails, no new
+/// call starts, and the result is [`BuildError::CompileFailed`] with the
+/// call and its output, once the running calls have ended. The failed
+/// module's entry or fingerprint is not made.
 ///
 /// The unit of [`Build::skip`] is not built, and gets neither a fingerprint
 /// nor a build entry, but the use of its package's source entry is
@@ -294,7 +263,8 @@ pub fn build_all(
         for (unit, fingerprint) in &fingerprints[index] {
             let path = fingerprint_path(build.inputs.build_dir, unit);
             if is_skipped(build, unit)
-                || stored_fingerprint(&path).as_deref() == Some(fingerprint.value.as_str())
+                || (stored_fingerprint(&path).as_deref() == Some(fingerprint.value.as_str())
+                    && file_access::exists(&unit_output(&build.inputs, unit))?)
             {
                 continue;
             }
@@ -429,6 +399,21 @@ fn module_dir(build_dir: &Path, id: &ModuleId) -> PathBuf {
         .join(id.module.as_str())
 }
 
+/// The tree of the module `module` that `sac2c` writes with `-o <out>`.
+fn tree_of(inputs: &GraphInputs<'_>, out: &Path, module: &ModuleName) -> PathBuf {
+    out.join(&inputs.found.tree_dir)
+        .join(format!("lib{module}{}", inputs.found.tree_suffix))
+}
+
+/// What building the unit `unit` in `target/` makes: the tree of a module,
+/// or `bin/<executable>`.
+fn unit_output(inputs: &GraphInputs<'_>, unit: &Unit) -> PathBuf {
+    match unit {
+        Unit::Module(id) => tree_of(inputs, &module_dir(inputs.build_dir, id), &id.module),
+        Unit::Executable(name) => inputs.build_dir.join("bin").join(name.as_str()),
+    }
+}
+
 /// A package as the `Compiling` lines name it: `fft 0.3.2` with its version,
 /// `utils, ../utils` with its path, or only its name.
 fn describe_package(lock: &LockFile, name: &PackageName) -> String {
@@ -512,7 +497,7 @@ fn build_in_target(
     }
     arguments.push(file.clone().into_os_string());
     let words: Vec<&OsStr> = arguments.iter().map(OsString::as_os_str).collect();
-    let result = sac2c.run(&words, work_dir)?;
+    let result = sac2c.run(&words, work_dir, output)?;
     let mut said = String::from_utf8_lossy(&result.stdout).into_owned();
     said.push_str(&String::from_utf8_lossy(&result.stderr));
     if !result.status.success() {
@@ -524,14 +509,13 @@ fn build_in_target(
         });
     }
     if let Unit::Module(id) = unit {
-        let tree = out
-            .join(&inputs.found.tree_dir)
-            .join(format!("lib{}{}", id.module, inputs.found.tree_suffix));
+        let tree = tree_of(inputs, &out, &id.module);
         if !file_access::exists(&tree)? {
             return Err(BuildError::NoTree {
                 module: id.module.clone(),
                 file,
                 tree,
+                output: said,
             });
         }
     }
@@ -612,26 +596,24 @@ fn build_module(
         }
         arguments.push(file.clone().into_os_string());
         let words: Vec<&OsStr> = arguments.iter().map(OsString::as_os_str).collect();
-        let result = sac2c.run(&words, &tmp.cwd)?;
+        let result = sac2c.run(&words, &tmp.cwd, output)?;
+        let mut said = String::from_utf8_lossy(&result.stdout).into_owned();
+        said.push_str(&String::from_utf8_lossy(&result.stderr));
         if !result.status.success() {
-            let mut text = String::from_utf8_lossy(&result.stdout).into_owned();
-            text.push_str(&String::from_utf8_lossy(&result.stderr));
             return Err(BuildError::CompileFailed {
                 unit: format!("module {} in package {}", id.module, id.package),
                 command: describe(&arguments),
                 status: result.status,
-                output: text,
+                output: said,
             });
         }
-        let tree = tmp
-            .entry
-            .join(&inputs.found.tree_dir)
-            .join(format!("lib{}{}", id.module, inputs.found.tree_suffix));
+        let tree = tree_of(inputs, &tmp.entry, &id.module);
         if !file_access::exists(&tree)? {
             return Err(BuildError::NoTree {
                 module: id.module.clone(),
                 file: file.clone(),
                 tree,
+                output: said,
             });
         }
         let repository = repository(inputs, id).expect("a module in the cache has a repository");

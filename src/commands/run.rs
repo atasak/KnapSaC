@@ -231,7 +231,7 @@ pub(super) fn keep_running_on_ctrl_c() -> io::Result<()> {
 
 /// The name of the signal `n`, such as `SIGSEGV`, for the usual signals.
 #[cfg(unix)]
-fn signal_name(n: libc::c_int) -> Option<&'static str> {
+pub(crate) fn signal_name(n: libc::c_int) -> Option<&'static str> {
     let names = [
         (libc::SIGHUP, "SIGHUP"),
         (libc::SIGINT, "SIGINT"),

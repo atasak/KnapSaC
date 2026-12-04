@@ -100,6 +100,15 @@ pub enum OptionError {
         /// The command that refuses it.
         command: CommandKind,
     },
+    /// A debug option of `sac2c` in the profile of `knapsac debug`, which
+    /// builds what the unit uses as `knapsac build` does without `--debug`.
+    #[error(
+        "{option} exists only in a debug build of sac2c, so knapsac debug does not accept it in a profile: what the unit uses is built as knapsac build builds it, without --debug"
+    )]
+    DebugInProfile {
+        /// The option, such as `-d`.
+        option: String,
+    },
     /// `--profile` names a profile that `KnapSaC.toml` does not have.
     #[error("there is no `[profile.{0}]` in KnapSaC.toml")]
     UnknownProfile(ProfileName),
@@ -195,6 +204,9 @@ impl OptionError {
                 }
                 OptionClass::Allowed | OptionClass::OutputOnly | OptionClass::Never => Vec::new(),
             },
+            OptionError::DebugInProfile { option } => vec![format!(
+                "To pass it only to the call on the unit, use `knapsac debug <unit> {option} …`."
+            )],
             OptionError::Profile { error, .. } => error.details(),
             OptionError::MissingArgument { .. }
             | OptionError::UnknownProfile(_)
@@ -625,6 +637,11 @@ pub fn choose_profile<'a>(
 /// against `project_dir`, then those of the command line. The profile is
 /// read and checked here, so a profile that no build uses is never checked.
 ///
+/// For [`CommandKind::Debug`], the profile is checked as for
+/// [`CommandKind::Build`] without `--debug`, because what the unit uses is
+/// built as `knapsac build` builds it, and a debug option of `sac2c` in it
+/// is [`OptionError::DebugInProfile`].
+///
 /// # Panics
 ///
 /// If `package` has no `profile`, which [`choose_profile`] and the checks of
@@ -648,7 +665,19 @@ pub fn build_options(
             .get(name)
             .unwrap_or_else(|| panic!("the package has no profile {name}"));
         let read = profile_options(profile, project_dir, command).map_err(in_profile)?;
-        check(&read, command, debug).map_err(in_profile)?;
+        let checked = if command == CommandKind::Debug {
+            check(&read, CommandKind::Build, false).map_err(|error| match error {
+                OptionError::Refused {
+                    option,
+                    class: OptionClass::Debug,
+                    ..
+                } => OptionError::DebugInProfile { option },
+                error => error,
+            })
+        } else {
+            check(&read, command, debug)
+        };
+        checked.map_err(in_profile)?;
         options = read;
     }
     options.extend_from_slice(command_line);

@@ -32,6 +32,21 @@ fn help_goes_to_standard_output() {
 }
 
 #[test]
+fn there_is_no_help_command() {
+    let dir = TestDir::new();
+    for args in [&["help", "build"][..], &["cache", "help", "list"]] {
+        let output = knapsac(&dir, args);
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(
+            stderr.contains("error: unrecognized subcommand 'help'"),
+            "{args:?}: {stderr}"
+        );
+    }
+}
+
+#[test]
 fn without_a_command_the_help_goes_to_standard_error() {
     let dir = TestDir::new();
     let output = knapsac(&dir, &[]);

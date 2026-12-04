@@ -4,9 +4,9 @@ use std::fs;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::thread;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
-use crate::build::compile::{CacheBuild, Location, build_in_cache, locations};
+use crate::build::compile::{Build, CacheBuild, Location, build_all, locations};
 use crate::build::graph::{GraphInputs, ModuleGraph, ModuleId, module_graph, project_units};
 use sha2::{Digest, Sha256};
 
@@ -166,9 +166,15 @@ impl Setup {
             .options;
         let target = Target::new(target).unwrap();
         let work = self.dir.join("work");
-        let version = self.sac2c.version(&work).unwrap();
-        let configuration = self.sac2c.configuration(&target, &work).unwrap();
-        let found = self.sac2c.found_modules(&target, &work).unwrap();
+        let version = self.sac2c.version(&work, &no_output()).unwrap();
+        let configuration = self
+            .sac2c
+            .configuration(&target, &work, &no_output())
+            .unwrap();
+        let found = self
+            .sac2c
+            .found_modules(&target, &work, &no_output())
+            .unwrap();
         let identity = BuildIdentity::new(&target, &options, &version, &configuration, &found);
         let build_dir = self
             .project_dir
@@ -202,7 +208,9 @@ impl Setup {
     }
 
     /// Builds the modules of `prepared` in the cache, with up to `jobs`
-    /// calls at once, and returns where each module is built.
+    /// calls at once, and returns where each module is built. It calls
+    /// [`build_all`] with one build, whose graph holds only the modules in
+    /// the cache, so that nothing is built in `target/`.
     fn build(
         &self,
         prepared: &Prepared,
@@ -211,14 +219,25 @@ impl Setup {
         let cache = self.cache();
         let inputs = prepared.inputs();
         let locations = locations(&inputs, &prepared.graph, &cache);
-        build_in_cache(
-            &inputs,
-            &prepared.graph,
-            &locations,
+        let mut graph = prepared.graph.clone();
+        graph
+            .modules
+            .retain(|id, _| matches!(locations[id], Location::Cache(_)));
+        graph.executables.clear();
+        let build = Build {
+            inputs,
+            graph: &graph,
+            locations: &locations,
+            profile: None,
+            skip: None,
+        };
+        build_all(
+            &[build],
             &self.sac2c,
             &cache,
             &self.output,
             jobs,
+            Instant::now(),
         )?;
         Ok(locations)
     }
@@ -546,14 +565,29 @@ fn a_file_that_declares_another_module_is_an_error() {
     let setup = Setup::new();
     example_with(
         &setup,
-        "module Twirl;\n",
+        "module Twirl;\n#compile-warning Twirl is not Twiddle\n",
         "module Matrix;\nuse Fft: all;\nimport Utils: {f};\n",
     );
     let prepared = setup.prepare("seq", &[]);
     let error = setup.build(&prepared, one()).unwrap_err();
-    let BuildError::NoTree { module, file, tree } = &error else {
+    let BuildError::NoTree {
+        module,
+        file,
+        tree,
+        output,
+    } = &error
+    else {
         panic!("{error:?}");
     };
+    // What `sac2c` wrote is printed as for a failed compile.
+    assert_eq!(output, "Twirl is not Twiddle\n");
+    assert_eq!(
+        error.details(),
+        [
+            "Twirl is not Twiddle",
+            "Check that the file declares the module with the name of the file."
+        ]
+    );
     assert_eq!(module.as_str(), "Twiddle");
     assert!(file.ends_with("src/Twiddle.sac"), "{}", file.display());
     assert!(

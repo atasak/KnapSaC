@@ -240,7 +240,7 @@ fn a_failed_help_page_is_an_error() {
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(
         stderr(&output),
-        "no such page\nerror: `sac2c -h x` failed (exit status: 3)\n"
+        "no such page\nerror: `sac2c -h x` failed with exit code 3\n"
     );
 }
 

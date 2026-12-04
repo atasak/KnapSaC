@@ -29,7 +29,9 @@ use knapsac::sac2c::command_line::{
         env!("KNAPSAC_SAC2C_RELEASE"),
         ")"
     ),
-    arg_required_else_help = true
+    arg_required_else_help = true,
+    // The help is `-h` (see "Help" in `doc/design/sac2c-options.md`).
+    disable_help_subcommand = true
 )]
 struct Cli {
     #[command(flatten)]
@@ -92,7 +94,7 @@ enum Command {
     /// Remove the project's target/, except target/build.lock
     Clean,
     /// Show or remove the entries of the central cache
-    #[command(subcommand)]
+    #[command(subcommand, disable_help_subcommand = true)]
     Cache(CacheCommand),
 }
 

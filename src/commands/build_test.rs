@@ -519,6 +519,12 @@ fn a_failed_module_has_no_fingerprint_and_is_compiled_again() {
     };
     assert_eq!(unit, "module Solve in package matrix");
     assert_eq!(output, "#compile-error broken\n");
+    let message = error.to_string();
+    assert!(
+        message.starts_with("module Solve in package matrix cannot be compiled: `sac2c -t seq ")
+            && message.ends_with("/src/linalg/solve/Solve.sac` failed with exit code 1"),
+        "{message}"
+    );
     assert!(!text.contains("Finished"), "{text}");
     let fingerprint = setup
         .build_dir("seq", "default")
@@ -531,6 +537,59 @@ fn a_failed_module_has_no_fingerprint_and_is_compiled_again() {
     // same `Solve` before, so it is up to date.
     write(&solve, "module Solve;\nuse Matrix: all;\n");
     assert_eq!(setup.build(&[]), ["Solve"]);
+}
+
+#[test]
+fn a_compile_killed_by_a_signal_names_the_signal() {
+    let setup = Setup::new();
+    write(
+        &setup.project_dir.join("src/linalg/solve/Solve.sac"),
+        "module Solve;\nuse Matrix: all;\n#compile-signal SEGV\n",
+    );
+    let (result, _) = setup.run(&Args::default());
+    let message = result.unwrap_err().to_string();
+    assert!(
+        message.ends_with("/src/linalg/solve/Solve.sac` was killed by signal 11 (SIGSEGV)"),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_module_that_makes_no_tree_gives_sac2c_s_output() {
+    let setup = Setup::new();
+    write(
+        &setup.project_dir.join("src/linalg/solve/Solve.sac"),
+        "module Solver;\n#compile-warning Solver is not Solve\nuse Matrix: all;\n",
+    );
+    let (result, text) = setup.run(&Args::default());
+    let error = result.unwrap_err();
+    let crate::Error::Build(build_error @ crate::build::BuildError::NoTree { .. }) = &error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(
+        build_error.details(),
+        [
+            "Solver is not Solve",
+            "Check that the file declares the module with the name of the file."
+        ]
+    );
+    // It is not printed as well.
+    assert!(!text.contains("Solver is not Solve"), "{text}");
+}
+
+#[test]
+fn a_removed_executable_or_tree_is_built_again() {
+    let setup = Setup::new();
+    setup.build(&[]);
+    let build_dir = setup.build_dir("seq", "default");
+    file_access::remove_file(&build_dir.join("bin/bench")).unwrap();
+    assert_eq!(setup.build(&[]), ["bench"]);
+    assert!(file_access::exists(&build_dir.join("bin/bench")).unwrap());
+    file_access::remove_file(&build_dir.join("modules/matrix/Solve/tree/host/seq/libSolveTree.so"))
+        .unwrap();
+    // `bench` used the same `Solve` before, so it is up to date.
+    assert_eq!(setup.build(&[]), ["Solve"]);
+    assert_eq!(setup.build(&[]), Vec::<String>::new());
 }
 
 #[test]

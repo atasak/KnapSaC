@@ -574,7 +574,8 @@ KnapSaC:
    [building](building-and-running.md) keeps empty. `<variant>` is `VARIANT`
    and `<ext>` is `TREE_DLLEXT`. Trees without the variant are listed too,
    because `sac2c` [falls back](sac-compiler-integration.md#targets) to them.
-   `TREEPATH` and `SAC_TREE_PATH` are split on `:`. Empty and relative entries
+   `TREE_OUTPUTDIR`, `TREEPATH` and `SAC_TREE_PATH` are split on `:`. Empty
+   and relative entries
    are left out, because `sac2c` runs in an
    [empty directory](building-and-running.md#the-working-directory), where they
    find nothing, and a directory that does not exist is skipped, all without a

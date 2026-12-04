@@ -31,7 +31,7 @@ use crate::manifest::configuration::PackagePath;
 use crate::manifest::identifiers::{Commit, ModuleName, PackageName};
 use crate::sac2c::command_line::GivenOption;
 use crate::sac2c::options::OptionClass;
-use crate::sac2c::{FoundModules, Sac2cError, Target};
+use crate::sac2c::{FoundModules, Sac2cError, Target, ended};
 
 /// The format of the builds, the first input of every build identity and
 /// build key: a later KnapSaC that builds differently gets new keys.
@@ -99,7 +99,7 @@ pub enum BuildError {
     /// A call of `sac2c` that compiles a module or program failed. What it
     /// wrote is not in the message, but in the
     /// [details](BuildError::details).
-    #[error("{unit} cannot be compiled: `{command}` failed ({status})")]
+    #[error("{unit} cannot be compiled: `{command}` {}", ended(*status))]
     CompileFailed {
         /// The module or program, such as `module Twiddle in package fft`.
         unit: String,
@@ -120,6 +120,8 @@ pub enum BuildError {
         file: PathBuf,
         /// The tree that is missing.
         tree: PathBuf,
+        /// What `sac2c` wrote on standard output and standard error.
+        output: String,
     },
     /// A scan entry in the cache cannot be read.
     #[error("the scan entry `{}` is not valid: {problem}", path.display())]
@@ -151,8 +153,10 @@ impl BuildError {
             BuildError::ScanFailed { output, .. } | BuildError::CompileFailed { output, .. } => {
                 output.lines().collect()
             }
-            BuildError::NoTree { .. } => {
-                vec!["Check that the file declares the module with the name of the file."]
+            BuildError::NoTree { output, .. } => {
+                let mut details: Vec<&str> = output.lines().collect();
+                details.push("Check that the file declares the module with the name of the file.");
+                details
             }
             BuildError::NotDeclared { details, .. }
             | BuildError::NotProvided { details, .. }

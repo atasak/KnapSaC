@@ -143,7 +143,11 @@ impl Setup {
             ("TREE_DLLEXT", ".so"),
         ]);
         let found = Sac2c::new(sac2c, None)
-            .found_modules(&Target::new("seq").unwrap(), &self.dir.join("work"))
+            .found_modules(
+                &Target::new("seq").unwrap(),
+                &self.dir.join("work"),
+                &no_output(),
+            )
             .unwrap();
         (found, tree_dir)
     }

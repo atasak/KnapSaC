@@ -62,6 +62,17 @@ fn run() -> Result<(), String> {
     let options = table::merge_debug(with_debug, &without_debug)?;
     let classes = table::check_classes(&options, CLASSES)?;
 
+    // Without the submodule's own `.git`, Git would find and describe an
+    // outer repository.
+    let toplevel = git(&sac2c, &["rev-parse", "--show-toplevel"]).ok();
+    let own = fs::canonicalize(&sac2c).ok();
+    let is_own = matches!((toplevel, own), (Some(top), Some(own)) if Path::new(&top) == own);
+    if !is_own {
+        return Err(format!(
+            "{} is not a Git repository of its own, so the version of sac2c cannot be described\n  Is the submodule checked out? Run `git submodule update --init`.",
+            sac2c.display()
+        ));
+    }
     let version = git(&sac2c, &["describe", "--tags"])?;
     let release = table::release_of(&version)?;
     // The version changes with the commit of the submodule.

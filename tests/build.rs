@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use knapsac::file_access::{self, WARNING};
+use knapsac::output::shell_words;
 use knapsac::sac2c::options::RELEASE;
 use knapsac::testing::TestDir;
 
@@ -293,10 +294,75 @@ fn a_failed_sac2c_v_is_an_error() {
     let output = fixture.knapsac(&["build"], &[]);
     assert_eq!(output.status.code(), Some(1));
     assert!(
-        stderr(&output).contains("error: `sac2c -V` failed"),
+        stderr(&output).contains("error: `sac2c -V` failed with exit code 1"),
         "{}",
         stderr(&output)
     );
+}
+
+#[test]
+fn verbose_prints_every_call_of_sac2c() {
+    let fixture = Fixture::new();
+    let output = fixture.knapsac(&["--verbose", "build", "-t", "seq"], &[]);
+    assert_built(&output);
+    let sac2c = fixture.sac2c.as_os_str();
+    let project = &fixture.project_dir;
+    let file = project.join("src/Matrix.sac");
+    let out = project.join("target/seq/default/modules/matrix/Matrix");
+    let line = |words: &[&OsStr]| {
+        let words = std::iter::once(sac2c).chain(words.iter().copied());
+        format!("Running {}\n", shell_words(words))
+    };
+    let text = stderr(&output);
+    for expected in [
+        line(&["-V"].map(OsStr::new)),
+        line(&["-t", "seq", "-prsc"].map(OsStr::new)),
+        line(&["-t", "seq", "-C", "TREE_OUTPUTDIR"].map(OsStr::new)),
+        line(&[
+            OsStr::new("-t"),
+            OsStr::new("seq"),
+            OsStr::new("-M"),
+            file.as_os_str(),
+        ]),
+        line(&[
+            OsStr::new("-t"),
+            OsStr::new("seq"),
+            OsStr::new("-o"),
+            out.as_os_str(),
+            file.as_os_str(),
+        ]),
+    ] {
+        assert!(text.contains(&expected), "{expected}in:\n{text}");
+    }
+    // Without `--verbose`, no call is printed.
+    file_access::write(&file, "module Matrix;\n// changed\n").unwrap();
+    let output = fixture.knapsac(&["build", "-t", "seq"], &[]);
+    assert_built(&output);
+    assert!(!stderr(&output).contains("Running"), "{}", stderr(&output));
+}
+
+#[test]
+fn the_calls_about_sac2c_itself_run_in_a_build_that_the_command_makes() {
+    let fixture = Fixture::new();
+    // No library, and one executable with the profile `release`.
+    file_access::write(
+        &fixture.project_dir.join("KnapSaC.toml"),
+        "[package]\nname = \"matrix\"\n\n[[executable]]\nname = \"bench\"\nmain = \"src/bench.sac\"\nprofile = \"release\"\n\n[profile.release]\nsac2c = [\"-O3\"]\n",
+    )
+    .unwrap();
+    file_access::remove_file(&fixture.project_dir.join("src/Matrix.sac")).unwrap();
+    file_access::write(
+        &fixture.project_dir.join("src/bench.sac"),
+        "int main() { return 0; }\n",
+    )
+    .unwrap();
+    let output = fixture.knapsac(&["build", "-t", "seq"], &[]);
+    assert_built(&output);
+    assert_eq!(fixture.first_work_dir(), fixture.work_dir("seq", "release"));
+    assert!(
+        file_access::exists(&fixture.project_dir.join("target/seq/release/bin/bench")).unwrap()
+    );
+    assert!(!file_access::exists(&fixture.project_dir.join("target/seq/default")).unwrap());
 }
 
 /// The installed `sac2c`, or `None` with a message if there is none.
