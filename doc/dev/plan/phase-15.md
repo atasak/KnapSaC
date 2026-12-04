@@ -130,7 +130,7 @@ installed.
     build entry, with the inputs of its build key. *Done when:* a test shows
     the file of `Twiddle` and `Fft` in the design's example, and that the
     design describes its fields.
-- [ ] 15I2: **`knapsac build`** (10D6, 10D9, 10D10, 10D12, 10D21; after 15I1, 14I3). Build the
+- [x] 15I2: **`knapsac build`** (10D6, 10D9, 10D10, 10D12, 10D21; after 15I1, 14I3). Build the
   modules of the project, of its path dependencies and of the packages that use
   them in `target/<target>/<profile>/modules/`, and the executables in
   `target/<target>/<profile>/bin/`, with fingerprints and the
@@ -192,6 +192,11 @@ installed.
   a shell shows 130 with nothing printed. Waiting for the program needs a
   handler, which needs `libc` or a crate such as `ctrlc`; this step decides
   the dependency.
+  From 15I2: `knapsac::commands::build::build` plans one build per target and
+  profile from `project_units`, makes the graphs and locations, and builds
+  with `build::compile::build_all`, which takes the roots of each build, so
+  `run` can share the planning with only the executable as root. `main.rs`
+  still ends `run` and `debug` in `prepare_build` with the temporary error.
 
 - [ ] 15I9: **`knapsac clean`** (10D8; after 15I2). Remove everything in the
   project's `target/` except `target/build.lock`, while holding that lock, as

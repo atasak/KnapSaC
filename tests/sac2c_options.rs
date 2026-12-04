@@ -93,11 +93,24 @@ fn the_debug_option_allows_d_and_hash() {
         "KnapSaC.toml",
         "[package]\nname = \"matrix\"\n\n[library]\ndirs = \"src\"\n",
     );
-    let sac2c = dir.sac2c(&[]);
+    let src = dir.dir("src");
+    knapsac::file_access::write(&src.join("Matrix.sac"), "module Matrix;\n").unwrap();
+    let sac2c = dir.sac2c(&[
+        ("TREE_OUTPUTDIR", ""),
+        ("TREEPATH", ""),
+        ("TARGET_ENV", "host"),
+        ("SBI", "seq"),
+        ("VARIANT", ""),
+        ("TREE_DLLEXT", ".so"),
+    ]);
     dir.file("sac2c-version", &format!("sac2c {RELEASE}\n"));
+    dir.file("sac2c-prsc", "CC: gcc\n");
+    let mut args = vec!["build", "-d", "nocleanup", "--debug", "-#", "d,x"];
+    args.extend(["--sac2c", sac2c.to_str().unwrap()]);
+    let output = knapsac(&dir, &args);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     for args in [
-        &["build", "-d", "nocleanup", "--debug", "-#", "d,x"][..],
-        &["run", "--debug", "-d", "nocleanup"],
+        &["run", "--debug", "-d", "nocleanup"][..],
         &["debug", "-d", "nocleanup", "-b", "3"],
     ] {
         let mut args = args.to_vec();

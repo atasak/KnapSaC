@@ -224,6 +224,17 @@ fn operations_inside_work() {
 }
 
 #[test]
+fn read_link_gives_the_path_that_a_link_points_to() {
+    let dir = TestDir::new();
+    let file = dir.file("file", "text");
+    symlink("file", dir.join("relative")).unwrap();
+    symlink(&file, dir.join("absolute")).unwrap();
+    assert_eq!(read_link(&dir.join("relative")).unwrap(), Path::new("file"));
+    assert_eq!(read_link(&dir.join("absolute")).unwrap(), file);
+    assert!(read_link(&file).is_err());
+}
+
+#[test]
 fn removing_a_directory_does_not_follow_links_outside() {
     let dir = TestDir::new();
     let outside = Outside::new();

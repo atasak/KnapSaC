@@ -98,10 +98,6 @@ enum Command {
 /// are taken out of the command line before `clap` reads it (see
 /// [`prepare`]).
 #[derive(Args)]
-#[expect(
-    dead_code,
-    reason = "15I2, 15I3 and 15I8 use `--profile`, `--jobs` and `--locked`"
-)]
 struct BuildOptions {
     /// The profile for the library and every executable; `default` means
     /// no profile
@@ -394,7 +390,15 @@ fn run_with_sac2c(
                 }
             };
             let options = match &command {
-                Command::Build(args) => &args.options,
+                Command::Build(args) => {
+                    return match build(targets, args, &line.options, context) {
+                        Ok(()) => ExitCode::SUCCESS,
+                        Err(error) => {
+                            report(&context.output, &error);
+                            ExitCode::from(ERROR)
+                        }
+                    };
+                }
                 Command::Run(args) => &args.options,
                 Command::Debug(args) => &args.options,
                 _ => unreachable!("`prepare` gives only these commands to `run_with_sac2c`"),
@@ -403,9 +407,9 @@ fn run_with_sac2c(
                 Ok(()) => {
                     // A temporary end, until each command does its work.
                     let step = match kind {
-                        CommandKind::Build => "15I2",
                         CommandKind::Run => "15I3",
                         CommandKind::Debug => "15I8",
+                        CommandKind::Build => unreachable!("`knapsac build` builds above"),
                     };
                     context.output.error(
                         format!(
@@ -429,13 +433,42 @@ fn run_with_sac2c(
     }
 }
 
-/// What `knapsac build`, `run` and `debug` do before they build, so far:
-/// read the settings and choose the targets, check the project's directory,
-/// find `sac2c`, take the project lock, read the project and choose the
+/// `knapsac build` with the targets of the command line, `targets`, and the
+/// options of `sac2c` on it, `options`, after their checks: reads the
+/// settings, finds `sac2c` and the cache, and builds.
+fn build(
+    targets: Vec<knapsac::sac2c::Target>,
+    args: &BuildArgs,
+    options: &[knapsac::sac2c::command_line::GivenOption],
+    context: &Context,
+) -> Result<(), knapsac::Error> {
+    let settings = Context::settings()?;
+    let targets = knapsac::sac2c::command_line::choose_targets(targets, settings.target.as_ref());
+    let project_dir = Context::project()?;
+    let sac2c = knapsac::sac2c::Sac2c::new(context.sac2c()?, std::env::var_os("SAC_TREE_PATH"));
+    let cache_root = Context::cache()?;
+    let request = knapsac::commands::build::BuildRequest {
+        project_dir: &project_dir,
+        cache_root: &cache_root,
+        sac2c: &sac2c,
+        targets: &targets,
+        profile: args.options.profile.as_ref(),
+        options,
+        debug: args.debug,
+        jobs: settings.jobs(args.options.jobs),
+        locked: args.options.locked,
+    };
+    knapsac::commands::build::build(&request, &context.output)?;
+    Ok(())
+}
+
+/// What `knapsac run` and `debug` do before they build, so far: read the
+/// settings and choose the targets, check the project's directory, find
+/// `sac2c`, take the project lock, read the project and choose the
 /// library's profile, and ask `sac2c -V` for its version, with the warning
 /// for another release. The calls of `sac2c` run in
-/// `target/<target>/<profile>/work/1/` of the first target. 15I2, 15I3 and
-/// 15I8 continue from here.
+/// `target/<target>/<profile>/work/1/` of the first target. 15I3 and 15I8
+/// continue from here.
 fn prepare_build(
     targets: Vec<knapsac::sac2c::Target>,
     options: &BuildOptions,

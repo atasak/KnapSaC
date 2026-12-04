@@ -1,8 +1,12 @@
-//! Tests of what `knapsac build`, `run` and `debug` do before they build:
-//! the settings file, the targets, the check of the project's directory and
-//! the warning for another release of `sac2c` (see "Targets", "Paths" and
-//! "The settings file" in `doc/design/building-and-running.md`).
+//! Tests of `knapsac build`, and of what `knapsac run` and `debug` do
+//! before they build: the settings file, the targets, the check of the
+//! project's directory and the warning for another release of `sac2c` (see
+//! "Targets", "Paths" and "The settings file" in
+//! `doc/design/building-and-running.md`). The library's tests of `knapsac
+//! build` use a stand-in for `sac2c`; here, one test uses the installed
+//! `sac2c`, and is skipped without it.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -29,8 +33,18 @@ impl Fixture {
         let dir = TestDir::new();
         let project_dir = dir.dir(name);
         file_access::write(&project_dir.join("KnapSaC.toml"), CONFIGURATION).unwrap();
-        let sac2c = dir.sac2c(&[]);
+        file_access::create_dir(&project_dir.join("src")).unwrap();
+        file_access::write(&project_dir.join("src/Matrix.sac"), "module Matrix;\n").unwrap();
+        let sac2c = dir.sac2c(&[
+            ("TREE_OUTPUTDIR", ""),
+            ("TREEPATH", ""),
+            ("TARGET_ENV", "host"),
+            ("SBI", "seq"),
+            ("VARIANT", ""),
+            ("TREE_DLLEXT", ".so"),
+        ]);
         dir.file("sac2c-version", version);
+        dir.file("sac2c-prsc", "CC: gcc\n");
         Fixture {
             dir,
             project_dir,
@@ -84,8 +98,18 @@ fn stderr(output: &Output) -> String {
         .to_string()
 }
 
-/// Checks that the command got past everything that this step does, to the
-/// temporary end of the command.
+/// Checks that `knapsac build` succeeded.
+fn assert_built(output: &Output) {
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(output));
+    assert!(
+        stderr(output).contains("Finished target "),
+        "{}",
+        stderr(output)
+    );
+}
+
+/// Checks that the command got past everything that it does so far, to
+/// its temporary end.
 fn assert_temporary_end(output: &Output, command: &str) {
     assert_eq!(output.status.code(), Some(1), "{}", stderr(output));
     assert!(
@@ -99,7 +123,7 @@ fn assert_temporary_end(output: &Output, command: &str) {
 fn without_t_or_settings_the_target_is_default_sbi() {
     let fixture = Fixture::new();
     let output = fixture.knapsac(&["build"], &[]);
-    assert_temporary_end(&output, "build");
+    assert_built(&output);
     assert_eq!(
         fixture.first_work_dir(),
         fixture.work_dir("default_sbi", "default")
@@ -116,7 +140,7 @@ fn the_settings_give_the_target_and_t_takes_precedence() {
         .dir
         .file("settings.toml", "jobs = 3\ntarget = \"mt_pth\"\n");
     let output = fixture.knapsac(&["build"], &[]);
-    assert_temporary_end(&output, "build");
+    assert_built(&output);
     assert_eq!(
         fixture.first_work_dir(),
         fixture.work_dir("mt_pth", "default")
@@ -145,7 +169,7 @@ fn knapsac_settings_gives_another_file() {
     file_access::remove_file(&fixture.dir.join("sac2c.log")).unwrap();
     let missing = fixture.dir.join("missing.toml");
     let output = fixture.knapsac(&["build"], &[("KNAPSAC_SETTINGS", &missing)]);
-    assert_temporary_end(&output, "build");
+    assert_built(&output);
     assert_eq!(
         fixture.first_work_dir(),
         fixture.work_dir("default_sbi", "default")
@@ -228,7 +252,7 @@ fn run_and_debug_take_one_target() {
         );
     }
     let output = fixture.knapsac(&["build", "-t", "seq", "-target", "cuda"], &[]);
-    assert_temporary_end(&output, "build");
+    assert_built(&output);
     assert_eq!(fixture.first_work_dir(), fixture.work_dir("seq", "default"));
 }
 
@@ -251,7 +275,7 @@ fn a_project_directory_with_a_space_is_refused() {
 fn another_release_of_sac2c_gives_a_warning_once() {
     let fixture = Fixture::with_project("matrix", "sac2c 9.9.9-Next\nbuild-type: RELEASE\n");
     let output = fixture.knapsac(&["build", "-t", "seq", "-t", "mt_pth"], &[]);
-    assert_temporary_end(&output, "build");
+    assert_built(&output);
     let warning = format!(
         "warning: sac2c 9.9.9 is installed, but this KnapSaC knows the options of sac2c {RELEASE}\n"
     );
@@ -278,4 +302,81 @@ fn a_failed_sac2c_v_is_an_error() {
         "{}",
         stderr(&output)
     );
+}
+
+/// The installed `sac2c`, or `None` with a message if there is none.
+fn installed_sac2c() -> Option<PathBuf> {
+    let found = file_access::find_program(
+        OsStr::new("sac2c"),
+        &std::env::var_os("PATH").unwrap_or_default(),
+    );
+    if found.is_none() {
+        eprintln!("skipped: sac2c is not installed, or not in PATH");
+    }
+    found
+}
+
+#[test]
+fn with_the_real_sac2c_a_program_uses_its_dependencies_modules_not_those_where_knapsac_runs() {
+    let Some(sac2c) = installed_sac2c() else {
+        return;
+    };
+    let dir = TestDir::new();
+    let utils = dir.dir("utils");
+    file_access::write(
+        &utils.join("KnapSaC.toml"),
+        "[package]\nname = \"utils\"\n\n[library]\ndirs = \"src\"\n",
+    )
+    .unwrap();
+    file_access::create_dir(&utils.join("src")).unwrap();
+    let module = |value: u32| {
+        format!("module Utils;\nexport all;\n\nint one()\n{{\n    return {value};\n}}\n")
+    };
+    file_access::write(&utils.join("src/Utils.sac"), module(1)).unwrap();
+    let project_dir = dir.dir("matrix");
+    file_access::write(
+        &project_dir.join("KnapSaC.toml"),
+        "[package]\nname = \"matrix\"\n\n[[executable]]\nname = \"bench\"\nmain = \"src/bench.sac\"\n\n[dependencies]\nutils = { relative-path = \"../utils\" }\n",
+    )
+    .unwrap();
+    file_access::create_dir(&project_dir.join("src")).unwrap();
+    file_access::write(
+        &project_dir.join("src/bench.sac"),
+        "use StdIO: all;\nuse Utils: all;\n\nint main()\n{\n    printf(\"%d\\n\", one());\n    return 0;\n}\n",
+    )
+    .unwrap();
+
+    // Another module `Utils`, built into the directory where KnapSaC runs,
+    // where `sac2c` would find it first if it ran there.
+    let decoy = dir.dir("decoy");
+    file_access::write(&decoy.join("Utils.sac"), module(2)).unwrap();
+    let status = Command::new(&sac2c)
+        .arg("-o")
+        .arg(&project_dir)
+        .arg(decoy.join("Utils.sac"))
+        .current_dir(&decoy)
+        .env_remove("SAC_TREE_PATH")
+        .status()
+        .expect("sac2c starts");
+    assert!(status.success(), "the other Utils cannot be built");
+
+    let output = Command::new(env!("CARGO_BIN_EXE_knapsac"))
+        .args(["build", "-t", "seq", "--sac2c"])
+        .arg(&sac2c)
+        .current_dir(&project_dir)
+        .env("KNAPSAC_TEST_DIR", dir.path())
+        .env("NO_COLOR", "1")
+        .env_remove("KNAPSAC_SETTINGS")
+        .env_remove("KNAPSAC_SAC2C")
+        .env_remove("SAC_TREE_PATH")
+        .output()
+        .expect("the program starts");
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let bench = project_dir.join("target/seq/default/bin/bench");
+    let ran = Command::new(&bench)
+        .current_dir(&project_dir)
+        .output()
+        .expect("the program starts");
+    assert!(ran.status.success(), "{ran:?}");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "1\n");
 }

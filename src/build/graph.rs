@@ -235,7 +235,10 @@ fn unit_package<'a>(inputs: &GraphInputs<'a>, unit: &'a Unit) -> &'a PackageName
 
 /// The package of a unit, with the unit's file relative to the package's
 /// directory.
-fn unit_file<'a>(inputs: &GraphInputs<'a>, unit: &Unit) -> (&'a BuildPackage, &'a PackagePath) {
+pub(super) fn unit_file<'a>(
+    inputs: &GraphInputs<'a>,
+    unit: &Unit,
+) -> (&'a BuildPackage, &'a PackagePath) {
     let package_name = match unit {
         Unit::Module(id) => &id.package,
         Unit::Executable(_) => &inputs.project.name,
@@ -264,7 +267,7 @@ fn unit_file<'a>(inputs: &GraphInputs<'a>, unit: &Unit) -> (&'a BuildPackage, &'
 
 /// A unit as the errors name it, such as `module Solve in package matrix` or
 /// `executable bench in package matrix`.
-fn describe_unit(inputs: &GraphInputs<'_>, unit: &Unit) -> String {
+pub(super) fn describe_unit(inputs: &GraphInputs<'_>, unit: &Unit) -> String {
     match unit {
         Unit::Module(id) => format!("module {} in package {}", id.module, id.package),
         Unit::Executable(name) => {
@@ -484,7 +487,7 @@ impl Scanner<'_> {
                 if let Some(parent) = fingerprint.parent() {
                     file_access::create_dir_all(parent)?;
                 }
-                let text = fingerprint_text(identity.as_str(), &source, &uses);
+                let text = fingerprint_text(None, identity.as_str(), &source, &uses);
                 file_access::write(&fingerprint, text)?;
                 Ok(uses)
             }
@@ -646,16 +649,34 @@ fn parse_scan_entry(
     Ok(scans)
 }
 
-/// The text of the file next to a fingerprint in `target/`, as `sac2c -M`
-/// made it: the hash of the build identity, the SHA-256 of the file's
-/// contents, and the modules that the file uses.
-fn fingerprint_text(identity: &str, source: &str, uses: &BTreeSet<ModuleName>) -> String {
+/// The text of the file of a fingerprint in `target/`: the fingerprint, if
+/// the module or executable is built, and the result of `sac2c -M`, the
+/// hash of the build identity, the SHA-256 of the file's contents, and the
+/// modules that the file uses.
+pub(super) fn fingerprint_text(
+    fingerprint: Option<&str>,
+    identity: &str,
+    source: &str,
+    uses: &BTreeSet<ModuleName>,
+) -> String {
+    let fingerprint = fingerprint.map_or_else(String::new, |fingerprint| {
+        format!("fingerprint = {}\n", toml_string(fingerprint))
+    });
     format!(
-        "identity = {}\nsource = {}\nuses = {}\n",
+        "{fingerprint}identity = {}\nsource = {}\nuses = {}\n",
         toml_string(identity),
         toml_string(source),
         toml_names(uses)
     )
+}
+
+/// The fingerprint in the file `path`, if there is one. A file that is
+/// missing or cannot be read has none.
+pub(super) fn stored_fingerprint(path: &Path) -> Option<String> {
+    let text = file_access::read_to_string(path).ok()?;
+    let document = Document::parse(text).ok()?;
+    let fingerprint = document.as_table().get("fingerprint")?.as_str()?;
+    Some(fingerprint.to_string())
 }
 
 /// The modules from the file `path` next to a fingerprint, if it was made
@@ -675,7 +696,7 @@ fn read_fingerprint(path: &Path, identity: &str, source: &str) -> Option<BTreeSe
 /// The file of the fingerprint of `unit` in the build's directory
 /// `build_dir`: `fingerprints/modules/<package>/<Module>.toml`, or
 /// `fingerprints/bin/<executable>.toml`.
-fn fingerprint_path(build_dir: &Path, unit: &Unit) -> PathBuf {
+pub(super) fn fingerprint_path(build_dir: &Path, unit: &Unit) -> PathBuf {
     let fingerprints = build_dir.join("fingerprints");
     match unit {
         Unit::Module(id) => fingerprints

@@ -463,6 +463,13 @@ pub fn symlink_metadata(path: &Path) -> Result<fs::Metadata, FileAccessError> {
     fs::symlink_metadata(path).map_err(io_error("read the metadata of", path))
 }
 
+/// The path that a symbolic link points to, like [`std::fs::read_link`],
+/// after the check.
+pub fn read_link(path: &Path) -> Result<PathBuf, FileAccessError> {
+    check_path(path)?;
+    fs::read_link(path).map_err(io_error("read the symbolic link", path))
+}
+
 /// Whether a file exists, like [`std::fs::exists`], after the check.
 pub fn exists(path: &Path) -> Result<bool, FileAccessError> {
     check_path(path)?;

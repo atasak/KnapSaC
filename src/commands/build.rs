@@ -1,0 +1,194 @@
+//! `knapsac build` (see "`knapsac build`" in
+//! `doc/design/building-and-running.md`), which builds every module of the
+//! project's library and every executable, with what they need.
+
+use std::collections::BTreeMap;
+use std::num::NonZeroUsize;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+use crate::build::compile::{Build, Location, build_all, locations};
+use crate::build::graph::{GraphInputs, ModuleGraph, ModuleId, Unit, module_graph, project_units};
+use crate::build::{BuildIdentity, check_project_dir};
+use crate::cache::Cache;
+use crate::git::Git;
+use crate::manifest::identifiers::ProfileName;
+use crate::output::Output;
+use crate::project::{ProjectLock, read_project};
+use crate::resolution::locking::lock_versions;
+use crate::resolution::modules::{check_found_modules, check_modules};
+use crate::sac2c::command_line::{
+    CommandKind, GivenOption, ProfileChoice, build_options, choose_profile, release_warning,
+};
+use crate::sac2c::{FoundModules, Sac2c, Target};
+
+/// What `knapsac build` is given, from the command line, the settings and
+/// the environment.
+#[derive(Debug, Clone, Copy)]
+pub struct BuildRequest<'a> {
+    /// The project's directory.
+    pub project_dir: &'a Path,
+    /// The location of the central cache.
+    pub cache_root: &'a Path,
+    /// The `sac2c` to run.
+    pub sac2c: &'a Sac2c,
+    /// The targets, at least one, from
+    /// [`choose_targets`](crate::sac2c::command_line::choose_targets).
+    pub targets: &'a [Target],
+    /// `--profile`, if it is given.
+    pub profile: Option<&'a ProfileChoice>,
+    /// The options of `sac2c` on the command line, checked.
+    pub options: &'a [GivenOption],
+    /// `--debug`, which allows the debug options of `sac2c` in a profile.
+    pub debug: bool,
+    /// The number of calls of `sac2c` at once, from `--jobs` or the
+    /// settings.
+    pub jobs: NonZeroUsize,
+    /// `--locked`: fail instead of changing the lock file.
+    pub locked: bool,
+}
+
+/// One build of the command: a target and a profile, with what its module
+/// graph is made from.
+struct Planned {
+    target: usize,
+    profile: Option<ProfileName>,
+    options: Vec<GivenOption>,
+    identity: BuildIdentity,
+    build_dir: PathBuf,
+    roots: Vec<Unit>,
+}
+
+/// `knapsac build` of the project in `request.project_dir`.
+///
+/// It checks the project's directory, takes the
+/// [project lock](crate::project::ProjectLock), reads the project, asks
+/// `sac2c -V` for its version and warns once for another release, opens the
+/// cache with its shared lock, and checks the lock file, which it changes
+/// only if it no longer fits, unless `locked`. Then it makes one build for
+/// each target and each profile that the library and the executables get,
+/// each with its own module graph and its directory
+/// `target/<target>/<profile>/`, and builds them all with
+/// [`build_all`]. Every check comes before anything is compiled. Both locks
+/// are held until it ends. The calls of `sac2c` that ask about itself run in
+/// `target/<target>/<profile>/work/1/` of the first target and the
+/// library's profile.
+pub fn build(request: &BuildRequest<'_>, output: &Output) -> Result<(), crate::Error> {
+    let start = Instant::now();
+    let project_dir = request.project_dir;
+    check_project_dir(project_dir)?;
+    let project_lock = ProjectLock::take(project_dir, output)?;
+    let project = read_project(project_dir)?;
+    let library_profile = choose_profile(&project, request.profile, None)?;
+    let mut profiles: Vec<Option<&ProfileName>> = Vec::new();
+    if project.library.is_some() {
+        profiles.push(library_profile);
+    }
+    let mut executable_profiles = Vec::new();
+    for executable in &project.executables {
+        let profile = choose_profile(&project, request.profile, Some(executable))?;
+        executable_profiles.push((&executable.name, profile));
+        if !profiles.contains(&profile) {
+            profiles.push(profile);
+        }
+    }
+    let work_dir = build_dir(project_dir, &request.targets[0], library_profile).join("work/1");
+    let sac2c = request.sac2c;
+    let version = sac2c.version(&work_dir)?;
+    if let Some(warning) = release_warning(&version) {
+        output.warning(warning, &[]);
+    }
+
+    let cache = Cache::open(request.cache_root, output)?;
+    let git = Git::new(output);
+    let lock = lock_versions(
+        &project_lock,
+        &project,
+        request.locked,
+        &git,
+        &cache,
+        output,
+    )?;
+    let packages = check_modules(project_dir, &project, &lock, &git, &cache, output)?;
+    let units = project_units(&project, &packages);
+
+    let mut found: Vec<FoundModules> = Vec::new();
+    let mut planned: Vec<Planned> = Vec::new();
+    for (index, target) in request.targets.iter().enumerate() {
+        let configuration = sac2c.configuration(target, &work_dir)?;
+        let modules = sac2c.found_modules(target, &work_dir)?;
+        check_found_modules(&project, &lock, &packages, &modules)?;
+        for &profile in &profiles {
+            let options = build_options(
+                &project,
+                profile,
+                project_dir,
+                request.options,
+                CommandKind::Build,
+                request.debug,
+            )?;
+            let identity = BuildIdentity::new(target, &options, &version, &configuration, &modules);
+            let roots = units
+                .iter()
+                .filter(|unit| match unit {
+                    Unit::Module(_) => library_profile == profile,
+                    Unit::Executable(name) => executable_profiles
+                        .iter()
+                        .any(|(executable, chosen)| executable == &name && *chosen == profile),
+                })
+                .cloned()
+                .collect();
+            planned.push(Planned {
+                target: index,
+                profile: profile.cloned(),
+                options,
+                identity,
+                build_dir: build_dir(project_dir, target, profile),
+                roots,
+            });
+        }
+        found.push(modules);
+    }
+
+    let inputs: Vec<GraphInputs<'_>> = planned
+        .iter()
+        .map(|plan| GraphInputs {
+            project_dir,
+            project: &project,
+            lock: &lock,
+            packages: &packages,
+            found: &found[plan.target],
+            identity: &plan.identity,
+            options: &plan.options,
+            build_dir: &plan.build_dir,
+        })
+        .collect();
+    let mut graphs: Vec<ModuleGraph> = Vec::new();
+    let mut all_locations: Vec<BTreeMap<ModuleId, Location>> = Vec::new();
+    for (plan, inputs) in planned.iter().zip(&inputs) {
+        let graph = module_graph(inputs, &plan.roots, sac2c, &cache, output)?;
+        all_locations.push(locations(inputs, &graph, &cache));
+        graphs.push(graph);
+    }
+    let builds: Vec<Build<'_>> = planned
+        .iter()
+        .enumerate()
+        .map(|(index, plan)| Build {
+            inputs: inputs[index],
+            graph: &graphs[index],
+            locations: &all_locations[index],
+            profile: plan.profile.as_ref(),
+        })
+        .collect();
+    build_all(&builds, sac2c, &cache, output, request.jobs, start)?;
+    Ok(())
+}
+
+/// The directory of a build, `target/<target>/<profile>/`, with `default`
+/// for no profile.
+fn build_dir(project_dir: &Path, target: &Target, profile: Option<&ProfileName>) -> PathBuf {
+    project_dir
+        .join("target")
+        .join(target.as_str())
+        .join(profile.map_or("default", ProfileName::as_str))
+}

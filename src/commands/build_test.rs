@@ -1,0 +1,953 @@
+use std::ffi::OsString;
+use std::num::NonZeroUsize;
+use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use crate::cache::Cache;
+use crate::commands::build::{BuildRequest, build};
+use crate::commands::cache::{Selection, clean};
+use crate::commands::update::update;
+use crate::file_access;
+use crate::file_access::git::git_command;
+use crate::git::run_git;
+use crate::output::{Output, Verbosity};
+use crate::project::ProjectLock;
+use crate::resolution::ResolutionError;
+use crate::sac2c::command_line::{CommandKind, ProfileChoice, split};
+use crate::sac2c::{Sac2c, Target};
+use crate::testing::{OutputBuffer, TestDir, no_output};
+
+/// Writes `contents` to `path`, with any missing parents.
+fn write(path: &Path, contents: &str) {
+    file_access::create_dir_all(path.parent().unwrap()).unwrap();
+    file_access::write(path, contents).unwrap();
+}
+
+/// The `KnapSaC.toml` of the package `name` with the library `src` and the
+/// lines of `rest` after it.
+fn toml(name: &str, rest: &str) -> String {
+    format!("[package]\nname = \"{name}\"\n\n[library]\ndirs = \"src\"\n\n{rest}")
+}
+
+/// What a test gives `knapsac build`.
+#[derive(Default)]
+struct Args<'a> {
+    /// `-t`, or `seq` if empty.
+    targets: &'a [&'a str],
+    /// The options of `sac2c`.
+    options: &'a [&'a str],
+    /// `--profile`.
+    profile: Option<&'a str>,
+    /// `--jobs`, or 1.
+    jobs: Option<usize>,
+    /// `--locked`.
+    locked: bool,
+}
+
+/// A test directory with a stand-in for `sac2c`, which finds the standard
+/// library's `StdIO` itself, and the project `matrix` in `matrix/`, which
+/// is the design's example.
+struct Setup {
+    dir: TestDir,
+    sac2c: Sac2c,
+    project_dir: PathBuf,
+    /// The remote of `fft`.
+    fft: PathBuf,
+    utils: PathBuf,
+}
+
+impl Setup {
+    /// The design's example, with `[profile.<name>]` tables and the
+    /// executable's profile from `profiles`, which is added to
+    /// `KnapSaC.toml`.
+    fn with_profiles(profiles: &str) -> Self {
+        let dir = TestDir::new();
+        let lib = dir.dir("lib");
+        write(&lib.join("tree/host/seq/libStdIOTree.so"), "tree");
+        let sac2c = dir.sac2c(&[
+            ("TREE_OUTPUTDIR", ""),
+            ("TREEPATH", lib.to_str().unwrap()),
+            ("TARGET_ENV", "host"),
+            ("SBI", "seq"),
+            ("VARIANT", ""),
+            ("TREE_DLLEXT", ".so"),
+        ]);
+        dir.file("sac2c-version", "sac2c 2.1.0-PuurGeluk\n");
+        dir.file("sac2c-prsc", "CC: gcc\n");
+        let project_dir = dir.dir("matrix");
+
+        let fft = dir.bare_remote(
+            "fft",
+            &[
+                ("KnapSaC.toml", &toml("fft", "")),
+                ("src/Fft.sac", "module Fft;\nuse Twiddle: all;\n"),
+                ("src/Twiddle.sac", "module Twiddle;\n"),
+                ("src/Plot.sac", "module Plot;\nuse StdIO: all;\n"),
+            ],
+        );
+        run_git(git_command().arg("--git-dir").arg(&fft).args([
+            "config",
+            "uploadpack.allowFilter",
+            "true",
+        ]))
+        .unwrap();
+        dir.tag(&fft, "v0.3.2", false);
+        let utils = dir.dir("utils");
+        write(&utils.join("KnapSaC.toml"), &toml("utils", ""));
+        write(
+            &utils.join("src/Utils.sac"),
+            "module Utils;\nuse StdIO: all;\n",
+        );
+        let setup = Setup {
+            dir,
+            sac2c: Sac2c::new(sac2c, None),
+            project_dir,
+            fft,
+            utils,
+        };
+        setup.manifest(profiles);
+        write(
+            &setup.project_dir.join("src/linalg/Matrix.sac"),
+            "module Matrix;\nuse Fft: all;\nimport Utils: {f};\n",
+        );
+        write(
+            &setup.project_dir.join("src/linalg/solve/Solve.sac"),
+            "module Solve;\nuse Matrix: all;\n",
+        );
+        write(
+            &setup.project_dir.join("src/bench.sac"),
+            "use Solve: all;\nuse StdIO: all;\n",
+        );
+        setup
+    }
+
+    fn new() -> Self {
+        Self::with_profiles("")
+    }
+
+    /// Writes the project's `KnapSaC.toml`, with `extra` at the end and the
+    /// requirement `fft` on `fft`.
+    fn manifest_with(&self, extra: &str, fft: &str) {
+        let (profile, tables) = match extra.split_once('\n') {
+            Some((first, rest)) if first.starts_with("profile = ") => (format!("{first}\n"), rest),
+            _ => (String::new(), extra),
+        };
+        write(
+            &self.project_dir.join("KnapSaC.toml"),
+            &format!(
+                "[package]\nname = \"matrix\"\n\n[library]\ndirs = \"src/linalg\"\n\n[[executable]]\nname = \"bench\"\nmain = \"src/bench.sac\"\n{profile}\n[dependencies]\nfft = {{ git = \"{}\", version = \"{fft}\" }}\nutils = {{ relative-path = \"../utils\" }}\n{tables}",
+                self.fft.display()
+            ),
+        );
+    }
+
+    fn manifest(&self, extra: &str) {
+        self.manifest_with(extra, "0.3");
+    }
+
+    fn cache_dir(&self) -> PathBuf {
+        self.dir.path().join("cache")
+    }
+
+    /// Runs `knapsac build` with `args`, and gives its result and what it
+    /// printed.
+    fn run(&self, args: &Args<'_>) -> (Result<(), crate::Error>, String) {
+        let buffer = OutputBuffer::default();
+        let output = Output::to_writer(Verbosity::Normal, false, Box::new(buffer.clone()));
+        let result = self.run_with(args, &output);
+        (result, buffer.text())
+    }
+
+    fn run_with(&self, args: &Args<'_>, output: &Output) -> Result<(), crate::Error> {
+        let words: Vec<OsString> = args.options.iter().map(OsString::from).collect();
+        let options = split(&words, CommandKind::Build, &|_| false, &self.project_dir)
+            .unwrap()
+            .options;
+        let names: &[&str] = if args.targets.is_empty() {
+            &["seq"]
+        } else {
+            args.targets
+        };
+        let targets: Vec<Target> = names
+            .iter()
+            .map(|name| Target::new(name).unwrap())
+            .collect();
+        let profile = args
+            .profile
+            .map(|name| name.parse::<ProfileChoice>().unwrap());
+        let cache_root = self.cache_dir();
+        let request = BuildRequest {
+            project_dir: &self.project_dir,
+            cache_root: &cache_root,
+            sac2c: &self.sac2c,
+            targets: &targets,
+            profile: profile.as_ref(),
+            options: &options,
+            debug: false,
+            jobs: NonZeroUsize::new(args.jobs.unwrap_or(1)).unwrap(),
+            locked: args.locked,
+        };
+        build(&request, output)
+    }
+
+    /// Builds for `seq` with the options `options`, which must succeed, and
+    /// gives the units that it compiled.
+    fn build(&self, options: &[&str]) -> Vec<String> {
+        let (result, text) = self.run(&Args {
+            options,
+            ..Args::default()
+        });
+        if let Err(error) = result {
+            panic!("{error}: {error:?}\n{text}");
+        }
+        self.compiled()
+    }
+
+    /// The calls of `sac2c` since the last call of this function or
+    /// [`compiled`](Setup::compiled), each with its arguments.
+    fn calls(&self) -> Vec<String> {
+        let log = self.dir.join("sac2c-calls.log");
+        let text = file_access::read_to_string(&log).unwrap_or_default();
+        let _ = file_access::remove_file(&log);
+        text.lines().map(String::from).collect()
+    }
+
+    /// The calls of `sac2c` that compile, since the last call.
+    fn compiles(&self) -> Vec<String> {
+        self.calls()
+            .into_iter()
+            .filter(|line| line.contains(" -o "))
+            .collect()
+    }
+
+    /// The names of the files that were compiled since the last call,
+    /// without `.sac`, such as `Utils` or `bench`.
+    fn compiled(&self) -> Vec<String> {
+        self.compiles()
+            .iter()
+            .map(|line| {
+                let file = line.rsplit(' ').next().unwrap();
+                Path::new(file)
+                    .file_stem()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect()
+    }
+
+    /// The directory `target/<target>/<profile>` of the project.
+    fn build_dir(&self, target: &str, profile: &str) -> PathBuf {
+        self.project_dir.join("target").join(target).join(profile)
+    }
+}
+
+/// The lines of `text` that start with `Compiling` or `Finished`, with the
+/// time of `Finished` left out.
+fn status_lines(text: &str) -> Vec<String> {
+    text.lines()
+        .filter(|line| line.starts_with("Compiling") || line.starts_with("Finished"))
+        .map(|line| match line.rsplit_once(" in ") {
+            Some((start, time)) if line.starts_with("Finished") && time.ends_with('s') => {
+                start.to_string()
+            }
+            _ => line.to_string(),
+        })
+        .collect()
+}
+
+/// The only entry in `dir` that is a directory.
+fn only_dir(dir: &Path) -> PathBuf {
+    let dirs: Vec<PathBuf> = file_access::read_dir(dir)
+        .unwrap()
+        .into_iter()
+        .filter(|path| file_access::metadata(path).unwrap().is_dir())
+        .collect();
+    assert_eq!(dirs.len(), 1, "{dirs:?}");
+    dirs[0].clone()
+}
+
+/// Waits until `condition` holds, for at most 20 seconds.
+fn wait_until(what: &str, condition: impl Fn() -> bool) {
+    let start = Instant::now();
+    while !condition() {
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "timed out waiting until {what}"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn the_calls_of_the_design_s_example() {
+    let setup = Setup::new();
+    let (result, text) = setup.run(&Args::default());
+    result.unwrap();
+    let calls = setup.calls();
+    let compiles: Vec<String> = calls
+        .iter()
+        .filter(|line| line.contains(" -o "))
+        .cloned()
+        .collect();
+
+    let cache = setup.cache_dir();
+    let fft = only_dir(&cache.join("build"));
+    let twiddle = only_dir(&fft.join("Twiddle"));
+    let fft_module = only_dir(&fft.join("Fft"));
+    let relative = |path: &Path| path.strip_prefix(&cache).unwrap().to_path_buf();
+    let tmp = cache.join("tmp");
+    let src = Path::new(
+        calls
+            .iter()
+            .filter_map(|line| line.strip_prefix("-t seq -M "))
+            .find(|file| file.ends_with("/src/Fft.sac"))
+            .unwrap(),
+    )
+    .parent()
+    .unwrap()
+    .to_path_buf();
+    assert!(src.starts_with(cache.join("src")), "{}", src.display());
+    let p = &setup.project_dir;
+    let modules = p.join("target/seq/default/modules");
+    let t = twiddle.display();
+    let f = fft_module.display();
+    let m = modules.join("matrix/Matrix");
+    let s = modules.join("matrix/Solve");
+    let u = modules.join("utils/Utils");
+    let (m, s, u) = (m.display(), s.display(), u.display());
+    assert_eq!(
+        compiles,
+        [
+            format!(
+                "-t seq -o {} {}/Twiddle.sac",
+                tmp.join(relative(&twiddle)).display(),
+                src.display()
+            ),
+            format!(
+                "-t seq -o {} -T {t} -L {t} {}/Fft.sac",
+                tmp.join(relative(&fft_module)).display(),
+                src.display()
+            ),
+            format!("-t seq -o {u} {}/src/Utils.sac", setup.utils.display()),
+            format!(
+                "-t seq -o {m} -T {f} -L {f} -T {t} -L {t} -T {u} -L {u} {}/src/linalg/Matrix.sac",
+                p.display()
+            ),
+            format!(
+                "-t seq -o {s} -T {f} -L {f} -T {m} -L {m} -T {t} -L {t} -T {u} -L {u} {}/src/linalg/solve/Solve.sac",
+                p.display()
+            ),
+            format!(
+                "-t seq -o {}/target/seq/default/bin/bench -T {f} -L {f} -T {m} -L {m} -T {s} -L {s} -T {t} -L {t} -T {u} -L {u} {}/src/bench.sac",
+                p.display(),
+                p.display()
+            ),
+        ]
+    );
+    // `sac2c` asked about itself, and listed what each file uses.
+    for call in [
+        "-V".to_string(),
+        "-t seq -prsc".to_string(),
+        "-t seq -C SBI".to_string(),
+        format!("-t seq -M {}/Fft.sac", src.display()),
+        format!("-t seq -M {}/Plot.sac", src.display()),
+        format!("-t seq -M {}/Twiddle.sac", src.display()),
+        format!("-t seq -M {}/src/linalg/Matrix.sac", p.display()),
+        format!("-t seq -M {}/src/linalg/solve/Solve.sac", p.display()),
+        format!("-t seq -M {}/src/bench.sac", p.display()),
+        format!("-t seq -M {}/src/Utils.sac", setup.utils.display()),
+    ] {
+        assert!(calls.contains(&call), "{call}: {calls:#?}");
+    }
+    // The project's units ran in `work/1`, which is gone.
+    let log = file_access::read_to_string(&setup.dir.join("sac2c.log")).unwrap();
+    let work = setup.build_dir("seq", "default").join("work/1");
+    assert!(
+        log.contains(&format!("{}\nSAC_TREE_PATH unset\n", work.display())),
+        "{log}"
+    );
+    assert!(!file_access::exists(&work).unwrap());
+    assert_eq!(
+        status_lines(&text),
+        [
+            "Compiling Twiddle (fft 0.3.2)",
+            "Compiling Fft (fft 0.3.2)",
+            "Compiling Utils (utils, ../utils)",
+            "Compiling Matrix (matrix)",
+            "Compiling Solve (matrix)",
+            "Compiling bench (matrix)",
+            "Finished target seq",
+        ],
+        "{text}"
+    );
+    let finished = text.lines().last().unwrap();
+    assert!(
+        finished.starts_with("Finished target seq in ") && finished.ends_with('s'),
+        "{text}"
+    );
+    // The results and their fingerprints.
+    let build_dir = setup.build_dir("seq", "default");
+    for path in [
+        "modules/matrix/Matrix/tree/host/seq/libMatrixTree.so",
+        "modules/matrix/Solve/host/seq/libSolveMod.so",
+        "modules/utils/Utils/tree/host/seq/libUtilsTree.so",
+        "bin/bench",
+        "fingerprints/modules/matrix/Matrix.toml",
+        "fingerprints/modules/matrix/Solve.toml",
+        "fingerprints/modules/utils/Utils.toml",
+        "fingerprints/bin/bench.toml",
+    ] {
+        assert!(
+            file_access::exists(&build_dir.join(path)).unwrap(),
+            "{path}"
+        );
+    }
+    let fingerprint =
+        file_access::read_to_string(&build_dir.join("fingerprints/modules/matrix/Matrix.toml"))
+            .unwrap();
+    assert!(fingerprint.starts_with("fingerprint = \""), "{fingerprint}");
+    assert!(
+        fingerprint.ends_with("uses = [\"Fft\", \"Utils\"]\n"),
+        "{fingerprint}"
+    );
+}
+
+#[test]
+fn a_second_build_compiles_nothing() {
+    let setup = Setup::new();
+    assert_eq!(setup.build(&[]).len(), 6);
+    let (result, text) = setup.run(&Args::default());
+    result.unwrap();
+    assert_eq!(setup.compiled(), Vec::<String>::new());
+    assert_eq!(status_lines(&text), ["Finished target seq"], "{text}");
+}
+
+#[test]
+fn a_change_to_utils_compiles_what_uses_it_and_nothing_in_the_cache() {
+    let setup = Setup::new();
+    setup.build(&[]);
+    write(
+        &setup.utils.join("src/Utils.sac"),
+        "module Utils;\nuse StdIO: all;\n// changed\n",
+    );
+    assert_eq!(setup.build(&[]), ["Utils", "Matrix", "Solve", "bench"]);
+}
+
+#[test]
+fn a_change_to_another_file_of_a_package_compiles_its_modules_again() {
+    let setup = Setup::new();
+    write(&setup.utils.join("src/utils.h"), "int f(void);\n");
+    setup.build(&[]);
+    write(&setup.utils.join("src/utils.h"), "int f(int);\n");
+    assert_eq!(setup.build(&[]), ["Utils", "Matrix", "Solve", "bench"]);
+    // A new file counts too, also in the project, for all its units.
+    write(&setup.project_dir.join("README"), "matrix\n");
+    assert_eq!(setup.build(&[]), ["Matrix", "Solve", "bench"]);
+}
+
+#[test]
+fn a_symbolic_link_counts_with_where_it_points_but_not_with_what_it_points_to() {
+    let setup = Setup::new();
+    let outside = setup.dir.dir("outside");
+    write(&outside.join("a.h"), "a\n");
+    write(&outside.join("b.h"), "b\n");
+    // Not in the library, where links are errors.
+    let link = setup.utils.join("include/link.h");
+    file_access::create_dir(&setup.utils.join("include")).unwrap();
+    symlink(outside.join("a.h"), &link).unwrap();
+    setup.build(&[]);
+    write(&outside.join("a.h"), "changed\n");
+    assert_eq!(setup.build(&[]), Vec::<String>::new());
+    file_access::remove_file(&link).unwrap();
+    symlink(outside.join("b.h"), &link).unwrap();
+    assert_eq!(setup.build(&[]), ["Utils", "Matrix", "Solve", "bench"]);
+}
+
+#[test]
+fn a_fifo_among_the_other_files_is_left_out() {
+    let setup = Setup::new();
+    setup.build(&[]);
+    // Not in the library, where it is an error.
+    file_access::create_dir(&setup.utils.join("include")).unwrap();
+    let status = Command::new("mkfifo")
+        .arg(setup.utils.join("include/pipe"))
+        .status()
+        .unwrap();
+    assert!(status.success());
+    // Reading it would wait for a writer forever.
+    assert_eq!(setup.build(&[]), Vec::<String>::new());
+}
+
+#[test]
+fn a_leftover_temporary_lock_file_compiles_nothing() {
+    let setup = Setup::new();
+    setup.build(&[]);
+    write(&setup.project_dir.join(".KnapSaC.lock.tmp"), "leftover\n");
+    write(&setup.utils.join(".KnapSaC.lock.tmp"), "leftover\n");
+    assert_eq!(setup.build(&[]), Vec::<String>::new());
+}
+
+#[test]
+fn a_file_changed_and_changed_back_compiles_nothing() {
+    let setup = Setup::new();
+    setup.build(&[]);
+    let file = setup.project_dir.join("src/linalg/solve/Solve.sac");
+    let before = file_access::read_to_string(&file).unwrap();
+    write(&file, "module Solve;\nuse Matrix: all;\n// changed\n");
+    write(&file, &before);
+    assert_eq!(setup.build(&[]), Vec::<String>::new());
+}
+
+#[test]
+fn a_failed_module_has_no_fingerprint_and_is_compiled_again() {
+    let setup = Setup::new();
+    setup.build(&[]);
+    let solve = setup.project_dir.join("src/linalg/solve/Solve.sac");
+    write(
+        &solve,
+        "module Solve;\nuse Matrix: all;\n#compile-error broken\n",
+    );
+    let (result, text) = setup.run(&Args::default());
+    let error = result.unwrap_err();
+    let crate::Error::Build(crate::build::BuildError::CompileFailed { unit, output, .. }) = &error
+    else {
+        panic!("{error:?}");
+    };
+    assert_eq!(unit, "module Solve in package matrix");
+    assert_eq!(output, "#compile-error broken\n");
+    assert!(!text.contains("Finished"), "{text}");
+    let fingerprint = setup
+        .build_dir("seq", "default")
+        .join("fingerprints/modules/matrix/Solve.toml");
+    let kept = file_access::read_to_string(&fingerprint).unwrap();
+    assert!(!kept.contains("fingerprint ="), "{kept}");
+    assert_eq!(setup.compiled(), ["Solve"]);
+
+    // Back as it was: compiled again, because it failed. `bench` used the
+    // same `Solve` before, so it is up to date.
+    write(&solve, "module Solve;\nuse Matrix: all;\n");
+    assert_eq!(setup.build(&[]), ["Solve"]);
+}
+
+#[test]
+fn builds_for_two_targets_exist_side_by_side() {
+    let setup = Setup::new();
+    let (result, _) = setup.run(&Args {
+        targets: &["seq"],
+        ..Args::default()
+    });
+    result.unwrap();
+    assert_eq!(setup.compiled().len(), 6);
+    let (result, _) = setup.run(&Args {
+        targets: &["mt_pth"],
+        ..Args::default()
+    });
+    result.unwrap();
+    assert_eq!(setup.compiled().len(), 6);
+    for target in ["seq", "mt_pth"] {
+        let bench = setup.build_dir(target, "default").join("bin/bench");
+        assert!(file_access::exists(&bench).unwrap(), "{target}");
+    }
+
+    // From one command: both up to date, then both compiled with their
+    // own lines.
+    let (result, text) = setup.run(&Args {
+        targets: &["seq", "mt_pth"],
+        ..Args::default()
+    });
+    result.unwrap();
+    assert_eq!(setup.compiled(), Vec::<String>::new());
+    assert_eq!(
+        status_lines(&text),
+        ["Finished target seq", "Finished target mt_pth"]
+    );
+    write(&setup.utils.join("src/Utils.sac"), "module Utils;\n");
+    let (result, text) = setup.run(&Args {
+        targets: &["seq", "mt_pth"],
+        ..Args::default()
+    });
+    result.unwrap();
+    assert_eq!(setup.compiled().len(), 8);
+    let lines = status_lines(&text);
+    assert!(
+        lines.contains(&"Compiling Utils (utils, ../utils) [seq]".to_string()),
+        "{text}"
+    );
+    assert!(
+        lines.contains(&"Compiling bench (matrix) [mt_pth]".to_string()),
+        "{text}"
+    );
+}
+
+#[test]
+fn the_builds_of_one_command_share_jobs_and_stop_together_on_a_failure() {
+    let setup = Setup::new();
+    setup.dir.file("sac2c-delay", "0.2\n");
+    let (result, _) = setup.run(&Args {
+        targets: &["seq", "mt_pth"],
+        jobs: Some(1),
+        ..Args::default()
+    });
+    result.unwrap();
+    // With one job, no two calls ran at once, also of different builds.
+    let log = file_access::read_to_string(&setup.dir.join("sac2c-compiles.log")).unwrap();
+    let lines: Vec<&str> = log.lines().collect();
+    assert_eq!(lines.len(), 24, "{log}");
+    for pair in lines.chunks(2) {
+        assert_eq!(
+            pair[0].strip_prefix("start "),
+            pair[1].strip_prefix("end "),
+            "{log}"
+        );
+    }
+
+    // With two jobs, two calls run at once.
+    file_access::remove_file(&setup.dir.join("sac2c-compiles.log")).unwrap();
+    write(&setup.utils.join("src/Utils.sac"), "module Utils;\n");
+    setup.calls();
+    let (result, _) = setup.run(&Args {
+        targets: &["seq", "mt_pth"],
+        jobs: Some(2),
+        ..Args::default()
+    });
+    result.unwrap();
+    let log = file_access::read_to_string(&setup.dir.join("sac2c-compiles.log")).unwrap();
+    let lines: Vec<&str> = log.lines().collect();
+    assert!(
+        lines[0].starts_with("start ") && lines[1].starts_with("start "),
+        "{log}"
+    );
+
+    // A failure in one build stops the other: with one job, nothing starts
+    // after the failed call.
+    setup.calls();
+    write(
+        &setup.project_dir.join("src/linalg/Matrix.sac"),
+        "module Matrix;\nuse Fft: all;\nimport Utils: {f};\n#compile-error broken\n",
+    );
+    let (result, _) = setup.run(&Args {
+        targets: &["seq", "mt_pth"],
+        jobs: Some(1),
+        ..Args::default()
+    });
+    assert!(result.is_err());
+    assert_eq!(setup.compiled(), ["Matrix"]);
+}
+
+#[test]
+fn an_executable_with_a_profile_is_built_in_its_own_directory() {
+    let setup =
+        Setup::with_profiles("profile = \"release\"\n\n[profile.release]\nsac2c = [\"-O3\"]\n");
+    let (result, text) = setup.run(&Args::default());
+    result.unwrap();
+    let compiles = setup.compiles();
+    let release = setup.build_dir("seq", "release");
+    let default = setup.build_dir("seq", "default");
+    assert!(file_access::exists(&release.join("bin/bench")).unwrap());
+    assert!(!file_access::exists(&default.join("bin")).unwrap());
+    assert!(file_access::exists(&default.join("modules/matrix/Solve")).unwrap());
+    // The executable's build has its own modules, with the profile's
+    // options, also in the cache.
+    assert!(file_access::exists(&release.join("modules/matrix/Solve")).unwrap());
+    assert_eq!(compiles.len(), 11, "{compiles:#?}");
+    assert_eq!(
+        compiles
+            .iter()
+            .filter(|line| line.starts_with("-t seq -O3 -o "))
+            .count(),
+        6,
+        "{compiles:#?}"
+    );
+    let lines = status_lines(&text);
+    assert!(
+        lines.contains(&"Compiling bench (matrix) [seq, release]".to_string()),
+        "{text}"
+    );
+    assert!(
+        lines.contains(&"Compiling Solve (matrix) [seq]".to_string()),
+        "{text}"
+    );
+    assert_eq!(
+        lines[lines.len() - 2..],
+        [
+            "Finished target seq",
+            "Finished target seq, profile release"
+        ]
+    );
+
+    // Switching between profiles compiles nothing: the library's modules
+    // with the profile `release` were built for `bench`.
+    let (result, _) = setup.run(&Args {
+        profile: Some("release"),
+        ..Args::default()
+    });
+    result.unwrap();
+    assert_eq!(setup.compiled(), Vec::<String>::new());
+    let (result, _) = setup.run(&Args {
+        profile: Some("default"),
+        ..Args::default()
+    });
+    result.unwrap();
+    assert_eq!(setup.compiled(), ["bench"]);
+    for profile in [Some("release"), Some("default"), None] {
+        let (result, _) = setup.run(&Args {
+            profile,
+            ..Args::default()
+        });
+        result.unwrap();
+        assert_eq!(setup.compiled(), Vec::<String>::new(), "{profile:?}");
+    }
+}
+
+#[test]
+fn a_module_that_two_builds_need_with_the_same_options_is_built_once_in_the_cache() {
+    // `-v3` only changes the output, so both builds have the same build
+    // keys.
+    let setup = Setup::with_profiles("profile = \"loud\"\n\n[profile.loud]\nsac2c = [\"-v3\"]\n");
+    let (result, text) = setup.run(&Args::default());
+    result.unwrap();
+    let compiled = setup.compiled();
+    assert_eq!(
+        compiled.iter().filter(|name| *name == "Twiddle").count(),
+        1,
+        "{compiled:?}"
+    );
+    assert_eq!(
+        compiled.iter().filter(|name| *name == "Utils").count(),
+        2,
+        "{compiled:?}"
+    );
+    assert_eq!(text.matches("Compiling Twiddle").count(), 1, "{text}");
+}
+
+#[test]
+fn a_file_left_in_a_working_directory_is_removed_before_sac2c_runs_there() {
+    let setup = Setup::new();
+    setup.build(&[]);
+    // A change that is not scanned again, so that only the compiles run.
+    write(&setup.project_dir.join("README"), "matrix\n");
+    let work = setup.build_dir("seq", "default").join("work/1");
+    write(&work.join("leftover.o"), "object");
+    let _ = file_access::remove_file(&setup.dir.join("sac2c.log"));
+    assert_eq!(setup.build(&[]), ["Matrix", "Solve", "bench"]);
+    let log = file_access::read_to_string(&setup.dir.join("sac2c.log")).unwrap();
+    assert!(
+        log.contains(&format!("{}\nSAC_TREE_PATH unset\n", work.display())),
+        "{log}"
+    );
+    assert!(!log.contains("leftover.o"), "{log}");
+    assert!(!file_access::exists(&work).unwrap());
+}
+
+#[test]
+fn options_that_only_change_the_output_are_passed_only_in_target_and_change_nothing() {
+    let setup = Setup::new();
+    let (result, text) = setup.run(&Args {
+        options: &["-v3"],
+        ..Args::default()
+    });
+    result.unwrap();
+    let compiles = setup.compiles();
+    assert_eq!(compiles.len(), 6);
+    for (index, line) in compiles.iter().enumerate() {
+        // The first two are `Twiddle` and `Fft` in the cache.
+        assert_eq!(line.starts_with("-t seq -v3 -o "), index >= 2, "{line}");
+    }
+    assert!(text.contains("Compiling bench"), "{text}");
+    write(&setup.utils.join("src/Utils.sac"), "module Utils;\n");
+    assert_eq!(setup.build(&[]).len(), 4);
+    assert_eq!(setup.build(&["-v3"]), Vec::<String>::new());
+    assert_eq!(setup.build(&["-v", "1"]), Vec::<String>::new());
+}
+
+#[test]
+fn locked_fails_instead_of_changing_the_lock_file() {
+    let setup = Setup::new();
+    let (result, _) = setup.run(&Args {
+        locked: true,
+        ..Args::default()
+    });
+    let error = result.unwrap_err();
+    assert!(
+        matches!(error, crate::Error::Resolution(ResolutionError::NoLockFile)),
+        "{error:?}"
+    );
+    let lock_file = setup.project_dir.join("KnapSaC.lock");
+    assert!(!file_access::exists(&lock_file).unwrap());
+    assert_eq!(setup.compiled(), Vec::<String>::new());
+
+    setup.build(&[]);
+    let before = file_access::read_to_string(&lock_file).unwrap();
+    setup.dir.new_commit(
+        &setup.fft,
+        &[
+            ("KnapSaC.toml", &toml("fft", "")),
+            ("src/Fft.sac", "module Fft;\n"),
+        ],
+    );
+    setup.dir.tag(&setup.fft, "v0.3.3", false);
+    setup.manifest_with("", ">=0.3.3");
+    let (result, _) = setup.run(&Args {
+        locked: true,
+        ..Args::default()
+    });
+    let error = result.unwrap_err();
+    assert!(
+        matches!(
+            error,
+            crate::Error::Resolution(ResolutionError::LockedDoesNotFit { .. })
+        ),
+        "{error:?}"
+    );
+    assert_eq!(file_access::read_to_string(&lock_file).unwrap(), before);
+    assert_eq!(setup.compiled(), Vec::<String>::new());
+}
+
+#[test]
+fn a_build_with_every_locked_version_in_the_cache_does_not_contact_the_remote() {
+    let setup = Setup::new();
+    setup.build(&[]);
+    let moved = setup.dir.join("fft-moved");
+    file_access::rename(&setup.fft, &moved).unwrap();
+    write(&setup.utils.join("src/Utils.sac"), "module Utils;\n");
+    assert_eq!(setup.build(&[]), ["Utils", "Matrix", "Solve", "bench"]);
+}
+
+#[test]
+fn two_builds_of_one_project_run_one_after_the_other() {
+    let setup = Setup::new();
+    setup.dir.file("sac2c-delay", "0.3\n");
+    let buffers = [OutputBuffer::default(), OutputBuffer::default()];
+    let results: Vec<Result<(), crate::Error>> = thread::scope(|scope| {
+        let builds: Vec<_> = buffers
+            .iter()
+            .map(|buffer| {
+                let setup = &setup;
+                scope.spawn(move || {
+                    let output =
+                        Output::to_writer(Verbosity::Normal, false, Box::new(buffer.clone()));
+                    setup.run_with(&Args::default(), &output)
+                })
+            })
+            .collect();
+        builds
+            .into_iter()
+            .map(|build| build.join().unwrap())
+            .collect()
+    });
+    for result in results {
+        result.unwrap();
+    }
+    let texts = buffers.map(|buffer| buffer.text());
+    let waited: Vec<&String> = texts
+        .iter()
+        .filter(|text| text.contains("Waiting for another KnapSaC process that uses this project"))
+        .collect();
+    assert_eq!(waited.len(), 1, "{texts:#?}");
+    // The second compiled nothing.
+    assert!(!waited[0].contains("Compiling"), "{}", waited[0]);
+    assert_eq!(setup.compiled().len(), 6);
+}
+
+#[test]
+fn a_build_waits_for_knapsac_update_and_the_other_way_round() {
+    let setup = Setup::new();
+    let buffer = OutputBuffer::default();
+    let lock = ProjectLock::take(&setup.project_dir, &no_output()).unwrap();
+    thread::scope(|scope| {
+        let build = scope.spawn(|| {
+            let output = Output::to_writer(Verbosity::Normal, false, Box::new(buffer.clone()));
+            setup.run_with(&Args::default(), &output)
+        });
+        wait_until("the build waits", || {
+            buffer
+                .text()
+                .contains("Waiting for another KnapSaC process that uses this project")
+        });
+        assert!(!buffer.text().contains("Compiling"));
+        // `knapsac update` holds the project lock this way.
+        drop(lock);
+        build.join().unwrap().unwrap();
+    });
+
+    // `knapsac update` waits for a build.
+    setup.dir.file("sac2c-delay", "0.3\n");
+    write(&setup.utils.join("src/Utils.sac"), "module Utils;\n");
+    let building = OutputBuffer::default();
+    let updating = OutputBuffer::default();
+    thread::scope(|scope| {
+        let build = scope.spawn(|| {
+            let output = Output::to_writer(Verbosity::Normal, false, Box::new(building.clone()));
+            setup.run_with(&Args::default(), &output)
+        });
+        wait_until("the build compiles", || {
+            building.text().contains("Compiling")
+        });
+        let output = Output::to_writer(Verbosity::Normal, false, Box::new(updating.clone()));
+        update(&setup.project_dir, &[], false, &setup.cache_dir(), &output).unwrap();
+        assert!(
+            updating
+                .text()
+                .contains("Waiting for another KnapSaC process that uses this project"),
+            "{}",
+            updating.text()
+        );
+        assert!(building.text().contains("Finished"), "{}", building.text());
+        build.join().unwrap().unwrap();
+    });
+}
+
+#[test]
+fn cache_clean_waits_for_a_build_and_a_build_for_it() {
+    let setup = Setup::new();
+    // A build waits for `knapsac cache clean`.
+    let buffer = OutputBuffer::default();
+    drop(Cache::open(&setup.cache_dir(), &no_output()).unwrap());
+    let removing = Cache::open_for_removal(&setup.cache_dir(), &no_output())
+        .unwrap()
+        .unwrap();
+    thread::scope(|scope| {
+        let build = scope.spawn(|| {
+            let output = Output::to_writer(Verbosity::Normal, false, Box::new(buffer.clone()));
+            setup.run_with(&Args::default(), &output)
+        });
+        wait_until("the build waits", || {
+            buffer
+                .text()
+                .contains("Waiting for another KnapSaC process that removes entries from the cache")
+        });
+        assert!(!buffer.text().contains("Compiling"));
+        drop(removing);
+        build.join().unwrap().unwrap();
+    });
+
+    // `knapsac cache clean` waits for a build.
+    setup.dir.file("sac2c-delay", "0.3\n");
+    write(&setup.utils.join("src/Utils.sac"), "module Utils;\n");
+    let building = OutputBuffer::default();
+    let cleaning = OutputBuffer::default();
+    thread::scope(|scope| {
+        let build = scope.spawn(|| {
+            let output = Output::to_writer(Verbosity::Normal, false, Box::new(building.clone()));
+            setup.run_with(&Args::default(), &output)
+        });
+        wait_until("the build compiles", || {
+            building.text().contains("Compiling")
+        });
+        let output = Output::to_writer(Verbosity::Normal, false, Box::new(cleaning.clone()));
+        clean(&setup.cache_dir(), Selection::All, true, &output).unwrap();
+        assert!(
+            cleaning
+                .text()
+                .contains("Waiting for another KnapSaC process that uses the cache"),
+            "{}",
+            cleaning.text()
+        );
+        assert!(building.text().contains("Finished"), "{}", building.text());
+        build.join().unwrap().unwrap();
+    });
+}

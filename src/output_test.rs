@@ -24,6 +24,17 @@ fn a_note_is_a_line_without_a_verb_or_colours() {
 }
 
 #[test]
+fn a_block_is_written_as_it_is_with_a_line_break_at_the_end_also_with_quiet() {
+    let (output, buffer) = output(Verbosity::Quiet, true);
+    output.block("warning: unused\n  in line 3\n");
+    output.block("no line break");
+    assert_eq!(
+        buffer.text(),
+        "warning: unused\n  in line 3\nno line break\n"
+    );
+}
+
+#[test]
 fn quiet_hides_status_lines_but_not_warnings_and_errors() {
     let (output, buffer) = output(Verbosity::Quiet, false);
     output.status("Compiling", "fft");

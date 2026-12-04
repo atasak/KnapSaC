@@ -333,6 +333,77 @@ Decisions:
   `cache::manage::civil_date`, which `format_date` and `utc_time` share;
   `hex` and `toml_string` moved from `graph.rs` to `build/mod.rs`, for both.
 
+### 15I2: `knapsac build`
+
+`knapsac build` builds now. New `knapsac::commands::build` (`build` with a
+`BuildRequest`): it checks the project's directory, takes the project lock,
+reads the project, chooses the profile of the library and of each executable,
+runs `sac2c -V` (with the release warning), opens the cache, checks the lock
+file (`lock_versions`, with `--locked`), finds the modules, and per target
+asks `-prsc` and the found modules and checks them; then it plans one build
+per target and profile that the library or an executable gets, makes each
+build's module graph and locations, and hands them all to the new
+`build::compile::build_all`. That runs one job graph for all builds with one
+`--jobs` limit: a module in the cache once per build entry (as
+`build_in_cache`), and each module or executable in `target/` whose
+fingerprint changed, in `target/<target>/<profile>/modules/<package>/<Module>/`
+or `bin/<name>`, with every option (also `-v`), `-T`/`-L` of the cache entries
+and `target/` directories, in `work/<n>/` (`n` from 1 to `--jobs`, a free slot
+per running call). It prints `Compiling <name> (<package>)`, with ` [<target>]`
+or ` [<target>, <profile>]` when there are several builds, the output of each
+call in `target/` as one block (new `Output::block`), and a `Finished` line per
+build. New `build::fingerprint`: `other_files` hashes the other files of a
+package (links by their target, FIFOs left out), `fingerprints` gives each
+unit's fingerprint from the identity, the file, the other files and the
+fingerprints or build keys of the modules it uses. New `file_access::read_link`.
+`main.rs` calls the library for `build`; `run` and `debug` keep their temporary
+end.
+
+What to check: `src/commands/build.rs`, `build_all` and `build_in_target` in
+`src/build/compile.rs`, and `src/build/fingerprint.rs` against *Several builds
+in one command*, *In `target/`*, *Fingerprints*, *One call per module*, *In
+parallel* and *Output and failures* in `building-and-running.md`; the tests in
+`src/commands/build_test.rs`, and in `tests/build.rs`.
+
+Decisions:
+
+- Small (left to this step by 15I5): the fingerprint is the field
+  `fingerprint`, first in `fingerprints/…/<unit>.toml`, before `identity`,
+  `source` and `uses`. Before a call the file is written without it, so the
+  `-M` result stays and a failed unit has no fingerprint.
+- **Please confirm:** the `Finished` line names the profile whenever there is
+  one, also with a single build (`Finished target seq, profile release in
+  0.3s`); the design's examples only show it with several builds. The time is
+  from the start of the command to the end of the build's last call.
+- **Please confirm:** the `Compiling` line of a package from Git on a branch
+  or `rev` shows only its name (`Compiling Fft (fft)`), and that of an
+  absolute path dependency `(utils, /home/me/utils)`, like `../utils`. A module
+  in the cache that several builds need is labelled with the first build.
+- **Please confirm:** the output of a call in `target/` is printed also with
+  `--quiet`, because it may hold `sac2c`'s warnings.
+- Small: the fingerprint's inputs are written like the identity's (lengths
+  before texts): the identity's inputs, the file's SHA-256, the SHA-256 of the
+  other files, and per module used directly its package, name and fingerprint
+  or build key. Other files count with a kind byte, their path and the SHA-256
+  of their contents, or a link's target; `target`, `.git`, `KnapSaC.toml`,
+  `KnapSaC.lock` and `.KnapSaC.lock.tmp` are left out only at the top of the
+  package.
+- Small: a unit in `target/` that is up to date is not a job at all; a stale
+  unit that uses it does not wait for it. With one job, the order is the
+  modules in the cache first, then the units of each build by package and
+  name, then the executables.
+- Small: `knapsac build` without a library builds only the executables'
+  profiles; a project with neither builds nothing.
+- Changed tests: `tests/build.rs` and `the_debug_option_allows_d_and_hash` in
+  `tests/sac2c_options.rs` now give the project a module and the stand-in its
+  settings, and expect `knapsac build` to succeed instead of its temporary end.
+- Not run: the test with the installed `sac2c`
+  (`with_the_real_sac2c_a_program_uses_its_dependencies_modules_not_those_where_knapsac_runs`
+  in `tests/build.rs`) is skipped here, because no `sac2c` is in `PATH`. It
+  builds a decoy `Utils` into the project's directory and checks that `bench`
+  prints the dependency's value.
+- Lock tests run as threads with their own locks, as in 15I10.
+
 ## Review findings
 
 Findings from the current design check or full review.

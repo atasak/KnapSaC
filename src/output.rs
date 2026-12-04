@@ -99,6 +99,17 @@ impl Output {
         }
     }
 
+    /// What another program wrote, such as a call of `sac2c`, as one block,
+    /// with a line break at the end if it has none. `--quiet` does not leave
+    /// it out, because it may hold warnings.
+    pub fn block(&self, text: &str) {
+        if text.ends_with('\n') {
+            self.write(text);
+        } else {
+            self.write(&format!("{text}\n"));
+        }
+    }
+
     /// With `--verbose`, the status line `Running <command line>` for a call
     /// of `git` or `sac2c`.
     pub fn running(&self, command: &Command) {

@@ -2,13 +2,15 @@
 //! the cache and the fingerprints in `target/` contain, the
 //! [check of the project's directory](check_project_dir) (see "Build keys"
 //! and "Paths" in `doc/design/building-and-running.md`), the
-//! [module graph](graph), and [compiling](compile) the modules.
+//! [module graph](graph), the [fingerprints](fingerprint) in `target/`, and
+//! [compiling](compile) the modules and executables.
 
 #[cfg(test)]
 mod build_test;
 pub mod compile;
 #[cfg(test)]
 mod compile_test;
+pub mod fingerprint;
 pub mod graph;
 #[cfg(test)]
 mod graph_test;
