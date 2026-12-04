@@ -7,8 +7,9 @@ use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use super::debug::{UnitName, choose_unit};
 use super::run::choose_executable;
-use crate::build::compile::{Build, Location, build_all, indirect_uses, locations};
+use crate::build::compile::{Build, Location, build_all, call_inputs, indirect_uses, locations};
 use crate::build::graph::{GraphInputs, ModuleGraph, ModuleId, Unit, module_graph, project_units};
 use crate::build::{BuildIdentity, check_project_dir};
 use crate::cache::{Cache, Entry};
@@ -75,33 +76,56 @@ struct Planned {
 /// `target/<target>/<profile>/work/1/` of the first target and the
 /// library's profile.
 pub fn build(request: &BuildRequest<'_>, output: &Output) -> Result<(), crate::Error> {
-    build_units(request, Executables::All, output)?;
+    build_units(request, Roots::All, output)?;
     Ok(())
 }
 
-/// The executables that a command builds, with the project's library.
+/// What a command builds.
 #[derive(Debug, Clone, Copy)]
-pub(super) enum Executables<'a> {
-    /// Every executable, for `knapsac build`.
+pub(super) enum Roots<'a> {
+    /// The project's library and every executable, for `knapsac build`.
     All,
-    /// One executable, for `knapsac run`: the one with this name, or the
-    /// project's only one (see [`choose_executable`]).
+    /// The project's library and one executable, for `knapsac run`: the one
+    /// with this name, or the project's only one (see [`choose_executable`]).
     One(Option<&'a ExecutableName>),
+    /// Only what one unit uses, for `knapsac debug`: the unit with this
+    /// name, or the project's only executable (see [`choose_unit`]).
+    Debug(Option<&'a UnitName>),
 }
 
 /// What [`build_units`] leaves to its command: the program of
-/// [`Executables::One`], and both locks, which are still held. Dropping it
-/// releases `cache.lock` first, and then `target/build.lock`.
+/// [`Roots::One`], the unit of [`Roots::Debug`], and both locks, which are
+/// still held. Dropping it releases `cache.lock` first, and then
+/// `target/build.lock`.
 pub(super) struct Built {
-    /// The program, for [`Executables::One`].
+    /// The program, for [`Roots::One`].
     pub(super) program: Option<Program>,
+    /// The unit, for [`Roots::Debug`].
+    pub(super) debug: Option<DebugUnit>,
     /// The cache, with its shared lock.
     pub(super) cache: Cache,
     /// The project lock.
     pub(super) project_lock: ProjectLock,
 }
 
-/// The executable of [`Executables::One`], once it is built.
+/// The unit of [`Roots::Debug`], once everything that it uses is built.
+pub(super) struct DebugUnit {
+    /// The unit.
+    pub(super) unit: Unit,
+    /// Its file.
+    pub(super) file: PathBuf,
+    /// The directory of its build, `target/<target>/<profile>/`.
+    pub(super) build_dir: PathBuf,
+    /// The target.
+    pub(super) target: Target,
+    /// The options of its profile, without those of the command line.
+    pub(super) options: Vec<GivenOption>,
+    /// The build directories of every module that it uses, directly or
+    /// indirectly, for `-T` and `-L`, in their order.
+    pub(super) uses: Vec<PathBuf>,
+}
+
+/// The executable of [`Roots::One`], once it is built.
 pub(super) struct Program {
     /// Its name.
     pub(super) name: ExecutableName,
@@ -112,14 +136,19 @@ pub(super) struct Program {
     pub(super) entries: Vec<Entry>,
 }
 
-/// Builds the project's library and `executables`, as [`build`] describes,
-/// and keeps the locks. For [`Executables::One`], `request.targets` holds
-/// one target, the executable gets its own profile unless `--profile` is
-/// given, the other executables are not even scanned, and the options are
-/// checked as those of `knapsac run`.
+/// Builds `roots`, as [`build`] describes, and keeps the locks. For
+/// [`Roots::One`], `request.targets` holds one target, the executable gets
+/// its own profile unless `--profile` is given, the other executables are
+/// not even scanned, and the options are checked as those of `knapsac run`.
+///
+/// For [`Roots::Debug`], `request.targets` holds one target too, and only
+/// what the unit uses is built, with the profile that the unit gets as in
+/// `knapsac run`, but without the options of the command line, which are
+/// left to the call of `sac2c` on the unit. The profile is checked as by
+/// `knapsac build`.
 pub(super) fn build_units(
     request: &BuildRequest<'_>,
-    executables: Executables<'_>,
+    roots: Roots<'_>,
     output: &Output,
 ) -> Result<Built, crate::Error> {
     let start = Instant::now();
@@ -127,13 +156,22 @@ pub(super) fn build_units(
     check_project_dir(project_dir)?;
     let project_lock = ProjectLock::take(project_dir, output)?;
     let project = read_project(project_dir)?;
-    let (chosen, kind) = match executables {
-        Executables::All => (project.executables.iter().collect(), CommandKind::Build),
-        Executables::One(name) => (vec![choose_executable(&project, name)?], CommandKind::Run),
+    let (chosen, kind, given) = match roots {
+        Roots::All => (
+            project.executables.iter().collect(),
+            CommandKind::Build,
+            request.options,
+        ),
+        Roots::One(name) => (
+            vec![choose_executable(&project, name)?],
+            CommandKind::Run,
+            request.options,
+        ),
+        Roots::Debug(_) => (Vec::new(), CommandKind::Build, &[][..]),
     };
     let library_profile = choose_profile(&project, request.profile, None)?;
     let mut profiles: Vec<Option<&ProfileName>> = Vec::new();
-    if project.library.is_some() {
+    if project.library.is_some() && !matches!(roots, Roots::Debug(_)) {
         profiles.push(library_profile);
     }
     let mut executable_profiles = Vec::new();
@@ -162,7 +200,27 @@ pub(super) fn build_units(
         output,
     )?;
     let packages = check_modules(project_dir, &project, &lock, &git, &cache, output)?;
-    let units = project_units(&project, &packages);
+    let mut units = project_units(&project, &packages);
+    let mut skip = None;
+    if let Roots::Debug(name) = roots {
+        let unit = choose_unit(&project, &packages, name)?;
+        let profile = match &unit {
+            Unit::Executable(name) => {
+                let executable = project
+                    .executables
+                    .iter()
+                    .find(|executable| &executable.name == name)
+                    .expect("the unit is an executable of the project");
+                let profile = choose_profile(&project, request.profile, Some(executable))?;
+                executable_profiles.push((&executable.name, profile));
+                profile
+            }
+            Unit::Module(_) => library_profile,
+        };
+        profiles.push(profile);
+        units = vec![unit.clone()];
+        skip = Some(unit);
+    }
 
     let mut found: Vec<FoundModules> = Vec::new();
     let mut planned: Vec<Planned> = Vec::new();
@@ -171,14 +229,8 @@ pub(super) fn build_units(
         let modules = sac2c.found_modules(target, &work_dir)?;
         check_found_modules(&project, &lock, &packages, &modules)?;
         for &profile in &profiles {
-            let options = build_options(
-                &project,
-                profile,
-                project_dir,
-                request.options,
-                kind,
-                request.debug,
-            )?;
+            let options =
+                build_options(&project, profile, project_dir, given, kind, request.debug)?;
             let identity = BuildIdentity::new(target, &options, &version, &configuration, &modules);
             let roots = units
                 .iter()
@@ -230,13 +282,25 @@ pub(super) fn build_units(
             graph: &graphs[index],
             locations: &all_locations[index],
             profile: plan.profile.as_ref(),
+            skip: skip.as_ref(),
         })
         .collect();
     build_all(&builds, sac2c, &cache, output, request.jobs, start)?;
 
-    let program = match executables {
-        Executables::All => None,
-        Executables::One(_) => executable_profiles.first().map(|(name, _)| {
+    let debug = skip.as_ref().map(|unit| {
+        let (file, uses) = call_inputs(&builds[0], unit);
+        DebugUnit {
+            unit: unit.clone(),
+            file,
+            build_dir: planned[0].build_dir.clone(),
+            target: request.targets[0].clone(),
+            options: planned[0].options.clone(),
+            uses,
+        }
+    });
+    let program = match roots {
+        Roots::All | Roots::Debug(_) => None,
+        Roots::One(_) => executable_profiles.first().map(|(name, _)| {
             let index = planned
                 .iter()
                 .position(|plan| plan.roots.contains(&Unit::Executable((*name).clone())))
@@ -258,6 +322,7 @@ pub(super) fn build_units(
     };
     Ok(Built {
         program,
+        debug,
         cache,
         project_lock,
     })

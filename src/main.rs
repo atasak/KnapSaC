@@ -9,6 +9,7 @@ use std::process::ExitCode;
 
 use clap::{ArgAction, ArgGroup, Args, CommandFactory, Parser, Subcommand, ValueEnum};
 use knapsac::commands::cache::Selection;
+use knapsac::commands::debug::{Debugged, UnitName};
 use knapsac::commands::init::{Ask, InitOptions, init};
 use knapsac::manifest::identifiers::{ExecutableName, PackageName};
 use knapsac::output::{ColorChoice, Output, Verbosity};
@@ -145,15 +146,11 @@ struct RunArgs {
 
 /// The options of `knapsac debug`.
 #[derive(Args)]
-#[expect(
-    dead_code,
-    reason = "15I8 builds what the unit uses and calls sac2c on it"
-)]
 struct DebugArgs {
     /// The module or executable: <package>/<Module>, exec/<name>, or a name
     /// of the project [default: the project's only executable]
     #[arg(value_name = "UNIT")]
-    unit: Option<String>,
+    unit: Option<UnitName>,
     #[command(flatten)]
     options: BuildOptions,
     /// Print the call of sac2c and its directory, without calling it
@@ -387,43 +384,19 @@ fn run_with_sac2c(
                     return ExitCode::from(USAGE);
                 }
             };
-            let options = match &command {
-                Command::Build(args) => {
-                    return match build(targets, args, &line.options, context) {
-                        Ok(()) => ExitCode::SUCCESS,
-                        Err(error) => {
-                            report(&context.output, &error);
-                            ExitCode::from(ERROR)
-                        }
-                    };
-                }
-                Command::Run(args) => {
-                    return match run_program(targets, args, &line.options, context) {
-                        Ok(code) => ExitCode::from(code),
-                        Err(error) => {
-                            report(&context.output, &error);
-                            ExitCode::from(ERROR)
-                        }
-                    };
-                }
-                Command::Debug(args) => &args.options,
+            let code = match &command {
+                Command::Build(args) => build(targets, args, &line.options, context).map(|()| 0),
+                Command::Run(args) => run_program(targets, args, &line.options, context),
+                Command::Debug(args) => debug_unit(targets, args, &line.options, context),
                 _ => unreachable!("`prepare` gives only these commands to `run_with_sac2c`"),
             };
-            match prepare_build(targets, options, context) {
-                Ok(()) => {
-                    // A temporary end, until 15I8 makes `knapsac debug` do its
-                    // work.
-                    context.output.error(
-                        format!(
-                            "knapsac {} does not work yet: it comes in step 15I8",
-                            kind.name()
-                        ),
-                        &[],
-                    );
-                    return ExitCode::from(ERROR);
+            return match code {
+                Ok(code) => ExitCode::from(code),
+                Err(error) => {
+                    report(&context.output, &error);
+                    ExitCode::from(ERROR)
                 }
-                Err(error) => Err(error),
-            }
+            };
         }
     };
     match result {
@@ -505,37 +478,48 @@ fn run_program(
     Ok(code)
 }
 
-/// What `knapsac debug` does before it builds, so far: read the settings
-/// and choose the targets, check the project's directory, find `sac2c`,
-/// take the project lock, read the project and choose the library's
-/// profile, and ask `sac2c -V` for its version, with the warning for another
-/// release. The calls of `sac2c` run in `target/<target>/<profile>/work/1/`
-/// of the first target. 15I8 continues from here.
-fn prepare_build(
+/// `knapsac debug` with the target of the command line, if any, in
+/// `targets`, and the options of `sac2c` on it, `options`, after their
+/// checks: reads the settings, finds the project, `sac2c` and the cache,
+/// builds what the unit uses, and calls `sac2c` on it, or prints the call
+/// for `--command-only`. The result is KnapSaC's exit code: that of `sac2c`,
+/// after the message for a `sac2c` killed by a signal.
+fn debug_unit(
     targets: Vec<knapsac::sac2c::Target>,
-    options: &BuildOptions,
+    args: &DebugArgs,
+    options: &[knapsac::sac2c::command_line::GivenOption],
     context: &Context,
-) -> Result<(), knapsac::Error> {
+) -> Result<u8, knapsac::Error> {
     let settings = Context::settings()?;
     let targets = knapsac::sac2c::command_line::choose_targets(targets, settings.target.as_ref());
     let project_dir = Context::project()?;
-    knapsac::build::check_project_dir(&project_dir)?;
     let sac2c = knapsac::sac2c::Sac2c::new(context.sac2c()?, std::env::var_os("SAC_TREE_PATH"));
-    let _lock = knapsac::project::ProjectLock::take(&project_dir, &context.output)?;
-    let package = knapsac::project::read_project(&project_dir)?;
-    let profile =
-        knapsac::sac2c::command_line::choose_profile(&package, options.profile.as_ref(), None)?;
-    let profile = profile.map_or("default", |name| name.as_str());
-    let work_dir = project_dir
-        .join("target")
-        .join(targets[0].as_str())
-        .join(profile)
-        .join("work/1");
-    let version = sac2c.version(&work_dir)?;
-    if let Some(warning) = knapsac::sac2c::command_line::release_warning(&version) {
-        context.output.warning(warning, &[]);
+    let cache_root = Context::cache()?;
+    let request = knapsac::commands::debug::DebugRequest {
+        build: knapsac::commands::build::BuildRequest {
+            project_dir: &project_dir,
+            cache_root: &cache_root,
+            sac2c: &sac2c,
+            targets: &targets,
+            profile: args.options.profile.as_ref(),
+            options,
+            debug: false,
+            jobs: settings.jobs(args.options.jobs),
+            locked: args.options.locked,
+        },
+        unit: args.unit.as_ref(),
+        command_only: args.command_only,
+    };
+    match knapsac::commands::debug::debug(&request, &context.output)? {
+        Debugged::Command(text) => print_result(&text).map(|()| 0),
+        Debugged::Ran(status) => {
+            let (code, message) = knapsac::commands::run::exit_code("sac2c", status);
+            if let Some(message) = message {
+                context.output.error(message, &[]);
+            }
+            Ok(code)
+        }
     }
-    Ok(())
 }
 
 /// The help of `knapsac build`, `run` or `debug`: KnapSaC's own options, and

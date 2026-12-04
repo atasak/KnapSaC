@@ -205,7 +205,7 @@ installed.
   the cache does not change, that `clean` waits for a build of the project, and
   that a project without `target/` succeeds.
 
-- [ ] 15I8: **`knapsac debug`** (10D9, 3D11, 10D12; after 15I3). Build what one unit uses,
+- [x] 15I8: **`knapsac debug`** (10D9, 3D11, 10D12; after 15I3). Build what one unit uses,
   and make one call of `sac2c` on it in `target/<target>/<profile>/debug/<unit>/`,
   with `<unit>` as `<package>/<Module>` or `exec/<name>`,
   with every option of the table, as the

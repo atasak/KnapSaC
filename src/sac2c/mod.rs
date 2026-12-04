@@ -274,6 +274,35 @@ impl Sac2c {
         })
     }
 
+    /// Runs `sac2c` with `args` in `dir`, with KnapSaC's standard input,
+    /// output and error, for `knapsac debug` (see "`knapsac debug`" in
+    /// `doc/design/building-and-running.md`). Unlike [`Sac2c::run`], `dir`
+    /// is the caller's: it must exist, and is kept afterwards.
+    ///
+    /// The result is how `sac2c` ended, also if it failed.
+    ///
+    /// # Panics
+    ///
+    /// If `dir` is not absolute, which would be a bug in KnapSaC.
+    pub fn run_in(&self, args: &[&OsStr], dir: &Path) -> Result<process::ExitStatus, Sac2cError> {
+        assert!(
+            dir.is_absolute(),
+            "the directory for sac2c is not absolute: {}",
+            dir.display()
+        );
+        file_access::check_path(dir)?;
+        let mut command = process::Command::new(&self.path);
+        command.args(args).current_dir(dir);
+        match &self.sac_tree_path {
+            Some(value) => command.env("SAC_TREE_PATH", value),
+            None => command.env_remove("SAC_TREE_PATH"),
+        };
+        command.status().map_err(|source| Sac2cError::Start {
+            command: describe(args),
+            source,
+        })
+    }
+
     /// Runs `sac2c -h <page>` for a page of its help, such as `opt`, with
     /// KnapSaC's standard output and error (see "Help" in
     /// `doc/design/sac2c-options.md`). It runs in `current_dir`, not in an

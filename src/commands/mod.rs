@@ -10,6 +10,9 @@ mod cache_test;
 pub mod clean;
 #[cfg(test)]
 mod clean_test;
+pub mod debug;
+#[cfg(test)]
+mod debug_test;
 pub mod init;
 #[cfg(test)]
 mod init_test;

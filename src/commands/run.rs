@@ -7,7 +7,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus};
 
-use super::build::{BuildRequest, Built, Executables, Program, build_units};
+use super::build::{BuildRequest, Built, Program, Roots, build_units};
 use crate::cache::Use;
 use crate::manifest::configuration::{Executable, Package};
 use crate::manifest::identifiers::ExecutableName;
@@ -135,25 +135,34 @@ impl Ran {
     /// codes" in `doc/design/command-line-interface.md`). For `SIGINT`,
     /// which Ctrl-C sends to KnapSaC and the program, there is no message.
     pub fn exit(&self) -> (u8, Option<String>) {
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::ExitStatusExt;
-
-            if let Some(signal) = self.status.signal() {
-                let code = u8::try_from(128 + signal).unwrap_or(u8::MAX);
-                if signal == libc::SIGINT {
-                    return (code, None);
-                }
-                let message = match signal_name(signal) {
-                    Some(name) => format!("{} was killed by signal {signal} ({name})", self.name),
-                    None => format!("{} was killed by signal {signal}", self.name),
-                };
-                return (code, Some(message));
-            }
-        }
-        let code = self.status.code().unwrap_or(1);
-        (u8::try_from(code & 0xff).unwrap_or(1), None)
+        exit_code(self.name.as_str(), self.status)
     }
+}
+
+/// KnapSaC's exit code after the program `name` ended with `status`, as
+/// [`Ran::exit`] describes, for `knapsac run` and for the call of `sac2c` of
+/// `knapsac debug`.
+pub fn exit_code(name: &str, status: ExitStatus) -> (u8, Option<String>) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+
+        if let Some(signal) = status.signal() {
+            let code = u8::try_from(128 + signal).unwrap_or(u8::MAX);
+            if signal == libc::SIGINT {
+                return (code, None);
+            }
+            let message = match signal_name(signal) {
+                Some(signal_name) => {
+                    format!("{name} was killed by signal {signal} ({signal_name})")
+                }
+                None => format!("{name} was killed by signal {signal}"),
+            };
+            return (code, Some(message));
+        }
+    }
+    let code = status.code().unwrap_or(1);
+    (u8::try_from(code & 0xff).unwrap_or(1), None)
 }
 
 /// `knapsac run`: builds the project's library and the executable, as
@@ -168,7 +177,8 @@ pub fn run(request: &RunRequest<'_>, output: &Output) -> Result<Ran, crate::Erro
         program,
         cache,
         project_lock,
-    } = build_units(&request.build, Executables::One(request.executable), output)?;
+        ..
+    } = build_units(&request.build, Roots::One(request.executable), output)?;
     let Program {
         name,
         path,
@@ -195,7 +205,7 @@ pub fn run(request: &RunRequest<'_>, output: &Output) -> Result<Ran, crate::Erro
 /// gets `SIGINT` too. The handler does nothing; unlike ignoring the signal,
 /// a handler is not passed on to the program.
 #[cfg(unix)]
-fn keep_running_on_ctrl_c() -> io::Result<()> {
+pub(super) fn keep_running_on_ctrl_c() -> io::Result<()> {
     extern "C" fn nothing(_: libc::c_int) {}
 
     // SAFETY: `action` is fully initialized: zeroed, with an empty mask and
@@ -215,7 +225,7 @@ fn keep_running_on_ctrl_c() -> io::Result<()> {
 }
 
 #[cfg(not(unix))]
-fn keep_running_on_ctrl_c() -> io::Result<()> {
+pub(super) fn keep_running_on_ctrl_c() -> io::Result<()> {
     Ok(())
 }
 

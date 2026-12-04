@@ -1,6 +1,6 @@
-//! Tests of `knapsac build`, and of what `knapsac debug` does before it
-//! builds: the settings file, the targets, the check of the
-//! project's directory and the warning for another release of `sac2c` (see
+//! Tests of `knapsac build`, and of what it shares with `knapsac debug`:
+//! the settings file, the targets, the check of the project's directory
+//! and the warning for another release of `sac2c` (see
 //! "Targets", "Paths" and "The settings file" in
 //! `doc/design/building-and-running.md`). The library's tests of `knapsac
 //! build` use a stand-in for `sac2c`; here, one test uses the installed
@@ -108,15 +108,10 @@ fn assert_built(output: &Output) {
     );
 }
 
-/// Checks that the command got past everything that it does so far, to
-/// its temporary end.
-fn assert_temporary_end(output: &Output, command: &str) {
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(output));
-    assert!(
-        stderr(output).contains(&format!("error: knapsac {command} does not work yet")),
-        "{}",
-        stderr(output)
-    );
+/// Checks that `knapsac debug` called `sac2c` on its unit, which succeeded.
+fn assert_debugged(output: &Output) {
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(output));
+    assert!(stderr(output).contains("Running "), "{}", stderr(output));
 }
 
 #[test]
@@ -146,8 +141,8 @@ fn the_settings_give_the_target_and_t_takes_precedence() {
         fixture.work_dir("mt_pth", "default")
     );
     file_access::remove_file(&fixture.dir.join("sac2c.log")).unwrap();
-    let output = fixture.knapsac(&["debug", "-t", "seq"], &[]);
-    assert_temporary_end(&output, "debug");
+    let output = fixture.knapsac(&["debug", "Matrix", "-t", "seq"], &[]);
+    assert_debugged(&output);
     assert_eq!(fixture.first_work_dir(), fixture.work_dir("seq", "default"));
 }
 
@@ -157,10 +152,10 @@ fn knapsac_settings_gives_another_file() {
     fixture.dir.file("settings.toml", "target = \"mt_pth\"\n");
     let other = fixture.dir.file("other.toml", "target = \"cuda\"\n");
     let output = fixture.knapsac(
-        &["debug", "--profile", "release"],
+        &["debug", "Matrix", "--profile", "release"],
         &[("KNAPSAC_SETTINGS", &other)],
     );
-    assert_temporary_end(&output, "debug");
+    assert_debugged(&output);
     assert_eq!(
         fixture.first_work_dir(),
         fixture.work_dir("cuda", "release")

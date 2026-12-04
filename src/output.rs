@@ -157,11 +157,21 @@ impl Output {
 /// separated by spaces, and in single quotes where a shell would read them
 /// otherwise.
 fn command_line(command: &Command) -> String {
-    std::iter::once(command.get_program())
-        .chain(command.get_args())
-        .map(quote)
-        .collect::<Vec<_>>()
-        .join(" ")
+    shell_words(std::iter::once(command.get_program()).chain(command.get_args()))
+}
+
+/// Words as a shell would read them: separated by spaces, and in single
+/// quotes where a shell would read them otherwise.
+///
+/// ```
+/// use std::ffi::OsStr;
+/// use knapsac::output::shell_words;
+///
+/// let words = ["sac2c", "-o", "a b", "it's"].map(OsStr::new);
+/// assert_eq!(shell_words(words), r"sac2c -o 'a b' 'it'\''s'");
+/// ```
+pub fn shell_words<'a>(words: impl IntoIterator<Item = &'a OsStr>) -> String {
+    words.into_iter().map(quote).collect::<Vec<_>>().join(" ")
 }
 
 fn quote(word: &OsStr) -> String {

@@ -191,6 +191,9 @@ pub struct Build<'a> {
     pub locations: &'a BTreeMap<ModuleId, Location>,
     /// Its profile, or `None` for no profile.
     pub profile: Option<&'a ProfileName>,
+    /// A unit of the graph that is not built, only what it uses: the unit
+    /// of `knapsac debug`, which is the graph's only root.
+    pub skip: Option<&'a Unit>,
 }
 
 impl Build<'_> {
@@ -240,6 +243,10 @@ enum Job {
 /// prints `Finished` with the time since `start` at which its last unit
 /// was done. All builds share `jobs`, and a failure stops all of them, as
 /// in [`build_in_cache`].
+///
+/// The unit of [`Build::skip`] is not built, and gets neither a fingerprint
+/// nor a build entry, but the use of its package's source entry is
+/// recorded.
 pub fn build_all(
     builds: &[Build<'_>],
     sac2c: &Sac2c,
@@ -272,7 +279,9 @@ pub fn build_all(
     for (index, build) in builds.iter().enumerate() {
         for (id, location) in build.locations {
             if let Location::Cache(cached) = location {
-                if in_cache.contains_key(&cached.dir) {
+                if in_cache.contains_key(&cached.dir)
+                    || is_skipped(build, &Unit::Module(id.clone()))
+                {
                     continue;
                 }
                 in_cache.insert(cached.dir.clone(), (index, id, cached));
@@ -284,7 +293,9 @@ pub fn build_all(
         }
         for (unit, fingerprint) in &fingerprints[index] {
             let path = fingerprint_path(build.inputs.build_dir, unit);
-            if stored_fingerprint(&path).as_deref() == Some(fingerprint.value.as_str()) {
+            if is_skipped(build, unit)
+                || stored_fingerprint(&path).as_deref() == Some(fingerprint.value.as_str())
+            {
                 continue;
             }
             let needs = modules_of(used_by(build.graph, unit))
@@ -363,6 +374,28 @@ pub fn build_all(
     Ok(())
 }
 
+/// Whether `unit` is the unit that `build` does not build.
+fn is_skipped(build: &Build<'_>, unit: &Unit) -> bool {
+    build.skip == Some(unit)
+}
+
+/// The file of the module or executable `unit` of `build`, and the build
+/// directories of every module that it uses, directly or indirectly, in
+/// the order in which its call of `sac2c` passes them with `-T` and `-L`.
+/// Every module that it uses must be built in the cache or in `target/`.
+pub fn call_inputs(build: &Build<'_>, unit: &Unit) -> (PathBuf, Vec<PathBuf>) {
+    let inputs = &build.inputs;
+    let (package, file) = unit_file(inputs, unit);
+    let dirs = indirect_uses(build.graph, used_by(build.graph, unit))
+        .into_iter()
+        .map(|dependency| match &build.locations[&dependency] {
+            Location::Cache(cached) => cached.dir.clone(),
+            Location::Target => module_dir(inputs.build_dir, &dependency),
+        })
+        .collect();
+    (package.dir.join(file.as_str()), dirs)
+}
+
 /// Locks `mutex`, also after a panic of a job, which [`run_jobs`] passes on.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -424,8 +457,7 @@ fn build_in_target(
     label: &str,
 ) -> Result<(), BuildError> {
     let inputs = &build.inputs;
-    let (package, file) = unit_file(inputs, unit);
-    let file = package.dir.join(file.as_str());
+    let (file, dirs) = call_inputs(build, unit);
     let (name, package_name) = match unit {
         Unit::Module(id) => (id.module.as_str(), &id.package),
         Unit::Executable(name) => (name.as_str(), &inputs.project.name),
@@ -472,11 +504,7 @@ fn build_in_target(
     }
     arguments.push(OsString::from("-o"));
     arguments.push(out.clone().into_os_string());
-    for dependency in indirect_uses(build.graph, used) {
-        let dir = match &build.locations[&dependency] {
-            Location::Cache(cached) => cached.dir.clone(),
-            Location::Target => module_dir(inputs.build_dir, &dependency),
-        };
+    for dir in dirs {
         for option in ["-T", "-L"] {
             arguments.push(OsString::from(option));
             arguments.push(dir.clone().into_os_string());

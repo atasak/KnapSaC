@@ -125,13 +125,11 @@ fn the_debug_option_allows_d_and_hash() {
     let mut args = vec!["debug", "-d", "nocleanup", "-b", "3"];
     args.extend(["--sac2c", sac2c.to_str().unwrap()]);
     let output = knapsac(&dir, &args);
-    // Past the checks: until `knapsac debug` does its work, it stops there.
-    assert_eq!(output.status.code(), Some(1));
-    assert!(
-        stderr(&output).contains("does not work yet"),
-        "{}",
-        stderr(&output)
-    );
+    // `knapsac debug` passes them, without `--debug`.
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let calls = knapsac::file_access::read_to_string(&dir.join("sac2c-calls.log")).unwrap();
+    let last = calls.lines().last().unwrap();
+    assert!(last.contains(" -d nocleanup -b 3 -o "), "{last}");
 }
 
 #[test]
