@@ -92,7 +92,7 @@ it, and describes what a package needs from KnapSaC for it.
   script entry. A script entry then has to stay while a program uses it, which
   its use files and `knapsac cache clean` must cover.
 
-- [ ] 16D2: **The index, from the design check** (16D1). Change
+- [x] 16D2: **The index, from the design check** (16D1). Change
   [the package index](../../design/package-index.md) as the design check
   decided, and revise 16I1 to match:
   - *The copy's location:* store the URL of the copy in `index/url`, written
@@ -183,10 +183,13 @@ it, and describes what a package needs from KnapSaC for it.
 
 - [ ] 16I1: **Reading the index** (10D7, 3D11, 16D1; after 13I1). Read the index from the
   location that the caller gives: a URL with `https`, or a file. Download it at
-  most once per command with a conditional request, keep the copy and its `ETag`
-  in `<cache>/index/` under its lock, the copy before the `ETag`, and fall back
-  to the copy with a warning, also when a download cannot be read.
-  Ignore unknown fields. Put the download behind the trait that the
+  most once per command with a conditional request, keep the parsed index in
+  memory for the command, and keep the copy, its URL and its `ETag` in
+  `<cache>/index/` under its lock, read after the lock is taken and written in
+  that order. Use the copy only for its own URL, touch it on a `304`, and fall
+  back to it with a warning, also when a download cannot be read.
+  Ignore unknown fields, and skip invalid entries, which are an error only when
+  a dependency asks for their name. Put the download behind the trait that the
   [design](../../design/package-index.md#its-location) describes, with the real
   HTTPS client of 16D1 (`ureq` as the
   [conventions](../conventions.md#the-crate) describe it), which refuses to
@@ -198,17 +201,22 @@ it, and describes what a package needs from KnapSaC for it.
   `index_timeout` to the settings file of 15I4, which the program passes to
   the client. *Done when:* tests, all without the
   network, show the design's
-  example being read, an unknown field being ignored, an entry called `exec`
-  being invalid like any invalid name, an invalid index and one
+  example being read, an unknown field being ignored, invalid entries (one
+  called `exec`, one without `git`) being skipped and giving their error only
+  when their name is asked for, an invalid index and one
   with another `version` giving their errors, a missing index without a copy
   giving an error, the copy being used with a warning when the server cannot be
   reached, an unchanged index not being downloaded again because the fake got
   the copy's `ETag` in `If-None-Match`, at most one request per command, a new
-  index replacing the copy and then its `ETag`, a response without an `ETag`
+  index replacing the copy, then `url`, then its `ETag`, a `304` touching the
+  copy, a second URL sending no `ETag`, not falling back to the first URL's
+  copy and replacing it, a response without an `ETag`
   removing `etag`, an invalid download leaving the copy and its `ETag`
   unchanged and using the copy with a warning, the real client refusing to run
   in a test, the timeouts' defaults, values from the settings file and a
-  timeout of 0 being refused, and the program without `KNAPSAC_INDEX`, or with a URL in it,
+  timeout of 0 being refused, a file location that neither reads nor writes
+  `<cache>/index/`, a relative path in `KNAPSAC_INDEX` being an error, and the
+  program without `KNAPSAC_INDEX`, or with a URL in it,
   giving its error only for a command that needs the index.
 - [ ] 16I2: **Dependencies from the index** (10D7; after 16I1, 14I3). Find a
   package's repository through the index, only when the command needs it.

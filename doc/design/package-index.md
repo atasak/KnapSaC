@@ -34,7 +34,19 @@ lapack = { git = "https://gitlab.com/sac/numerics.git" }
   in the file and in each entry, so that fields can be added later. `version`
   only changes for a change that older versions cannot handle. A file with
   another `version`, or that cannot be read, is an error that says that the
-  index needs a newer version of KnapSaC, or that it is invalid.
+  index needs a newer version of KnapSaC, or that it is invalid. The file
+  cannot be read when it is not TOML, or when `version` or `[packages]` is
+  missing or has the wrong type.
+- **An invalid entry is skipped**, such as one with a name that breaks the
+  rules, like `exec`, or without a `git` that is a string. It is only an error
+  when a dependency asks for that name:
+
+  ```text
+  error: the index entry for fft is invalid: it has no `git`
+  ```
+
+  A later version of KnapSaC may allow names or sources that this one does
+  not, and such an entry must not break the whole index for older versions.
 
 ## Its location
 
@@ -43,8 +55,8 @@ The index is at `https://www.sac-home.org/knapsac/index.toml`.
 - **The URL is defined in one place in the code**, so that it can easily be
   changed.
 - **The environment variable `KNAPSAC_INDEX`** gives another location: a URL
-  with `https`, or an absolute path to a file. A file is read directly, and its
-  copy in the cache is not used.
+  with `https`, or an absolute path to a file. A relative path is an error. A
+  file is read directly, and `<cache>/index/` is neither read nor written.
 - **Without the feature
   [`real-directories`](file-access.md#the-feature-real-directories)**, which
   includes every build with `debug_assertions`, there is no default.
@@ -88,23 +100,36 @@ A build whose lock file fits and whose versions are all in the cache therefore
 never reads the index.
 
 - **It is downloaded at most once per command**, the first time that the
-  command needs it. Later uses in the same command read the copy.
+  command needs it. KnapSaC keeps the parsed index in memory for later uses in
+  the same command.
 - **The request is conditional.** KnapSaC keeps the copy in
-  `<cache>/index/index.toml`, and the `ETag` that the server sent with it in
-  `<cache>/index/etag`. It sends the `ETag` with `If-None-Match`, so an unchanged
-  file is not downloaded again.
+  `<cache>/index/index.toml`, the URL that it came from in `<cache>/index/url`,
+  and the `ETag` that the server sent with it in `<cache>/index/etag`. It sends
+  the `ETag` with `If-None-Match`, so an unchanged file is not downloaded again.
+  On a `304`, it touches the copy, so that its age is the time since the last
+  check.
+- **The copy only counts for its own URL.** If `url` is missing or holds
+  another URL than the one that the command uses, KnapSaC treats the cache as
+  having no copy: it sends no `ETag`, does not fall back to the copy, and
+  replaces it with the new download. Otherwise, with `KNAPSAC_INDEX` set to a
+  mirror, the copy of the default index would be used as a fallback for the
+  mirror, and its `ETag` sent to it.
 - **Without the network**, or if the server gives an error, KnapSaC uses the copy
   and prints a warning that says how old it is. Without a copy, it stops with an
   error that names the URL and the reason.
-- **The copy is replaced as a whole.** KnapSaC holds the lock
-  `<cache>/locks/index.lock` while it downloads, writes the new file to `tmp/`,
-  and renames it over the copy. Another process therefore reads either the old
-  copy or the new one.
-- **The copy is written before its `ETag`**, in the same way, through `tmp/`. If
-  KnapSaC is interrupted between the two, the new copy has the old `ETag`, and
-  the next request downloads the file again. The other order could leave the
-  old copy with the new `ETag`, which the server would then never replace. If
-  the server sends no `ETag`, KnapSaC removes `etag` after it writes the copy.
+- **The copy is replaced as a whole.** KnapSaC takes the lock
+  `<cache>/locks/index.lock` before it reads `url` and `etag`, and holds it
+  while it downloads. It writes the new file to `tmp/` and renames it over the
+  copy. Another process therefore reads either the old copy or the new one, and
+  never sends an `ETag` that belongs to another copy.
+- **The copy is written first, then `url`, then its `ETag`**, each in the same
+  way, through `tmp/`. If KnapSaC is interrupted after the copy, the new copy
+  has the old `url` or the old `ETag`, and the next request downloads the file
+  again. The other order could leave the old copy with the new `ETag`, which
+  the server would then never replace. When the URL has changed, KnapSaC
+  removes `etag` before it writes the copy, so that an `ETag` of the old URL is
+  never sent to the new one. If the server sends no `ETag`, KnapSaC removes
+  `etag` after it writes `url`.
 - **A downloaded file that cannot be read** does not replace the copy. KnapSaC
   uses the copy with the warning for a server that cannot be reached, which
   also names the reason. Without a copy, it stops with an error.

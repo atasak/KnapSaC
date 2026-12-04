@@ -78,7 +78,7 @@ directory, and hide the mistake that every other command reports.
 ├── script/<package-key>/<commit>/<identity>/   the output of a package's build script
 ├── script/<package-key>/<commit>/<identity>.compiled   when something that needs it was last built
 ├── script/<package-key>/<commit>/<identity>.ran        when knapsac run last ran a program that uses it
-├── index/index.toml, index/etag         the copy of the package index
+├── index/index.toml, url, etag          the copy of the package index
 ├── locks/<entry>.lock                   one lock per entry
 └── tmp/<entry>, <entry>.git, <entry>.cwd   an entry while it is being made
 ```
@@ -154,8 +154,8 @@ directory, and hide the mistake that every other command reports.
   it, an entry only looks older than it is, and is built again when it is
   needed.
 - **`index/`** holds the copy of [the package index](package-index.md#downloading-it)
-  and its `ETag`. Unlike an entry, the copy is replaced when the index changes,
-  under the lock `locks/index.lock`.
+  with the URL that it came from and its `ETag`. Unlike an entry, the copy is
+  replaced when the index changes, under the lock `locks/index.lock`.
 
 ### URLs
 
