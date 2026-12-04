@@ -58,7 +58,7 @@ for options with a list, the choice or the flag characters, such as the `c` of
 first call.
 
 ```text
-error: unknown option of sac2c: -Ofast
+error: unknown option of sac2c: -fast
   KnapSaC knows the options of sac2c 2.1.0. See `knapsac build -h`.
 ```
 

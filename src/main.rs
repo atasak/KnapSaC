@@ -7,11 +7,14 @@ use std::io::{IsTerminal, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::{ArgGroup, Args, CommandFactory, Parser, Subcommand, ValueEnum};
+use clap::{ArgAction, ArgGroup, Args, CommandFactory, Parser, Subcommand, ValueEnum};
 use knapsac::commands::cache::Selection;
 use knapsac::commands::init::{Ask, InitOptions, init};
-use knapsac::manifest::identifiers::PackageName;
+use knapsac::manifest::identifiers::{ExecutableName, PackageName};
 use knapsac::output::{ColorChoice, Output, Verbosity};
+use knapsac::sac2c::command_line::{
+    CommandKind, CommandLine, HelpRequest, OptionError, ProfileChoice,
+};
 
 /// A package manager and build system for Single Assignment C (SaC).
 #[derive(Parser)]
@@ -67,9 +70,101 @@ enum Command {
     Init(InitArgs),
     /// Choose versions again and change the lock file
     Update(UpdateArgs),
+    /// Build the project
+    #[command(
+        disable_help_flag = true,
+        override_usage = "knapsac build [-t <name>]… [<sac2c option>…] [--profile <name>] [--debug] [--jobs <n>] [--locked]"
+    )]
+    Build(BuildArgs),
+    /// Build one executable and run it
+    #[command(
+        disable_help_flag = true,
+        override_usage = "knapsac run [<executable>] [-t <name>] [<sac2c option>…] [--profile <name>] [--debug] [--jobs <n>] [--locked] [-- <argument>…]"
+    )]
+    Run(RunArgs),
+    /// Make one call of sac2c with any of its options
+    #[command(
+        disable_help_flag = true,
+        override_usage = "knapsac debug [<unit>] [-t <name>] [<sac2c option>…] [--profile <name>] [--jobs <n>] [--locked] [--command-only]"
+    )]
+    Debug(DebugArgs),
     /// Show or remove the entries of the central cache
     #[command(subcommand)]
     Cache(CacheCommand),
+}
+
+/// The options of `knapsac build`, `run` and `debug` with two dashes (see
+/// `doc/design/building-and-running.md`). The options of `sac2c` and `-t`
+/// are taken out of the command line before `clap` reads it (see
+/// [`prepare`]).
+#[derive(Args)]
+#[expect(
+    dead_code,
+    reason = "15I2, 15I3 and 15I8 use `--profile`, `--jobs` and `--locked`"
+)]
+struct BuildOptions {
+    /// The profile for the library and every executable; `default` means
+    /// no profile
+    #[arg(long, value_name = "NAME")]
+    profile: Option<ProfileChoice>,
+    /// Run up to N calls of sac2c at once [default: 1]
+    #[arg(long, value_name = "N")]
+    jobs: Option<std::num::NonZeroUsize>,
+    /// Fail instead of changing the lock file
+    #[arg(long)]
+    locked: bool,
+    /// KnapSaC's help, with the options of sac2c; `-h <page>` shows a page
+    /// of sac2c's help
+    #[arg(short = 'h', long = "help", action = ArgAction::Help)]
+    help: Option<bool>,
+}
+
+/// The options of `knapsac build`.
+#[derive(Args)]
+struct BuildArgs {
+    #[command(flatten)]
+    options: BuildOptions,
+    /// Allow sac2c's debug options, -d and -#
+    #[arg(long)]
+    debug: bool,
+}
+
+/// The options of `knapsac run`.
+#[derive(Args)]
+#[expect(
+    dead_code,
+    reason = "15I3 builds and runs the executable with its arguments"
+)]
+struct RunArgs {
+    /// The executable to run [default: the project's only executable]
+    #[arg(value_name = "EXECUTABLE")]
+    executable: Option<ExecutableName>,
+    #[command(flatten)]
+    options: BuildOptions,
+    /// Allow sac2c's debug options, -d and -#
+    #[arg(long)]
+    debug: bool,
+    /// The arguments of the program
+    #[arg(last = true, value_name = "ARGUMENT")]
+    arguments: Vec<OsString>,
+}
+
+/// The options of `knapsac debug`.
+#[derive(Args)]
+#[expect(
+    dead_code,
+    reason = "15I8 builds what the unit uses and calls sac2c on it"
+)]
+struct DebugArgs {
+    /// The module or executable: <package>/<Module>, exec/<name>, or a name
+    /// of the project [default: the project's only executable]
+    #[arg(value_name = "UNIT")]
+    unit: Option<String>,
+    #[command(flatten)]
+    options: BuildOptions,
+    /// Print the call of sac2c and its directory, without calling it
+    #[arg(long)]
+    command_only: bool,
 }
 
 /// The commands of `knapsac cache` (see
@@ -173,15 +268,25 @@ fn main() -> ExitCode {
             }
         }
     }
+    let prepared = prepare(std::env::args_os().collect());
     // `clap` exits with 2 for a wrong command line, and with 0 after the help
     // and the version.
-    let cli = Cli::parse();
+    let cli = Cli::parse_from(prepared.args);
     let context = Context::new(cli.global);
     let Some(command) = cli.command else {
         // Only global options, such as `knapsac --quiet`.
         eprint!("{}", Cli::command().render_help());
         return ExitCode::from(USAGE);
     };
+    if let Some((kind, line)) = prepared.sac2c {
+        return match line {
+            Ok(line) => run_with_sac2c(kind, command, &line, &context),
+            Err(error) => {
+                report(&context.output, &error.into());
+                ExitCode::from(USAGE)
+            }
+        };
+    }
     match run(command, &context) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -189,6 +294,139 @@ fn main() -> ExitCode {
             ExitCode::from(ERROR)
         }
     }
+}
+
+/// The command line for `clap`, and for `knapsac build`, `run` and `debug`
+/// the words that `clap` does not read.
+struct Prepared {
+    /// The words for `clap`.
+    args: Vec<OsString>,
+    /// The command, and its targets, options of `sac2c` and help, or the
+    /// first error in them.
+    sac2c: Option<(CommandKind, Result<CommandLine, OptionError>)>,
+}
+
+/// Takes the targets, the options of `sac2c` and the help out of the command
+/// line of `knapsac build`, `run` and `debug`, so that `clap` only reads
+/// KnapSaC's own options and arguments (see "The command line" in
+/// `doc/design/sac2c-options.md`). Other command lines are left as they are.
+fn prepare(args: Vec<OsString>) -> Prepared {
+    let cli = Cli::command();
+    // The command follows the global options and their values.
+    let mut index = 1;
+    while let Some(word) = args.get(index) {
+        let Some(name) = word.to_str().and_then(|word| word.strip_prefix("--")) else {
+            break;
+        };
+        match takes_value(&cli, name) {
+            Some(true) => index += 2,
+            Some(false) => index += 1,
+            None => break,
+        }
+    }
+    let kind = match args.get(index).and_then(|word| word.to_str()) {
+        Some("build") => CommandKind::Build,
+        Some("run") => CommandKind::Run,
+        Some("debug") => CommandKind::Debug,
+        _ => return Prepared { args, sac2c: None },
+    };
+    let subcommand = cli
+        .find_subcommand(kind.name())
+        .expect("the command is defined");
+    let takes_value =
+        |name: &str| takes_value(subcommand, name).or(takes_value(&cli, name)) == Some(true);
+    // Without a current directory, a command that uses it stops with the
+    // error of `Context::current_dir`.
+    let current_dir = std::env::current_dir().unwrap_or_default();
+    let line =
+        knapsac::sac2c::command_line::split(&args[index + 1..], kind, &takes_value, &current_dir);
+    let mut words = args[..=index].to_vec();
+    if let Ok(line) = &line {
+        words.extend(line.knapsac.iter().cloned());
+    }
+    Prepared {
+        args: words,
+        sac2c: Some((kind, line)),
+    }
+}
+
+/// Whether the option `--<name>` of `command` takes a value, or `None` if
+/// the command does not have it. A value joined with `=` is in the same word.
+fn takes_value(command: &clap::Command, name: &str) -> Option<bool> {
+    let (name, joined) = match name.split_once('=') {
+        Some((name, _)) => (name, true),
+        None => (name, false),
+    };
+    command
+        .get_arguments()
+        .find(|arg| arg.get_long() == Some(name))
+        .map(|arg| !joined && arg.get_action().takes_values())
+}
+
+/// Runs `knapsac build`, `run` or `debug`, after the options of `sac2c` were
+/// taken out of its command line: prints the help, or checks the class of
+/// each option.
+fn run_with_sac2c(
+    kind: CommandKind,
+    command: Command,
+    line: &CommandLine,
+    context: &Context,
+) -> ExitCode {
+    let debug = match &command {
+        Command::Build(args) => args.debug,
+        Command::Run(args) => args.debug,
+        _ => false,
+    };
+    let result = match &line.help {
+        Some(HelpRequest::Knapsac) => print_result(&help(kind)),
+        Some(HelpRequest::Page(page)) => context.sac2c().and_then(|sac2c| {
+            let sac2c = knapsac::sac2c::Sac2c::new(sac2c, std::env::var_os("SAC_TREE_PATH"));
+            Ok(sac2c.help(page, &Context::current_dir()?, &context.output)?)
+        }),
+        None => {
+            if let Err(error) = knapsac::sac2c::command_line::check(&line.options, kind, debug) {
+                report(&context.output, &error.into());
+                return ExitCode::from(USAGE);
+            }
+            // A temporary end, until each command does its work.
+            let step = match kind {
+                CommandKind::Build => "15I2",
+                CommandKind::Run => "15I3",
+                CommandKind::Debug => "15I8",
+            };
+            context.output.error(
+                format!(
+                    "knapsac {} does not work yet: it comes in step {step}",
+                    kind.name()
+                ),
+                &[],
+            );
+            return ExitCode::from(ERROR);
+        }
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            report(&context.output, &error);
+            ExitCode::from(ERROR)
+        }
+    }
+}
+
+/// The help of `knapsac build`, `run` or `debug`: KnapSaC's own options, and
+/// then `-t` and the options of `sac2c` (see "Help" in
+/// `doc/design/sac2c-options.md`).
+fn help(kind: CommandKind) -> String {
+    let mut cli = Cli::command();
+    cli.build();
+    let subcommand = cli
+        .find_subcommand_mut(kind.name())
+        .expect("the command is defined");
+    format!(
+        "{}\n{}",
+        subcommand.render_help(),
+        knapsac::sac2c::command_line::help(kind)
+    )
 }
 
 /// What every command gets from the global options and the environment.
@@ -254,10 +492,6 @@ impl Context {
     }
 
     /// The `sac2c` to use, only for a command that calls it.
-    #[expect(
-        dead_code,
-        reason = "`build`, `run` and `debug` use it, which come in phase 15"
-    )]
     fn sac2c(&self) -> Result<PathBuf, knapsac::Error> {
         let variable = std::env::var_os("KNAPSAC_SAC2C");
         let search_path = std::env::var_os("PATH").unwrap_or_default();
@@ -317,6 +551,9 @@ fn run(command: Command, context: &Context) -> Result<(), knapsac::Error> {
                 knapsac::commands::cache::clean(&root, selection, args.dry_run, &context.output)?;
             print_result(&listing)
         }
+        Command::Build(_) | Command::Run(_) | Command::Debug(_) => {
+            unreachable!("`prepare` gives these commands to `run_with_sac2c`")
+        }
     }
 }
 
@@ -362,7 +599,7 @@ fn report(output: &Output, error: &knapsac::Error) {
 
 /// The lines below an error's `error:` line: its details, and then its causes.
 fn error_lines(error: &knapsac::Error) -> Vec<String> {
-    let mut lines: Vec<String> = error.details().into_iter().map(String::from).collect();
+    let mut lines = error.details();
     let mut cause = error.source();
     while let Some(error) = cause {
         lines.push(error.to_string());

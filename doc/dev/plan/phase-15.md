@@ -21,7 +21,7 @@ installed.
   missing from `sac2c-options.rs`, an option there that the table lacks, and an
   unknown macro each fail with a message that names it, and `knapsac --version`
   prints the table's version of `sac2c`.
-- [ ] 15I7: **The command line and profiles** (10D9; after 15I6, 12I1). Split
+- [x] 15I7: **The command line and profiles** (10D9; after 15I6, 12I1). Split
   the words of `knapsac build`, `run` and `debug` into KnapSaC's own options,
   the targets, `sac2c`'s options, the command's argument and the program's
   arguments, as the [design](../../design/sac2c-options.md#the-command-line)
@@ -65,6 +65,12 @@ installed.
   an empty directory that is removed afterwards, and that a project directory
   with a space is refused, and that a target name such as `../x`, `a/b` or
   one of 65 characters is refused, from `-t` and from the settings file.
+  From 15I7: `knapsac::sac2c::command_line::split` gives the targets of `-t`
+  as written, without checks or a count, and `release_warning` the warning
+  for the output of `sac2c -V`, which this step prints once per command.
+  `build_options` gives the options of a build, with the profile's first;
+  `knapsac build`, `run` and `debug` end with a temporary error after the
+  checks, which 15I2, 15I3 and 15I8 replace.
 - [ ] 15I5: **The module graph** (10D6, 10D18, 10D19, 10D20; after 15I4, 13I3). Find the modules
   that each file uses with `sac2c -t <target> <options> -M`, without the
   output-only options, starting at the

@@ -57,6 +57,65 @@ Decisions:
 - `src/sac2c/options_test.rs` checks the release `2.1.0` literally, so a new
   submodule release also changes that test.
 
+### 15I7: the command line and profiles
+
+New module `knapsac::sac2c::command_line` (`src/sac2c/command_line.rs`):
+`split` takes the words after `build`, `run` or `debug` apart (KnapSaC's own
+words for clap, the targets, the options of `sac2c` as `GivenOption`, the
+help), matching one-dash words against the table by `sac2c`'s prefix rules
+and checking choices and flag characters; `check` checks the classes;
+`choose_profile` and `build_options` choose a profile and put its options
+first; `release_warning` reads `sac2c -V`; `help` lists the table by class.
+`knapsac build`, `run` and `debug` are in the CLI: `main.rs` (`prepare`)
+finds the command after the global options, gives the rest to `split`, and
+hands clap only KnapSaC's own words. `-h`, `-help` and `--help` print clap's
+help of the command plus the table; `-h <page>` runs `sac2c -h <page>`
+(new `Sac2c::help`). Unknown and refused options exit with 2.
+
+What to check: `src/sac2c/command_line.rs` against the design's *The command
+line*, *Classes of options*, *Paths* and *Profiles*; the tests in
+`src/sac2c/command_line_test.rs` and `tests/sac2c_options.rs`; the help
+(`knapsac build -h`).
+
+Decisions:
+
+- **Please confirm:** `sac2c -h <page>` runs in the current directory, not in
+  a new empty directory, because it only prints and compiles nothing, and
+  `-h` works outside a project, where neither `target/` nor a cache entry
+  gives a directory. The design's *The working directory* says "every call";
+  if you agree, it could say "every call that compiles, also with `-M`".
+- **Please confirm:** messages that the design does not give: a missing
+  argument (`-O needs an argument`, also for `-t`, so that the next word
+  cannot become the command's argument); a choice (`-mt_bind best: best is
+  not a choice of -mt_bind` with the list); the classes Debug ("exists only in
+  a debug build of sac2c, so knapsac build accepts it only with --debug"),
+  Controlled by KnapSaC ("is controlled by KnapSaC") and Internal ("is
+  internal to sac2c"), each with the hint to `knapsac debug`; `--profile`
+  with a profile that the file lacks (`there is no [profile.fast] in
+  KnapSaC.toml`, exit code 1); errors in a profile, prefixed with
+  `[profile.release] in KnapSaC.toml: `, also for `-h` and `-help` (not only
+  `-t` and `-target`) and for a word without a dash.
+- Small: after the first help option, only words with two dashes are read, so
+  that `knapsac build -h opt --sac2c <path>` works; words with one dash after
+  it are not checked.
+- Small: the design's example of an unknown option was `-Ofast`, which is
+  `-O` with the argument `fast` (numbers are left to `sac2c`); it is `-fast`
+  now.
+- Small: the commands end with a temporary error after the checks (`knapsac
+  build does not work yet: it comes in step 15I2`, and 15I3, 15I8), and the
+  unused fields of their arguments have `#[expect(dead_code)]` naming those
+  steps. 15I4 has a note about the targets and the release warning, which it
+  prints after its call of `sac2c -V`.
+- Small: `knapsac::Error::details` now returns `Vec<String>`, because the
+  details of `OptionError` are formatted. `--jobs` is a `NonZeroUsize`.
+- Small: `split` takes a function that says which of KnapSaC's own options
+  take a value; `main.rs` answers it from clap's definitions, so the list is
+  not written twice. A relative path of `-E` or `-cppI` uses the current
+  directory found in `prepare`.
+- Small: the joined argument of an option is cut from the word with
+  `OsStr::from_encoded_bytes_unchecked` (one `unsafe`, after the ASCII name),
+  so that non-UTF-8 paths stay as given.
+
 ## Review findings
 
 Findings from the current design check or full review.

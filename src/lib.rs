@@ -65,6 +65,10 @@ pub enum Error {
     /// An error of reading or writing `KnapSaC.lock`.
     #[error(transparent)]
     LockFile(#[from] manifest::lock_file::LockFileError),
+    /// An error of the options of `sac2c`, on the command line or in a
+    /// profile.
+    #[error(transparent)]
+    Options(#[from] sac2c::command_line::OptionError),
     /// An error of finding the project.
     #[error(transparent)]
     Project(#[from] project::ProjectError),
@@ -79,8 +83,8 @@ pub enum Error {
 impl Error {
     /// The lines that the program prints below the `error:` line, before the
     /// causes, such as the output of a failed command.
-    pub fn details(&self) -> Vec<&str> {
-        match self {
+    pub fn details(&self) -> Vec<String> {
+        let lines = match self {
             Error::Cache(error) => error.details(),
             Error::Configuration(_)
             | Error::Dependency(_)
@@ -89,9 +93,11 @@ impl Error {
             Error::Git(error) => error.details(),
             Error::Init(error) => error.details(),
             Error::LockFile(error) => error.details(),
+            Error::Options(error) => return error.details(),
             Error::Project(error) => error.details(),
             Error::Resolution(error) => error.details(),
             Error::Sac2c(error) => error.details(),
-        }
+        };
+        lines.into_iter().map(String::from).collect()
     }
 }

@@ -3,8 +3,12 @@
 //! empty directory (see "The working directory" there), and
 //! [the modules that it finds itself](Sac2c::found_modules) (see "A module
 //! that `sac2c` finds itself" in `doc/design/versions-and-lock-file.md`).
-//! The [table of its options](options) is in its own module.
+//! The [table of its options](options) and [the command line](command_line)
+//! that passes them are in their own modules.
 
+pub mod command_line;
+#[cfg(test)]
+mod command_line_test;
 pub mod options;
 #[cfg(test)]
 mod options_test;
@@ -21,6 +25,7 @@ use std::time::SystemTime;
 
 use crate::file_access::{self, FileAccessError, find_program, list_dir};
 use crate::manifest::identifiers::ModuleName;
+use crate::output::Output;
 
 /// Where the `sac2c` to use was given.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -258,6 +263,40 @@ impl Sac2c {
             command: describe(args),
             source,
         })
+    }
+
+    /// Runs `sac2c -h <page>` for a page of its help, such as `opt`, with
+    /// KnapSaC's standard output and error (see "Help" in
+    /// `doc/design/sac2c-options.md`). It runs in `current_dir`, not in an
+    /// empty directory, because `sac2c` only prints the page and compiles
+    /// nothing.
+    pub fn help(
+        &self,
+        page: &OsStr,
+        current_dir: &Path,
+        output: &Output,
+    ) -> Result<(), Sac2cError> {
+        let args = [OsStr::new("-h"), page];
+        let mut command = process::Command::new(&self.path);
+        command.args(args).current_dir(current_dir);
+        match &self.sac_tree_path {
+            Some(value) => command.env("SAC_TREE_PATH", value),
+            None => command.env_remove("SAC_TREE_PATH"),
+        };
+        output.running(&command);
+        let status = command.status().map_err(|source| Sac2cError::Start {
+            command: describe(&args),
+            source,
+        })?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(Sac2cError::Failed {
+                command: describe(&args),
+                status,
+                output: String::new(),
+            })
+        }
     }
 
     /// The setting `name` of `sac2c -t <target> -C <name>`, without the line
