@@ -96,20 +96,40 @@ fn without_a_project_the_error_suggests_knapsac_init() {
 
 #[test]
 fn a_project_with_only_packages_describes_no_package() {
-    let dir = TestDir::new();
-    let file = dir.file("KnapSaC.toml", "[packages]\nblas = \"libs/blas\"\n");
-    let error = read_project(dir.path()).unwrap_err();
-    assert!(
-        matches!(&error, ProjectError::NoPackage { .. }),
-        "{error:?}"
-    );
-    assert_eq!(
-        error.to_string(),
-        format!(
-            "`{}` has no [package], so it describes no package to build",
-            file.display()
-        )
-    );
+    let cases: [(&str, &[&str]); 4] = [
+        (
+            "[packages]\nfft2d = \"libs/fft2d\"\nblas = \"libs/blas\"\nlapack = \"libs/lapack\"\n",
+            &[
+                "It lists the packages blas, fft2d and lapack. Run KnapSaC in the directory of one of them.",
+            ],
+        ),
+        (
+            "[packages]\nfft2d = \"libs/fft2d\"\nblas = \"libs/blas\"\n",
+            &["It lists the packages blas and fft2d. Run KnapSaC in the directory of one of them."],
+        ),
+        (
+            "[packages]\nblas = \"libs/blas\"\n",
+            &["It lists the package blas. Run KnapSaC in its directory."],
+        ),
+        ("[packages]\n", &[]),
+    ];
+    for (text, details) in cases {
+        let dir = TestDir::new();
+        let file = dir.file("KnapSaC.toml", text);
+        let error = read_project(dir.path()).unwrap_err();
+        assert!(
+            matches!(&error, ProjectError::NoPackage { .. }),
+            "{error:?}"
+        );
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "`{}` has no [package], so it describes no package to build",
+                file.display()
+            )
+        );
+        assert_eq!(error.details(), details, "{text}");
+    }
 }
 
 #[test]

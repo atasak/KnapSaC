@@ -45,6 +45,8 @@ pub enum ProjectError {
     NoPackage {
         /// The project's `KnapSaC.toml`.
         file: PathBuf,
+        /// The line that names the packages in `[packages]`, if it has any.
+        details: Vec<String>,
     },
     /// The project's `KnapSaC.toml` cannot be read, or is not valid.
     #[error(transparent)]
@@ -56,14 +58,15 @@ pub enum ProjectError {
 
 impl ProjectError {
     /// The lines that the program prints below the `error:` line: for a
-    /// missing project, the suggestion to make one.
+    /// missing project, the suggestion to make one, and for a project with
+    /// only `[packages]`, the packages in it.
     pub fn details(&self) -> Vec<&str> {
         match self {
             ProjectError::NotFound { .. } => {
                 vec!["To make this directory into a new project, run `knapsac init`."]
             }
+            ProjectError::NoPackage { details, .. } => details.iter().map(String::as_str).collect(),
             ProjectError::Lock { .. }
-            | ProjectError::NoPackage { .. }
             | ProjectError::Configuration(_)
             | ProjectError::FileAccess(_) => Vec::new(),
         }
@@ -162,7 +165,9 @@ pub fn find_project(current_dir: &Path) -> Result<PathBuf, ProjectError> {
 
 /// Reads the `[package]` of the project in `project_dir` from its
 /// `KnapSaC.toml`. A file with only `[packages]` describes no package, and
-/// is [`ProjectError::NoPackage`].
+/// is [`ProjectError::NoPackage`], which names the packages in
+/// `[packages]`, sorted by name, such as `It lists the packages blas and
+/// fft2d. Run KnapSaC in the directory of one of them.`
 ///
 /// ```
 /// use knapsac::project::read_project;
@@ -174,7 +179,24 @@ pub fn find_project(current_dir: &Path) -> Result<PathBuf, ProjectError> {
 /// ```
 pub fn read_project(project_dir: &Path) -> Result<Package, ProjectError> {
     let file = project_dir.join(FILE_NAME);
-    Configuration::read(&file)?
-        .package
-        .ok_or(ProjectError::NoPackage { file })
+    let configuration = Configuration::read(&file)?;
+    if let Some(package) = configuration.package {
+        return Ok(package);
+    }
+    let names: Vec<String> = configuration
+        .packages
+        .keys()
+        .map(|name| name.to_string())
+        .collect();
+    let details = match names.as_slice() {
+        [] => Vec::new(),
+        [one] => vec![format!(
+            "It lists the package {one}. Run KnapSaC in its directory."
+        )],
+        [rest @ .., last] => vec![format!(
+            "It lists the packages {} and {last}. Run KnapSaC in the directory of one of them.",
+            rest.join(", ")
+        )],
+    };
+    Err(ProjectError::NoPackage { file, details })
 }

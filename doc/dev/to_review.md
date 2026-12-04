@@ -490,6 +490,55 @@ What to check: the new tests
 (`sac2c_test.rs`). Changed tests: the expected dependencies in
 `configuration_test.rs` are `VersionReq`s instead of strings.
 
+### 14I11: messages and paths from the full review
+
+What it did:
+
+- R2: `lock_versions`' fit check collects the warnings for unchecked
+  requirements while it walks the declarations (a requirement on the
+  project, a path dependency, or a branch or `rev`), with the texts of
+  `choose_versions`, built from the lock file's entries, each once. They are
+  printed only when the lock file fits; otherwise `choose_versions` prints
+  its own.
+- R4: `print_changes` prints a version that keeps its commit but gets
+  another tag as `Updating fft v1.0.0 (tag v1.0.0 -> fft-v1.0.0)`. Before,
+  it printed the URL twice.
+- R8: `normalize` moved from `resolution::choice` to
+  `project::dependency` (public, with a doc test), and `path_package` reads
+  the package from the normalized directory, which is also its `dir`, so
+  building uses it too, and the errors of a path dependency name it.
+- R9: `ProjectError::NoPackage` has `details`, the line that lists the
+  packages in `[packages]`, or none. The `--locked` error for a lock file
+  that no longer fits ends with ``commit the changed KnapSaC.lock``; the one
+  without a lock file keeps ``add KnapSaC.lock to Git``, as the design says.
+- R10: the documentation of `src/lib.rs` gives the order within the areas.
+- The other texts of 14D3 (a dependency without a library, the moved tag,
+  the two texts of a module that `sac2c` finds) already matched the design.
+
+Small decisions:
+
+- The packages in the `[packages]`-only error are sorted by name (the
+  design's example has `fft2d and blas`, in the file's order, which the
+  parsed `BTreeMap` does not keep). With one package:
+  `It lists the package blas. Run KnapSaC in its directory.`; with three,
+  `blas, fft2d and lapack`.
+- The order of several unchecked warnings with a fitting lock file is the
+  order of the walk (breadth first from the project, names sorted), which
+  may differ from the order when choosing.
+
+What to check: the new tests
+`unchecked_requirements_are_warned_about_also_when_the_lock_file_fits` and
+`another_tag_on_the_same_commit_is_printed_with_both_tags`
+(`locking_test.rs`), `a_path_is_read_from_its_directory_without_dot_dot_as_text`
+(with a symbolic link) and `normalize_removes_dot_and_dot_dot_as_text`
+(`dependency_test.rs`). Changed tests:
+`a_project_with_only_packages_describes_no_package` (`project_test.rs`) now
+checks the line with three, two, one and no packages; the expected
+directories in `dependency_test.rs` and
+`a_module_added_to_a_path_dependency_while_the_lock_file_fits_is_found`
+(`modules_test.rs`) are normalized (`utils` instead of `matrix/../utils`);
+the expected `--locked` text in `locking_test.rs`. No tests were removed.
+
 ## Review findings
 
 Findings from the current design check or full review.

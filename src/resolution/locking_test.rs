@@ -192,7 +192,7 @@ fn assert_locked_does_not_fit(result: Result<LockFile, ResolutionError>, reason:
         error.details(),
         [
             reason,
-            "Run `knapsac build` without --locked, and add KnapSaC.lock to Git."
+            "Run `knapsac build` without --locked, and commit the changed KnapSaC.lock."
         ]
     );
 }
@@ -743,5 +743,60 @@ fn a_branch_only_moves_with_update() {
             short_commit(&first, "plot"),
             short_commit(&lock, "plot")
         )
+    );
+}
+
+#[test]
+fn unchecked_requirements_are_warned_about_also_when_the_lock_file_fits() {
+    let setup = Setup::new();
+    let solvers = remote(&setup.dir, "solvers");
+    let fft = setup.dir.dir("fft");
+    std::fs::write(fft.join("KnapSaC.toml"), toml("fft", &[])).unwrap();
+    let deps = [
+        requires("fft", &setup.dir.join("fft-remote"), "0.3"),
+        requires("matrix", &setup.dir.join("matrix-remote"), "2.0"),
+    ];
+    release(&setup.dir, &solvers, "solvers", "1.0.0", &deps);
+    let project = [
+        "fft = { relative-path = \"../fft\" }".to_string(),
+        requires("solvers", &solvers, "1"),
+    ];
+    let warnings = "warning: solvers 1.0.0 requires fft ^0.3, which is not checked: matrix uses fft from ../fft\n\
+                    warning: solvers 1.0.0 requires matrix ^2.0, which is not checked: matrix is the project\n";
+    let first = setup.lock(&project, false).unwrap();
+    assert_eq!(
+        setup.messages(),
+        format!("{warnings}Adding solvers v1.0.0\n")
+    );
+    let text = setup.lock_text();
+
+    assert_eq!(setup.lock(&project, false).unwrap(), first);
+    assert_eq!(setup.messages(), warnings);
+    assert_eq!(setup.lock(&project, true).unwrap(), first);
+    assert_eq!(setup.messages(), warnings);
+    assert_eq!(setup.lock_text(), text);
+}
+
+#[test]
+fn another_tag_on_the_same_commit_is_printed_with_both_tags() {
+    let setup = Setup::new();
+    let fft = remote(&setup.dir, "fft");
+    release(&setup.dir, &fft, "fft", "1.0.0", &[]);
+    let project = [requires("fft", &fft, "1")];
+    let first = setup.lock(&project, false).unwrap();
+    setup.messages();
+    setup.dir.tag(&fft, "fft-v1.0.0", false);
+
+    // The locked tag still fits; only updating chooses the other tag.
+    assert_eq!(setup.lock(&project, false).unwrap(), first);
+    assert_eq!(setup.messages(), "");
+    let lock = setup.update(&project, &[]).unwrap();
+    assert_eq!(
+        repository(&lock, "fft").commit,
+        repository(&first, "fft").commit
+    );
+    assert_eq!(
+        setup.messages(),
+        "Updating fft v1.0.0 (tag v1.0.0 -> fft-v1.0.0)\n"
     );
 }

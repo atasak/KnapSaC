@@ -337,10 +337,7 @@ fn a_module_added_to_a_path_dependency_while_the_lock_file_fits_is_found() {
     let lock = setup.choose(&project);
 
     let packages = setup.check(&project, &lock).unwrap();
-    assert_eq!(
-        packages[&name("utils")].dir,
-        setup.project_dir.join("../utils")
-    );
+    assert_eq!(packages[&name("utils")].dir, utils);
     let modules: Vec<String> = packages[&name("utils")]
         .modules
         .keys()

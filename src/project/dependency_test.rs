@@ -3,7 +3,7 @@ use std::path::Path;
 use crate::file_access;
 use crate::manifest::configuration::{ConfigurationError, Dependency};
 use crate::manifest::identifiers::PackageName;
-use crate::project::dependency::{DependencyError, path_package};
+use crate::project::dependency::{DependencyError, normalize, path_package};
 use crate::testing::TestDir;
 
 fn name(name: &str) -> PackageName {
@@ -25,7 +25,7 @@ fn a_relative_and_an_absolute_path() {
     let utils = package(&dir, "utils", UTILS);
     let project = dir.dir("project");
     let relative = path_package(&project, &name("utils"), Path::new("../utils")).unwrap();
-    assert_eq!(relative.dir, project.join("../utils"));
+    assert_eq!(relative.dir, utils);
     assert_eq!(relative.package.name, name("utils"));
     let absolute = path_package(&project, &name("utils"), &utils).unwrap();
     assert_eq!(absolute.dir, utils);
@@ -72,7 +72,7 @@ fn a_directory_without_a_file_is_an_error() {
                 format!(
                     "the path dependency utils of `{}` is `{}`, which has no KnapSaC.toml",
                     project.display(),
-                    project.join(path).display()
+                    dir.path().join(&path[3..]).display()
                 )
             ),
             other => panic!("{other:?}"),
@@ -92,7 +92,7 @@ fn another_name_is_an_error() {
             format!(
                 "the path dependency tools of `{}` is `{}`, whose KnapSaC.toml is that of utils",
                 project.display(),
-                project.join("../utils").display()
+                dir.path().join("utils").display()
             )
         ),
         other => panic!("{other:?}"),
@@ -114,4 +114,38 @@ fn a_file_that_is_not_valid_is_an_error() {
         Err(DependencyError::Configuration(ConfigurationError::Invalid { .. })) => {}
         other => panic!("{other:?}"),
     }
+}
+
+#[test]
+fn a_path_is_read_from_its_directory_without_dot_dot_as_text() {
+    let dir = TestDir::new();
+    let a = dir.dir("a");
+    let elsewhere = dir.dir("elsewhere");
+    for (parent, dirs) in [(&a, "src"), (&elsewhere, "other")] {
+        file_access::create_dir_all(&parent.join("b")).unwrap();
+        file_access::create_dir_all(&parent.join("inner")).unwrap();
+        let text = format!("[package]\nname = \"utils\"\n\n[library]\ndirs = \"{dirs}\"\n");
+        file_access::write(&parent.join("b/KnapSaC.toml"), &text).unwrap();
+    }
+    // `a/link` points to `elsewhere/inner`, so the system would read
+    // `a/link/../b` from `elsewhere/b`, another package `utils`.
+    std::os::unix::fs::symlink(elsewhere.join("inner"), a.join("link")).unwrap();
+    let project = dir.dir("project");
+    let found = path_package(&project, &name("utils"), &a.join("link/../b")).unwrap();
+    assert_eq!(found.dir, a.join("b"));
+    let b = path_package(&project, &name("utils"), &a.join("b")).unwrap();
+    let other = path_package(&project, &name("utils"), &elsewhere.join("b")).unwrap();
+    assert_eq!(found.package, b.package);
+    assert_ne!(found.package, other.package);
+    let relative = path_package(&a, &name("utils"), Path::new("./link/../b")).unwrap();
+    assert_eq!(relative.dir, a.join("b"));
+}
+
+#[test]
+fn normalize_removes_dot_and_dot_dot_as_text() {
+    assert_eq!(
+        normalize(Path::new("/x/a/./link/../b/")),
+        Path::new("/x/a/b")
+    );
+    assert_eq!(normalize(Path::new("/x/../../y")), Path::new("/y"));
 }

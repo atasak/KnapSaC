@@ -9,11 +9,12 @@
 //! `knapsac update`, which chooses every package again, or only the named
 //! ones.
 
+use std::cell::RefCell;
 use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 use super::ResolutionError;
-use super::choice::{Keep, choose_versions, normalize, requirement_of};
+use super::choice::{Keep, choose_versions, requirement_of};
 use super::modules::describe;
 use crate::cache::keys::normalized_url;
 use crate::cache::package::Lookup;
@@ -24,7 +25,7 @@ use crate::manifest::identifiers::PackageName;
 use crate::manifest::lock_file::{self, LockFile, PackageKind, Reference, Repository, Source};
 use crate::output::Output;
 use crate::project::ProjectLock;
-use crate::project::dependency::path_package;
+use crate::project::dependency::{normalize, path_package};
 
 /// Gives the versions of the build of the project whose `[package]` is
 /// `project`, from `KnapSaC.lock`, and changes the lock file only if it no
@@ -46,7 +47,9 @@ use crate::project::dependency::path_package;
 /// - every package in the lock file is still needed.
 ///
 /// If it fits, it is returned unchanged, and the network is only used for
-/// manifest entries that are not in the cache. If it does not, or if there
+/// manifest entries that are not in the cache. The requirements on packages
+/// without versions, which are not checked, are then warned about as
+/// [`choose_versions`] does, each once. If it does not, or if there
 /// is none, the versions are chosen again with [`choose_versions`], which
 /// keeps every locked version that still fits, and fails if the tag of a
 /// locked version that it keeps moved or is gone, which only
@@ -97,14 +100,20 @@ pub fn lock_versions(
             git,
             cache,
             output,
+            unchecked: RefCell::default(),
         };
         match check.misfit()? {
-            None => return Ok(old.clone()),
+            None => {
+                for warning in check.unchecked.borrow().iter() {
+                    output.warning(warning, &[]);
+                }
+                return Ok(old.clone());
+            }
             Some(reason) if locked => {
                 return Err(ResolutionError::LockedDoesNotFit {
                     details: vec![
                         reason,
-                        "Run `knapsac build` without --locked, and add KnapSaC.lock to Git."
+                        "Run `knapsac build` without --locked, and commit the changed KnapSaC.lock."
                             .to_string(),
                     ],
                 });
@@ -222,6 +231,9 @@ struct FitCheck<'a> {
     git: &'a Git<'a>,
     cache: &'a Cache,
     output: &'a Output,
+    /// The warnings for the requirements that are not checked, each once,
+    /// in the order in which they were found.
+    unchecked: RefCell<Vec<String>>,
 }
 
 /// A package whose declarations are checked: its `[package]`, and the
@@ -378,21 +390,40 @@ impl FitCheck<'_> {
         if !fits {
             return Ok(other_source());
         }
-        let (Some(requirement), PackageKind::Repository(repository)) =
-            (requirement_of(dependency), &entry.kind)
-        else {
+        let Some(requirement) = requirement_of(dependency) else {
             return Ok(None);
         };
-        let Reference::Version { version, .. } = &repository.reference else {
-            return Ok(None);
+        let source = match &entry.kind {
+            PackageKind::Repository(Repository {
+                reference: Reference::Version { version, .. },
+                ..
+            }) => {
+                return Ok((!requirement.matches(version)).then(|| {
+                    format!(
+                        "{depender} requires {name} {requirement}, but KnapSaC.lock has {name} {version}"
+                    )
+                }));
+            }
+            PackageKind::Project => None,
+            PackageKind::RelativePath(path) | PackageKind::AbsolutePath(path) => {
+                Some(format!("from {path}"))
+            }
+            PackageKind::Repository(repository) => Some(match &repository.reference {
+                Reference::Branch(branch) => format!("from {}, branch {branch}", repository.git),
+                _ => format!("from {}, commit {}", repository.git, repository.commit),
+            }),
         };
-        if requirement.matches(version) {
-            Ok(None)
-        } else {
-            Ok(Some(format!(
-                "{depender} requires {name} {requirement}, but KnapSaC.lock has {name} {version}"
-            )))
+        let reason = match source {
+            None => format!("{name} is the project"),
+            Some(source) => format!("{} uses {name} {source}", self.project.name),
+        };
+        let warning =
+            format!("{depender} requires {name} {requirement}, which is not checked: {reason}");
+        let mut unchecked = self.unchecked.borrow_mut();
+        if !unchecked.contains(&warning) {
+            unchecked.push(warning);
         }
+        Ok(None)
     }
 
     /// Reads the `KnapSaC.toml` of the locked package `name`, which
@@ -505,8 +536,9 @@ fn short(repository: &Repository) -> String {
 }
 
 /// The change of a locked package from Git, such as `v0.3.2 -> v0.3.4`,
-/// `main 5d2b8f1e -> 0a9c7e5b`, or `v0.3.2 5d2b8f1e -> 0a9c7e5b` for a
-/// moved tag.
+/// `main 5d2b8f1e -> 0a9c7e5b`, `v0.3.2 5d2b8f1e -> 0a9c7e5b` for a
+/// moved tag, or `v1.0.0 (tag v1.0.0 -> fft-v1.0.0)` for another tag on the
+/// same commit.
 fn change(before: &Repository, after: &Repository) -> String {
     let commits = || {
         format!(
@@ -523,6 +555,15 @@ fn change(before: &Repository, after: &Repository) -> String {
             if old == new && before.git == after.git && before.commit != after.commit =>
         {
             format!("v{old} {}", commits())
+        }
+        (
+            Reference::Version {
+                version: old,
+                tag: old_tag,
+            },
+            Reference::Version { version: new, tag },
+        ) if old == new && before.git == after.git && old_tag != tag => {
+            format!("v{old} (tag {old_tag} -> {tag})")
         }
         _ if short(before) == short(after) => format!("{} -> {}", before.git, after.git),
         _ => format!("{} -> {}", short(before), short(after)),

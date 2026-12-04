@@ -39,7 +39,7 @@ use crate::manifest::git_url::GitUrl;
 use crate::manifest::identifiers::{Commit, PackageName, RefName};
 use crate::manifest::lock_file::{self, LockFile, LockedPackage, PackageKind, Repository};
 use crate::output::Output;
-use crate::project::dependency::path_package;
+use crate::project::dependency::{normalize, path_package};
 
 /// A package while versions are chosen: its name and its source.
 ///
@@ -1367,21 +1367,6 @@ pub(super) fn requirement_of(dependency: &Dependency) -> Option<&VersionReq> {
         } => Some(version),
         _ => None,
     }
-}
-
-/// `path` without `.` and `..`, which remove the part before them, as text.
-pub(super) fn normalize(path: &Path) -> PathBuf {
-    let mut normalized = PathBuf::new();
-    for component in path.components() {
-        match component {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                normalized.pop();
-            }
-            other => normalized.push(other),
-        }
-    }
-    normalized
 }
 
 /// The path of `target` relative to `base`, both absolute and normalized,

@@ -2,7 +2,7 @@
 //! `doc/design/configuration-file.md`): a package on this machine, which is
 //! used where it is, with no version.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::file_access::{self, FileAccessError};
 use crate::manifest::configuration::{Configuration, ConfigurationError, FILE_NAME, Package};
@@ -58,7 +58,7 @@ pub enum DependencyError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PathPackage {
     /// The package's directory: the path of the dependency, which is
-    /// relative to `declared_in` for `relative-path`.
+    /// relative to `declared_in` for `relative-path`, [normalized](normalize).
     pub dir: PathBuf,
     /// The package, from its `KnapSaC.toml`.
     pub package: Package,
@@ -68,7 +68,10 @@ pub struct PathPackage {
 /// `relative-path` or `absolute-path`, which the `KnapSaC.toml` in the
 /// directory `declared_in` declares.
 ///
-/// The package is used where it is. Its directory must have a
+/// The package is used where it is: in the directory that the path gives,
+/// joined to `declared_in` and [normalized](normalize), so that
+/// `a/link/../b` is read from `a/b`, as the package is compared. Its
+/// directory must have a
 /// `KnapSaC.toml`, whose `[package]` is called `name`. Unlike a package from
 /// Git, it may have path dependencies and dependencies on a branch or a
 /// commit, whose relative paths are relative to its own directory.
@@ -85,7 +88,7 @@ pub struct PathPackage {
 /// let project = dir.dir("project");
 /// let utils = PackageName::new("utils").unwrap();
 /// let package = path_package(&project, &utils, Path::new("../utils")).unwrap();
-/// assert_eq!(package.dir, project.join("../utils"));
+/// assert_eq!(package.dir, dir.path().join("utils"));
 /// assert_eq!(package.package.name, utils);
 /// ```
 pub fn path_package(
@@ -94,7 +97,7 @@ pub fn path_package(
     path: &Path,
 ) -> Result<PathPackage, DependencyError> {
     // An absolute `path` replaces `declared_in`.
-    let dir = declared_in.join(path);
+    let dir = normalize(&declared_in.join(path));
     let file = dir.join(FILE_NAME);
     if !file_access::exists(&file)? {
         return Err(DependencyError::NoFile {
@@ -112,4 +115,28 @@ pub fn path_package(
             found: other.map(|package| package.name),
         }),
     }
+}
+
+/// `path` without `.` and `..`, which remove the part before them, as text,
+/// without resolving symbolic links (see "A path is one directory, found as
+/// text" in `doc/design/versions-and-lock-file.md`).
+///
+/// ```
+/// use std::path::Path;
+/// use knapsac::project::dependency::normalize;
+///
+/// assert_eq!(normalize(Path::new("/a/link/../b/./c")), Path::new("/a/b/c"));
+/// ```
+pub fn normalize(path: &Path) -> PathBuf {
+    let mut normalized = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                normalized.pop();
+            }
+            other => normalized.push(other),
+        }
+    }
+    normalized
 }

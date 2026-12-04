@@ -9,8 +9,10 @@
 //! module [`testing`] helps tests to make them.
 //!
 //! The modules are layers, and each uses only the layers before it:
-//! [`output`], [`file_access`], [`manifest`], [`git`], [`project`], the areas
-//! such as [`sac2c`], [`cache`] and [`resolution`], and [`commands`].
+//! [`output`], [`file_access`], [`manifest`], [`git`], [`project`], the
+//! areas, and [`commands`]. The areas are in this order too: [`sac2c`] and
+//! [`cache`], which do not use each other; then [`resolution`], which uses
+//! both; then building, which uses all three.
 
 pub mod cache;
 pub mod commands;
