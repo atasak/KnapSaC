@@ -204,7 +204,46 @@ for PubGrub, which 14D1 makes.
     `target/build.lock` and prints that it waits, and creates `target/` with
     only `build.lock` in a project without one.
 
-- [ ] **Full review** (*Procedures* in doc/dev/claude.md).
+- [x] **Full review** (*Procedures* in doc/dev/claude.md).
+
+- [ ] 14D3: **Findings of the full review** (10D5, 14D2). Settle in the design
+  and the [conventions](../conventions.md) what the full review found:
+  the warnings for unchecked requirements are printed on every command that
+  uses the lock file, also when it fits (R2);
+  the error for a project whose `KnapSaC.toml` has only `[packages]`, and that
+  `knapsac update` may leave `target/build.lock` there, because it takes the
+  project lock first (R7);
+  path dependencies are compared as text after removing `.` and `..`, without
+  resolving symbolic links (R8);
+  the texts the steps chose: the `--locked` error for a lock file that no longer
+  fits, a dependency without a library, the update line of an accepted moved
+  tag and of a changed tag on the same commit (R4), the two texts for a module
+  that `sac2c` finds in the project or among its own modules, and the
+  `[packages]`-only error (R9);
+  and the order within the areas in *The modules*: `sac2c` and the cache
+  before `resolution`, building after them (R10). *Done when:* the pages
+  describe these, and 14I10 and 14I11 match them.
+- [ ] 14I10: **Fixes from the full review** (10D5, 14D2; after 14I9). A `version`
+  requirement is checked when `KnapSaC.toml` is read, with its line and field,
+  and kept as a `VersionReq`, so a release with an invalid one is skipped with
+  its warning and `ResolutionError::Requirement` goes away (R1). The report of
+  `knapsac update <name>` keeps the line of a requirement on a kept package
+  whose locked version it excludes (R3). `Sac2c::setting` refuses a value with
+  a line break or another control character; confirm the format of
+  `sac2c -C` in `sac2c`'s source, which the user allows reading in
+  `/home/niek/sac/sac2c` (`RSCprintConfigEntry` in
+  `src/libsac2c/global/resource.c`), and wait if the read is refused (R5).
+  *Done when:* tests show a skipped release with an invalid requirement and the
+  project's error with its line, the report of R3 with `matrix depends on fft
+  ^2`, and a stand-in `sac2c` that prints two lines refused; and the format of
+  `sac2c -C` is confirmed or the step waits for it.
+- [ ] 14I11: **Messages from the full review** (14D3; after 14I10). The
+  warnings for unchecked requirements also when the lock file fits, collected
+  by the fit check (R2). A change of only the tag on the same commit printed
+  with the design's line (R4). The order within the areas in the documentation
+  of `src/lib.rs` (R10), and every text of 14D3 as the design gives it.
+  *Done when:* tests show the warning with a fitting lock file and the line of
+  a changed tag, and the messages match the design.
 
 - [ ] **All checks** (*Procedures* in doc/dev/claude.md).
 
