@@ -98,6 +98,9 @@ about the parallel one.
 - **Do not add other history to design and convention pages**, such as dates or
   step numbers. Git and the finished phases contain the history. References to
   the thesis are allowed. So is a rejected alternative that may come up again.
+- **Keep the [user guide](docs.md#the-user-guide) up to date.** A step that
+  changes what the guide describes updates the guide, and runs its changed
+  examples again.
 - **Put ideas for later in [unplanned work](unplanned-work.md).** Delete an item
   when it is planned or decided.
 - **[To review](to_review.md)** holds review findings, and steps that I asked to

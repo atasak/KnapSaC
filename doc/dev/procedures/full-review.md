@@ -33,8 +33,9 @@ implementation steps are done. In Claude Code: `/full-review`.
 - **Code quality:** unnecessary complexity, inefficiency, duplicate or unused
   code, code in the wrong place, files that are too large (except test files),
   and differences from the [conventions](../conventions.md)
-- **Documentation and plan:** outdated text, and steps that are missing or in the
-  wrong order
+- **Documentation and plan:** outdated text, also in the
+  [user guide](../docs.md#the-user-guide) and `README.md`, and steps that are
+  missing or in the wrong order
 - Anything else worth discussing
 
 ## Handle the findings

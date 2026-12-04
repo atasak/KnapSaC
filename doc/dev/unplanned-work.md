@@ -51,6 +51,15 @@ Until the first release, the formats of the cache, `KnapSaC.toml` and
 decide how later versions handle older formats, so that lock files keep working.
 Plan a step for what this needs. KnapSaC is not released until it is ready.
 
+## The user guide
+
+- **Putting the book online,** for example on GitHub Pages or sac-home.org, so
+  that users can read the [user guide](docs.md#the-user-guide) without
+  building the book. Where it is hosted is decided outside this repository.
+- **A test of the guide's examples,** for example one that reads every
+  `KnapSaC.toml` example in `doc/guide/` with KnapSaC's own parser. The
+  examples are checked by hand for now.
+
 ## Later features
 
 These come after the first version. Decide with the user which of them become

@@ -13,6 +13,7 @@ Run only the checks for what changed:
 | `Cargo.toml` or `Cargo.lock` | `cargo build`, `cargo clippy --all-targets -- -D warnings` and `cargo test` |
 | Documentation comments or the public interface | `cargo doc --no-deps`, without warnings, and the documentation tests (`cargo test --doc`) |
 | Commands or their help | Compare the changed commands with the [design](../../design/command-line-interface.md). |
+| What the [user guide](../docs.md#the-user-guide) describes | Compare the guide with the change, and run its changed examples again. |
 | Pages in `doc/`, `CLAUDE.md` or skills | `mdbook build doc` and the link check, `cargo run --quiet --manifest-path dev/link_check/Cargo.toml` |
 | The link check in `dev/link_check/` | Its formatting, Clippy and tests, as in [all checks](all-checks.md#the-checks), and the link check itself |
 | The scripts in `dev/scripts/` | Run the changed script. Check that it finds a problem that should be found. |
