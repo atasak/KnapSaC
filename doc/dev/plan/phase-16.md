@@ -92,6 +92,93 @@ it, and describes what a package needs from KnapSaC for it.
   script entry. A script entry then has to stay while a program uses it, which
   its use files and `knapsac cache clean` must cover.
 
+- [ ] 16D2: **The index, from the design check** (16D1). Change
+  [the package index](../../design/package-index.md) as the design check
+  decided, and revise 16I1 to match:
+  - *The copy's location:* store the URL of the copy in `index/url`, written
+    before `etag`. The copy and its `ETag` are used only when the URL matches,
+    and are otherwise treated as no copy. With `KNAPSAC_INDEX=https://mirror…`
+    the default index's copy is otherwise sent to and replaced by the mirror,
+    and used as a fallback for it.
+  - *Invalid entries:* an entry with an invalid name or fields is skipped, and
+    is an error only when a dependency asks for that name ("the index entry for
+    X is invalid"). Only a wrong top-level structure or `version` fails the
+    index, so that a name or source that a later KnapSaC allows does not break
+    older ones.
+  - *Downloading:* the `ETag` is read after `index.lock` is taken; the parsed
+    index is kept in memory for the command; the copy is touched on a `304`,
+    so that the age in the warning is the time of the last check.
+  - *16I1's Done when:* tests for a second URL, invalid entries skipped and an
+    error only when one is asked for (instead of `exec` making the index
+    invalid), a relative path in `KNAPSAC_INDEX` being an error, and a file
+    location that does not touch `<cache>/index/`.
+  *Done when:* the design says all of this, and 16I1 matches it.
+
+- [ ] 16D3: **C code and build scripts, from the design check** (20D4; after
+  15I12). Change the design pages as the design check decided, and revise 20I1
+  to 20I5 to match:
+  - *When a script entry is needed:* whenever a needed module or executable is
+    in the package or uses one of its modules, directly or indirectly, also
+    when all of them are up to date; then it is made when it is missing. Add
+    script entries to *Everything that is missing is made again* in
+    `central-cache.md` and to `--unused-days` of `knapsac cache clean`.
+    Otherwise a cleaned script entry is not made again while the package's
+    build entries are kept, and dependents fail on `-l` or a header.
+  - *The up-to-date rule of `target/`* (R8 of 15I12) covers the output
+    directory of a script too: it must exist.
+  - *Headers with the same name:* an error within one package, and a warning
+    between two packages, whose files the user cannot rename.
+  - *Include directories:* also the directory of each SaC file whose `-M`
+    result has an object or a library, and of each object left to `sac2c`, so
+    that a header in the repository next to a `.o` without a C file is found.
+  - *`-iquote`:* pass the include directories with `-Xp -iquote<dir>`, because
+    `sac2c` puts `-Xp` before its own include directory, so a package's
+    `config.h` or `time.h` would hide `sac2c`'s or the system's. First check
+    that `nvcc` accepts it for `cuda`. If not, keep `-I` and refuse a header
+    whose name is in `sac2c`'s include directory.
+  - *Source entries are read-only:* KnapSaC removes their write permission when
+    it makes them, so a build script that writes into the package fails at once
+    in the cache too, instead of racing with other targets in a shared entry.
+    Cover how `knapsac cache clean` and the making of an entry deal with it.
+  - *The output of a script is checked:* after it runs, absolute links, links
+    that leave the output, and files that are not regular files, directories
+    or links are refused. The last use of a script entry is the last access of
+    the regular files named `lib*.so*` or `lib*.dylib` that its top level
+    reaches. Say whether the copy of objects and the checks of headers and
+    libraries follow links.
+  - *Limits of build scripts:* state under *Build scripts* that a script cannot
+    make a SaC file or a header that SaC code includes, because it runs after
+    `-M`, and that its C files do not get the headers of dependencies, because
+    the key of a script entry has no versions of dependencies. Put generated SaC
+    code in [unplanned work](../unplanned-work.md).
+  - *Messages:* the normal line of a script becomes
+    `Building fft 0.3.2 (build.sh)`; `--verbose` also prints its command line
+    and variables. A failed script or C file uses the wording of a failed call
+    of R16 of 15I12. Define the waiting message for a script entry.
+  - *Wording:* the new sentence of R17 of 15I12 in *The working directory*
+    keeps build scripts, and "every call that compiles" covers `ccmod` and
+    `ccprog`. *`knapsac debug`* passes `-Xp -I` and `-E` in the build's order,
+    after the options, and says "the include directories" instead of "of its C
+    files". "The directory then holds only these objects" also names the `.i`
+    files and subdirectories that `ccmod` leaves.
+  - *`file-access.md`:* the paths that KnapSaC checks also include the C file
+    and the `-o` of `ccmod` and `ccprog`, the `-Xp -I` and `-E` directories,
+    and the source and destination of a copied object.
+  - *Glossary:* **Build script** also makes libraries for `linkwith`; add
+    *output directory* and *include directories*.
+  - *The implementation steps:* make 20I2 "after 15I13", which merges the code
+    where 20I2, 20I4 and 20I5 add arguments. Add tests: in 20I1 a header
+    warning between packages and a checked-in `.o` and `.h`; in 20I2 one
+    checked path; in 20I3 a removed script entry with kept build entries and a
+    dependent built again, a removed output directory in `target/`, a script
+    that writes into a source entry, two processes that need one script entry,
+    the `.compiled` of a script entry when nothing is built, the `Building`
+    line and `--verbose`, and a refused link in the output; in 20I4 one checked
+    path and the copy of an object for `knapsac debug` and `--command-only`; in
+    20I5 a shared library reached through a link that keeps its script entry.
+    Put read-only source entries in the step that fits, or a new one.
+  *Done when:* the design pages say all of this, and 20I1 to 20I5 match them.
+
 - [ ] **Design check** (*Procedures* in doc/dev/claude.md).
 
 - [ ] 16I1: **Reading the index** (10D7, 3D11, 16D1; after 13I1). Read the index from the
