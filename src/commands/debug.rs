@@ -17,6 +17,7 @@ use crate::manifest::configuration::Package;
 use crate::manifest::identifiers::{ExecutableName, IdentifierError, ModuleName, PackageName};
 use crate::output::{Output, shell_words};
 use crate::resolution::modules::BuildPackage;
+use crate::sac2c::arguments::Arguments;
 use crate::sac2c::command_line::GivenOption;
 
 /// The `<unit>` of `knapsac debug`, as it is written.
@@ -331,8 +332,7 @@ pub fn debug(request: &DebugRequest<'_>, output: &Output) -> Result<Debugged, cr
     output.status("Directory", dir.display());
     output.status("Running", &line);
     keep_running_on_ctrl_c().map_err(DebugError::CtrlC)?;
-    let words: Vec<&OsStr> = arguments.iter().map(OsString::as_os_str).collect();
-    let status = sac2c.run_in(&words, &dir)?;
+    let status = sac2c.run_in(&arguments, &dir)?;
     drop(cache);
     drop(project_lock);
     Ok(Debugged::Ran(status))
@@ -355,16 +355,6 @@ fn arguments(
     given: &[GivenOption],
     dir: &Path,
 ) -> Result<Vec<OsString>, crate::Error> {
-    let mut arguments = vec![OsString::from("-t"), OsString::from(unit.target.as_str())];
-    for used in &unit.uses {
-        for option in ["-T", "-L"] {
-            arguments.push(OsString::from(option));
-            arguments.push(used.clone().into_os_string());
-        }
-    }
-    for option in &unit.options {
-        arguments.extend(option.words());
-    }
     let mut has_output = false;
     for option in given {
         let name = option.option().name;
@@ -374,16 +364,17 @@ fn arguments(
                 file_access::check_path(&dir.join(path))?;
             }
         }
-        arguments.extend(option.words());
     }
+    let mut arguments = Arguments::new(&unit.target)
+        .uses(&unit.uses)
+        .options(&unit.options)
+        .options(given);
     if !has_output {
         let out = match &unit.unit {
             Unit::Module(_) => dir.to_path_buf(),
             Unit::Executable(name) => dir.join(name.as_str()),
         };
-        arguments.push(OsString::from("-o"));
-        arguments.push(out.into_os_string());
+        arguments = arguments.output(&out);
     }
-    arguments.push(unit.file.clone().into_os_string());
-    Ok(arguments)
+    Ok(arguments.file(&unit.file))
 }

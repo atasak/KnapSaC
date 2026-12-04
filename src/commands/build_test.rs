@@ -16,7 +16,8 @@ use crate::git::run_git;
 use crate::output::{Output, Verbosity};
 use crate::project::ProjectLock;
 use crate::resolution::ResolutionError;
-use crate::sac2c::command_line::{CommandKind, ProfileChoice, split};
+use crate::sac2c::command_line::{CommandKind, split};
+use crate::sac2c::profile::ProfileChoice;
 use crate::sac2c::{Sac2c, Target};
 use crate::testing::{OutputBuffer, TestDir, no_output};
 

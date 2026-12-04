@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
-use crate::build::compile::{Build, CacheBuild, Location, build_all, locations};
+use crate::build::compile::{Build, build_all};
 use crate::build::graph::{GraphInputs, ModuleGraph, ModuleId, module_graph, project_units};
+use crate::build::location::{CacheBuild, Location, locations};
 use sha2::{Digest, Sha256};
 
 use crate::build::{BuildError, BuildIdentity, FORMAT};

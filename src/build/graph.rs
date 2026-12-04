@@ -14,13 +14,16 @@
 //! `sac2c` through `sac2crc`, and modules must not use each other in a cycle.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use sha2::{Digest, Sha256};
-use toml_edit::{Document, Value};
+use toml_edit::Document;
 
+use super::fingerprint::{
+    fingerprint_path, fingerprint_text, names_of, read_fingerprint, toml_names,
+};
 use super::{BuildError, BuildIdentity, hex, toml_string};
 use crate::cache::keys::PackageKey;
 use crate::cache::{Cache, Entry};
@@ -31,9 +34,10 @@ use crate::manifest::lock_file::{LockFile, PackageKind, Repository};
 use crate::output::Output;
 use crate::resolution::choice::shortest_chains;
 use crate::resolution::modules::BuildPackage;
+use crate::sac2c::arguments::Arguments;
 use crate::sac2c::command_line::GivenOption;
 use crate::sac2c::options::OptionClass;
-use crate::sac2c::{FoundModules, Sac2c, Sac2cError};
+use crate::sac2c::{FoundModules, Sac2c, Sac2cError, describe, written};
 
 /// A module of a package in the build.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -503,26 +507,22 @@ impl Scanner<'_> {
     /// The arguments of `sac2c -M` for `file`: `-t <target> <options> -M
     /// <file>`, without the options that only change the output.
     fn arguments(&self, file: &Path) -> Vec<OsString> {
-        let target = self.inputs.identity.target();
-        let mut arguments = vec![OsString::from("-t"), OsString::from(target.as_str())];
-        for given in self.inputs.options {
-            if given.option().class != OptionClass::OutputOnly {
-                arguments.extend(given.words());
-            }
-        }
-        arguments.push(OsString::from("-M"));
-        arguments.push(file.as_os_str().to_os_string());
-        arguments
+        let options = self
+            .inputs
+            .options
+            .iter()
+            .filter(|given| given.option().class != OptionClass::OutputOnly);
+        Arguments::new(self.inputs.identity.target())
+            .options(options)
+            .scan(file)
     }
 
     /// Runs `sac2c -M` on `file` in the empty directory `work_dir`. A signal
     /// that stops it is [`Sac2cError::Failed`].
     fn scan(&self, file: &Path, work_dir: &Path) -> Result<Scan, BuildError> {
         let arguments = self.arguments(file);
-        let words: Vec<&OsStr> = arguments.iter().map(OsString::as_os_str).collect();
-        let result = self.sac2c.run(&words, work_dir, self.output)?;
-        let mut output = String::from_utf8_lossy(&result.stdout).into_owned();
-        output.push_str(&String::from_utf8_lossy(&result.stderr));
+        let result = self.sac2c.run(&arguments, work_dir, self.output)?;
+        let output = written(&result);
         match result.status.code() {
             Some(0) => Ok(Scan::Uses(parse_uses(
                 &result.stdout,
@@ -553,25 +553,6 @@ fn parse_uses(stdout: &[u8], tree_suffix: &str) -> BTreeSet<ModuleName> {
         .collect()
 }
 
-/// A call of `sac2c` as the messages show it.
-pub(super) fn describe(arguments: &[OsString]) -> String {
-    let mut command = String::from("sac2c");
-    for argument in arguments {
-        command.push(' ');
-        command.push_str(&argument.to_string_lossy());
-    }
-    command
-}
-
-/// A list of module names as a TOML array.
-fn toml_names(names: &BTreeSet<ModuleName>) -> String {
-    let names: Vec<String> = names
-        .iter()
-        .map(|name| toml_string(name.as_str()))
-        .collect();
-    format!("[{}]", names.join(", "))
-}
-
 /// The text of a scan entry: a table for each module, with `uses`, or with
 /// `exit-code` and `output` if `sac2c -M` failed.
 fn scan_entry_text(scans: &BTreeMap<ModuleName, Scan>) -> String {
@@ -590,15 +571,6 @@ fn scan_entry_text(scans: &BTreeMap<ModuleName, Scan>) -> String {
         }
     }
     text
-}
-
-/// The module names in `value`, an array of strings.
-fn names_of(value: &Value) -> Option<BTreeSet<ModuleName>> {
-    value
-        .as_array()?
-        .iter()
-        .map(|name| ModuleName::new(name.as_str()?).ok())
-        .collect()
 }
 
 /// Reads a scan entry of `package`, which must have a table for each of its
@@ -647,62 +619,4 @@ fn parse_scan_entry(
         return Err(format!("it does not have the module {missing}"));
     }
     Ok(scans)
-}
-
-/// The text of the file of a fingerprint in `target/`: the fingerprint, if
-/// the module or executable is built, and the result of `sac2c -M`, the
-/// hash of the build identity, the SHA-256 of the file's contents, and the
-/// modules that the file uses.
-pub(super) fn fingerprint_text(
-    fingerprint: Option<&str>,
-    identity: &str,
-    source: &str,
-    uses: &BTreeSet<ModuleName>,
-) -> String {
-    let fingerprint = fingerprint.map_or_else(String::new, |fingerprint| {
-        format!("fingerprint = {}\n", toml_string(fingerprint))
-    });
-    format!(
-        "{fingerprint}identity = {}\nsource = {}\nuses = {}\n",
-        toml_string(identity),
-        toml_string(source),
-        toml_names(uses)
-    )
-}
-
-/// The fingerprint in the file `path`, if there is one. A file that is
-/// missing or cannot be read has none.
-pub(super) fn stored_fingerprint(path: &Path) -> Option<String> {
-    let text = file_access::read_to_string(path).ok()?;
-    let document = Document::parse(text).ok()?;
-    let fingerprint = document.as_table().get("fingerprint")?.as_str()?;
-    Some(fingerprint.to_string())
-}
-
-/// The modules from the file `path` next to a fingerprint, if it was made
-/// for the build identity with the hash `identity` and the contents with the
-/// SHA-256 `source`. A file that is missing or cannot be read is made again.
-fn read_fingerprint(path: &Path, identity: &str, source: &str) -> Option<BTreeSet<ModuleName>> {
-    let text = file_access::read_to_string(path).ok()?;
-    let document = Document::parse(text).ok()?;
-    let table = document.as_table();
-    let field = |name: &str| table.get(name).and_then(|item| item.as_value());
-    if field("identity")?.as_str()? != identity || field("source")?.as_str()? != source {
-        return None;
-    }
-    names_of(field("uses")?)
-}
-
-/// The file of the fingerprint of `unit` in the build's directory
-/// `build_dir`: `fingerprints/modules/<package>/<Module>.toml`, or
-/// `fingerprints/bin/<executable>.toml`.
-pub(super) fn fingerprint_path(build_dir: &Path, unit: &Unit) -> PathBuf {
-    let fingerprints = build_dir.join("fingerprints");
-    match unit {
-        Unit::Module(id) => fingerprints
-            .join("modules")
-            .join(id.package.as_str())
-            .join(format!("{}.toml", id.module)),
-        Unit::Executable(name) => fingerprints.join("bin").join(format!("{name}.toml")),
-    }
 }

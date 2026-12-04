@@ -148,7 +148,9 @@ Reviews check new and changed code against this page.
     7. `settings`: the [settings file](../design/building-and-running.md#the-settings-file),
        which holds values for the areas, such as a target.
     8. `commands`: one module for each command, such as `commands::init`.
-    9. The program, `src/main.rs`.
+    9. The program, `src/main.rs`, with `src/main_context.rs`, which holds
+       what its commands get from the global options, the settings and the
+       environment.
 - **`testing` is outside the layers.** It holds the help for tests, which may
   use every layer. No other module uses it, except in tests.
 - **Every item has one path.** A module does not re-export the items of

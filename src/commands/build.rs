@@ -9,19 +9,21 @@ use std::time::Instant;
 
 use super::debug::{UnitName, choose_unit};
 use super::run::choose_executable;
-use crate::build::compile::{Build, Location, build_all, call_inputs, indirect_uses, locations};
+use crate::build::compile::{Build, build_all, call_inputs};
 use crate::build::graph::{GraphInputs, ModuleGraph, ModuleId, Unit, module_graph, project_units};
+use crate::build::location::{Location, indirect_uses, locations};
 use crate::build::{BuildIdentity, check_project_dir};
 use crate::cache::{Cache, Entry};
 use crate::git::Git;
-use crate::manifest::identifiers::{ExecutableName, ProfileName};
+use crate::manifest::configuration::Package;
+use crate::manifest::identifiers::{ExecutableName, PackageName, ProfileName};
+use crate::manifest::lock_file::LockFile;
 use crate::output::Output;
 use crate::project::{ProjectLock, read_project};
 use crate::resolution::locking::lock_versions;
-use crate::resolution::modules::{check_found_modules, check_modules};
-use crate::sac2c::command_line::{
-    CommandKind, GivenOption, ProfileChoice, build_options, choose_profile, release_warning,
-};
+use crate::resolution::modules::{BuildPackage, check_found_modules, check_modules};
+use crate::sac2c::command_line::{CommandKind, GivenOption, release_warning};
+use crate::sac2c::profile::{ProfileChoice, build_options, choose_profile};
 use crate::sac2c::{FoundModules, Sac2c, Target};
 
 /// What `knapsac build` is given, from the command line, the settings and
@@ -154,67 +156,133 @@ pub(super) fn build_units(
     output: &Output,
 ) -> Result<Built, crate::Error> {
     let start = Instant::now();
+    let plan = plan(request, roots, output)?;
+    let inputs: Vec<GraphInputs<'_>> = plan
+        .builds
+        .iter()
+        .map(|planned| GraphInputs {
+            project_dir: request.project_dir,
+            project: &plan.project,
+            lock: &plan.lock,
+            packages: &plan.packages,
+            found: &plan.found[planned.target],
+            identity: &planned.identity,
+            options: &planned.options,
+            build_dir: &planned.build_dir,
+        })
+        .collect();
+    let mut graphs: Vec<ModuleGraph> = Vec::new();
+    let mut all_locations: Vec<BTreeMap<ModuleId, Location>> = Vec::new();
+    for (planned, inputs) in plan.builds.iter().zip(&inputs) {
+        let graph = module_graph(inputs, &planned.roots, request.sac2c, &plan.cache, output)?;
+        all_locations.push(locations(inputs, &graph, &plan.cache));
+        graphs.push(graph);
+    }
+    let builds: Vec<Build<'_>> = plan
+        .builds
+        .iter()
+        .enumerate()
+        .map(|(index, planned)| Build {
+            inputs: inputs[index],
+            graph: &graphs[index],
+            locations: &all_locations[index],
+            profile: planned.profile.as_ref(),
+            skip: plan.skip.as_ref(),
+        })
+        .collect();
+    build_all(
+        &builds,
+        request.sac2c,
+        &plan.cache,
+        output,
+        request.jobs,
+        start,
+    )?;
+
+    let debug = plan.skip.as_ref().map(|unit| {
+        let (file, uses) = call_inputs(&builds[0], unit);
+        DebugUnit {
+            unit: unit.clone(),
+            file,
+            build_dir: plan.builds[0].build_dir.clone(),
+            target: request.targets[0].clone(),
+            options: plan.builds[0].options.clone(),
+            uses,
+        }
+    });
+    let program = plan.program.as_ref().map(|name| {
+        let index = plan
+            .builds
+            .iter()
+            .position(|planned| planned.roots.contains(&Unit::Executable(name.clone())))
+            .expect("the executable is the root of a build");
+        let graph = &graphs[index];
+        let entries = indirect_uses(graph, &graph.executables[name])
+            .into_iter()
+            .filter_map(|id| match &all_locations[index][&id] {
+                Location::Cache(cached) => Some(cached.entry.clone()),
+                Location::Target => None,
+            })
+            .collect();
+        Program {
+            name: name.clone(),
+            path: plan.builds[index].build_dir.join("bin").join(name.as_str()),
+            entries,
+        }
+    });
+    Ok(Built {
+        program,
+        debug,
+        cache: plan.cache,
+        project_lock: plan.project_lock,
+    })
+}
+
+/// What a command builds, once everything is checked, from [`plan`].
+struct Plan {
+    /// The project.
+    project: Package,
+    /// The versions chosen for it.
+    lock: LockFile,
+    /// Every package in `lock`, with its modules.
+    packages: BTreeMap<PackageName, BuildPackage>,
+    /// The modules that `sac2c` finds itself, for each target.
+    found: Vec<FoundModules>,
+    /// The builds.
+    builds: Vec<Planned>,
+    /// The unit of [`Roots::Debug`], which is not built itself.
+    skip: Option<Unit>,
+    /// The executable of [`Roots::One`].
+    program: Option<ExecutableName>,
+    /// The cache, with its shared lock.
+    cache: Cache,
+    /// The project lock.
+    project_lock: ProjectLock,
+}
+
+/// Everything that [`build_units`] does before it makes the module graphs:
+/// it checks the project's directory, takes the project lock, reads the
+/// project, chooses the profiles, asks `sac2c` about itself, opens the
+/// cache, checks the lock file and the modules, and plans one build for
+/// each target and profile.
+fn plan(
+    request: &BuildRequest<'_>,
+    roots: Roots<'_>,
+    output: &Output,
+) -> Result<Plan, crate::Error> {
     let project_dir = request.project_dir;
     check_project_dir(project_dir)?;
     let project_lock = ProjectLock::take(project_dir, output)?;
     let project = read_project(project_dir)?;
-    let (chosen, kind, given) = match roots {
-        Roots::All => (
-            project.executables.iter().collect(),
-            CommandKind::Build,
-            request.options,
-        ),
-        Roots::One(name) => (
-            vec![choose_executable(&project, name)?],
-            CommandKind::Run,
-            request.options,
-        ),
-        Roots::Debug(_) => (Vec::new(), CommandKind::Debug, &[][..]),
+    let (kind, given) = match roots {
+        Roots::All => (CommandKind::Build, request.options),
+        Roots::One(_) => (CommandKind::Run, request.options),
+        Roots::Debug(_) => (CommandKind::Debug, &[][..]),
     };
-    let library_profile = choose_profile(&project, request.profile, None)?;
-    let mut profiles: Vec<Option<&ProfileName>> = Vec::new();
-    if project.library.is_some() && !matches!(roots, Roots::Debug(_)) {
-        profiles.push(library_profile);
-    }
-    let mut executable_profiles = Vec::new();
-    for executable in chosen {
-        let profile = choose_profile(&project, request.profile, Some(executable))?;
-        executable_profiles.push((&executable.name, profile));
-        if !profiles.contains(&profile) {
-            profiles.push(profile);
-        }
-    }
-    if let Roots::Debug(name) = roots {
-        // The profile of the unit, as in `knapsac run`. `choose_unit` checks
-        // the name once the packages are known.
-        let executable = match name {
-            None => match project.executables.as_slice() {
-                [only] => Some(only),
-                _ => None,
-            },
-            Some(UnitName::Executable(name)) => project
-                .executables
-                .iter()
-                .find(|executable| &executable.name == name),
-            Some(UnitName::Name(name)) => project
-                .executables
-                .iter()
-                .find(|executable| executable.name.as_str() == name),
-            Some(UnitName::Module(..)) => None,
-        };
-        let profile = match executable {
-            Some(executable) => {
-                let profile = choose_profile(&project, request.profile, Some(executable))?;
-                executable_profiles.push((&executable.name, profile));
-                profile
-            }
-            None => library_profile,
-        };
-        profiles.push(profile);
-    }
+    let profiles = choose_profiles(&project, request.profile, roots)?;
     // The calls that ask `sac2c` about itself run in the first `work/<n>/`
     // of the first build.
-    let first_profile = profiles.first().copied().unwrap_or(library_profile);
+    let first_profile = profiles.all.first().copied().unwrap_or(profiles.library);
     let work_dir = build_dir(project_dir, &request.targets[0], first_profile).join("work/1");
     let sac2c = request.sac2c;
     let version = sac2c.version(&work_dir, output)?;
@@ -242,26 +310,27 @@ pub(super) fn build_units(
     }
 
     let mut found: Vec<FoundModules> = Vec::new();
-    let mut planned: Vec<Planned> = Vec::new();
+    let mut builds: Vec<Planned> = Vec::new();
     for (index, target) in request.targets.iter().enumerate() {
         let configuration = sac2c.configuration(target, &work_dir, output)?;
         let modules = sac2c.found_modules(target, &work_dir, output)?;
         check_found_modules(&project, &lock, &packages, &modules)?;
-        for &profile in &profiles {
+        for &profile in &profiles.all {
             let options =
                 build_options(&project, profile, project_dir, given, kind, request.debug)?;
             let identity = BuildIdentity::new(target, &options, &version, &configuration, &modules);
             let roots = units
                 .iter()
                 .filter(|unit| match unit {
-                    Unit::Module(_) => library_profile == profile,
-                    Unit::Executable(name) => executable_profiles
+                    Unit::Module(_) => profiles.library == profile,
+                    Unit::Executable(name) => profiles
+                        .executables
                         .iter()
                         .any(|(executable, chosen)| executable == &name && *chosen == profile),
                 })
                 .cloned()
                 .collect();
-            planned.push(Planned {
+            builds.push(Planned {
                 target: index,
                 profile: profile.cloned(),
                 options,
@@ -272,78 +341,95 @@ pub(super) fn build_units(
         }
         found.push(modules);
     }
-
-    let inputs: Vec<GraphInputs<'_>> = planned
-        .iter()
-        .map(|plan| GraphInputs {
-            project_dir,
-            project: &project,
-            lock: &lock,
-            packages: &packages,
-            found: &found[plan.target],
-            identity: &plan.identity,
-            options: &plan.options,
-            build_dir: &plan.build_dir,
-        })
-        .collect();
-    let mut graphs: Vec<ModuleGraph> = Vec::new();
-    let mut all_locations: Vec<BTreeMap<ModuleId, Location>> = Vec::new();
-    for (plan, inputs) in planned.iter().zip(&inputs) {
-        let graph = module_graph(inputs, &plan.roots, sac2c, &cache, output)?;
-        all_locations.push(locations(inputs, &graph, &cache));
-        graphs.push(graph);
-    }
-    let builds: Vec<Build<'_>> = planned
-        .iter()
-        .enumerate()
-        .map(|(index, plan)| Build {
-            inputs: inputs[index],
-            graph: &graphs[index],
-            locations: &all_locations[index],
-            profile: plan.profile.as_ref(),
-            skip: skip.as_ref(),
-        })
-        .collect();
-    build_all(&builds, sac2c, &cache, output, request.jobs, start)?;
-
-    let debug = skip.as_ref().map(|unit| {
-        let (file, uses) = call_inputs(&builds[0], unit);
-        DebugUnit {
-            unit: unit.clone(),
-            file,
-            build_dir: planned[0].build_dir.clone(),
-            target: request.targets[0].clone(),
-            options: planned[0].options.clone(),
-            uses,
-        }
-    });
     let program = match roots {
         Roots::All | Roots::Debug(_) => None,
-        Roots::One(_) => executable_profiles.first().map(|(name, _)| {
-            let index = planned
-                .iter()
-                .position(|plan| plan.roots.contains(&Unit::Executable((*name).clone())))
-                .expect("the executable is the root of a build");
-            let graph = &graphs[index];
-            let entries = indirect_uses(graph, &graph.executables[*name])
-                .into_iter()
-                .filter_map(|id| match &all_locations[index][&id] {
-                    Location::Cache(cached) => Some(cached.entry.clone()),
-                    Location::Target => None,
-                })
-                .collect();
-            Program {
-                name: (*name).clone(),
-                path: planned[index].build_dir.join("bin").join(name.as_str()),
-                entries,
-            }
-        }),
+        Roots::One(_) => profiles
+            .executables
+            .first()
+            .map(|(name, _)| (*name).clone()),
     };
-    Ok(Built {
+    Ok(Plan {
+        project,
+        lock,
+        packages,
+        found,
+        builds,
+        skip,
         program,
-        debug,
         cache,
         project_lock,
+    })
+}
+
+/// The profiles of a command's builds, from [`choose_profiles`].
+struct Profiles<'a> {
+    /// That of the project's library.
+    library: Option<&'a ProfileName>,
+    /// That of each executable that is built, and of the executable of
+    /// [`Roots::Debug`].
+    executables: Vec<(&'a ExecutableName, Option<&'a ProfileName>)>,
+    /// The profile of each build, each once: the library's first, if it is
+    /// built.
+    all: Vec<Option<&'a ProfileName>>,
+}
+
+/// Chooses the profiles of the builds for `roots`, with `--profile` if
+/// `given`.
+fn choose_profiles<'a>(
+    project: &'a Package,
+    given: Option<&'a ProfileChoice>,
+    roots: Roots<'_>,
+) -> Result<Profiles<'a>, crate::Error> {
+    let chosen = match roots {
+        Roots::All => project.executables.iter().collect(),
+        Roots::One(name) => vec![choose_executable(project, name)?],
+        Roots::Debug(_) => Vec::new(),
+    };
+    let library = choose_profile(project, given, None)?;
+    let mut all: Vec<Option<&ProfileName>> = Vec::new();
+    if project.library.is_some() && !matches!(roots, Roots::Debug(_)) {
+        all.push(library);
+    }
+    let mut executables = Vec::new();
+    for executable in chosen {
+        let profile = choose_profile(project, given, Some(executable))?;
+        executables.push((&executable.name, profile));
+        if !all.contains(&profile) {
+            all.push(profile);
+        }
+    }
+    if let Roots::Debug(name) = roots {
+        // The profile of the unit, as in `knapsac run`. `choose_unit` checks
+        // the name once the packages are known.
+        let executable = match name {
+            None => match project.executables.as_slice() {
+                [only] => Some(only),
+                _ => None,
+            },
+            Some(UnitName::Executable(name)) => project
+                .executables
+                .iter()
+                .find(|executable| &executable.name == name),
+            Some(UnitName::Name(name)) => project
+                .executables
+                .iter()
+                .find(|executable| executable.name.as_str() == name),
+            Some(UnitName::Module(..)) => None,
+        };
+        let profile = match executable {
+            Some(executable) => {
+                let profile = choose_profile(project, given, Some(executable))?;
+                executables.push((&executable.name, profile));
+                profile
+            }
+            None => library,
+        };
+        all.push(profile);
+    }
+    Ok(Profiles {
+        library,
+        executables,
+        all,
     })
 }
 

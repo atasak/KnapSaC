@@ -3,15 +3,24 @@
 //! empty directory (see "The working directory" there), and
 //! [the modules that it finds itself](Sac2c::found_modules) (see "A module
 //! that `sac2c` finds itself" in `doc/design/versions-and-lock-file.md`).
-//! The [table of its options](options) and [the command line](command_line)
-//! that passes them are in their own modules.
+//! The [table of its options](options), [the command line](command_line)
+//! that passes them, [the profiles](profile) and [the help](help) are in
+//! their own modules.
 
+pub(crate) mod arguments;
 pub mod command_line;
 #[cfg(test)]
 mod command_line_test;
+mod found;
+pub mod help;
+#[cfg(test)]
+mod help_test;
 pub mod options;
 #[cfg(test)]
 mod options_test;
+pub mod profile;
+#[cfg(test)]
+mod profile_test;
 #[cfg(test)]
 mod sac2c_test;
 
@@ -23,7 +32,7 @@ use std::path::{Path, PathBuf};
 use std::process::{self, ExitStatus};
 use std::time::SystemTime;
 
-use crate::file_access::{self, FileAccessError, find_program, list_dir};
+use crate::file_access::{self, FileAccessError, find_program};
 use crate::manifest::identifiers::ModuleName;
 use crate::output::Output;
 
@@ -252,7 +261,7 @@ impl Sac2c {
     /// If `work_dir` is not absolute, which would be a bug in KnapSaC.
     pub fn run(
         &self,
-        args: &[&OsStr],
+        args: &[impl AsRef<OsStr>],
         work_dir: &Path,
         output: &Output,
     ) -> Result<process::Output, Sac2cError> {
@@ -265,12 +274,7 @@ impl Sac2c {
             file_access::remove_dir_all(work_dir)?;
         }
         file_access::create_dir_all(work_dir)?;
-        let mut command = process::Command::new(&self.path);
-        command.args(args).current_dir(work_dir);
-        match &self.sac_tree_path {
-            Some(value) => command.env("SAC_TREE_PATH", value),
-            None => command.env_remove("SAC_TREE_PATH"),
-        };
+        let mut command = self.command(args, work_dir);
         output.running(&command);
         let result = command.output();
         file_access::remove_dir_all(work_dir)?;
@@ -291,23 +295,36 @@ impl Sac2c {
     /// # Panics
     ///
     /// If `dir` is not absolute, which would be a bug in KnapSaC.
-    pub fn run_in(&self, args: &[&OsStr], dir: &Path) -> Result<process::ExitStatus, Sac2cError> {
+    pub fn run_in(
+        &self,
+        args: &[impl AsRef<OsStr>],
+        dir: &Path,
+    ) -> Result<process::ExitStatus, Sac2cError> {
         assert!(
             dir.is_absolute(),
             "the directory for sac2c is not absolute: {}",
             dir.display()
         );
         file_access::check_path(dir)?;
+        self.command(args, dir)
+            .status()
+            .map_err(|source| Sac2cError::Start {
+                command: describe(args),
+                source,
+            })
+    }
+
+    /// The command that runs `sac2c` with `args` in `dir`, with
+    /// `SAC_TREE_PATH` set to that of [`Sac2c::new`], or removed if that is
+    /// `None`. The rest of the environment is KnapSaC's own.
+    fn command(&self, args: &[impl AsRef<OsStr>], dir: &Path) -> process::Command {
         let mut command = process::Command::new(&self.path);
         command.args(args).current_dir(dir);
         match &self.sac_tree_path {
             Some(value) => command.env("SAC_TREE_PATH", value),
             None => command.env_remove("SAC_TREE_PATH"),
         };
-        command.status().map_err(|source| Sac2cError::Start {
-            command: describe(args),
-            source,
-        })
+        command
     }
 
     /// Runs `sac2c -h <page>` for a page of its help, such as `opt`, with
@@ -322,12 +339,7 @@ impl Sac2c {
         output: &Output,
     ) -> Result<(), Sac2cError> {
         let args = [OsStr::new("-h"), page];
-        let mut command = process::Command::new(&self.path);
-        command.args(args).current_dir(current_dir);
-        match &self.sac_tree_path {
-            Some(value) => command.env("SAC_TREE_PATH", value),
-            None => command.env_remove("SAC_TREE_PATH"),
-        };
+        let mut command = self.command(&args, current_dir);
         output.running(&command);
         let status = command.status().map_err(|source| Sac2cError::Start {
             command: describe(&args),
@@ -355,12 +367,10 @@ impl Sac2c {
     ) -> Result<Vec<u8>, Sac2cError> {
         let output = self.run(args, work_dir, messages)?;
         if !output.status.success() {
-            let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
-            text.push_str(&String::from_utf8_lossy(&output.stderr));
             return Err(Sac2cError::Failed {
                 command: describe(args),
                 status: output.status,
-                output: text,
+                output: written(&output),
             });
         }
         Ok(output.stdout)
@@ -432,145 +442,6 @@ impl Sac2c {
         }
         Ok(value)
     }
-
-    /// A setting that becomes part of a path: it must not contain `/` or be
-    /// `..`, and may be empty only if `may_be_empty`.
-    fn path_part(
-        &self,
-        target: &Target,
-        name: &str,
-        may_be_empty: bool,
-        work_dir: &Path,
-        messages: &Output,
-    ) -> Result<String, Sac2cError> {
-        let value = self.setting(target, name, work_dir, messages)?;
-        if value.contains('/') || value == ".." || (value.is_empty() && !may_be_empty) {
-            let args = ["-t", target.as_str(), "-C", name].map(OsStr::new);
-            return Err(Sac2cError::Setting {
-                command: describe(&args),
-                value,
-            });
-        }
-        Ok(value)
-    }
-
-    /// The modules that `sac2c` finds itself for `target`: the trees in the
-    /// directories of `TREE_OUTPUTDIR`, `SAC_TREE_PATH` and `TREEPATH`, with
-    /// and without the target's variant, and the compiler's own modules.
-    /// Each call of `sac2c` runs in the empty directory `work_dir`, as with
-    /// [`Sac2c::run`].
-    ///
-    /// `TREE_OUTPUTDIR`, `TREEPATH` and `SAC_TREE_PATH` are split on `:`, as
-    /// `sac2c` adds them to its search path as text. Empty and relative
-    /// entries are left out, because they find nothing in an empty
-    /// directory, and so is a directory that does not exist. The directories
-    /// are listed through [`list_dir`], which also reads outside the test
-    /// directories.
-    ///
-    /// ```
-    /// use knapsac::manifest::identifiers::ModuleName;
-    /// use knapsac::sac2c::{FoundModule, Sac2c, Target};
-    /// use knapsac::testing::{TestDir, no_output};
-    ///
-    /// let dir = TestDir::new();
-    /// let trees = dir.dir("lib").join("tree/host/seq");
-    /// knapsac::file_access::create_dir_all(&trees).unwrap();
-    /// knapsac::file_access::write(&trees.join("libArrayTree.so"), "").unwrap();
-    /// let lib = dir.join("lib");
-    /// let sac2c = dir.sac2c(&[
-    ///     ("TREE_OUTPUTDIR", lib.to_str().unwrap()),
-    ///     ("TREEPATH", ""),
-    ///     ("TARGET_ENV", "host"),
-    ///     ("SBI", "seq"),
-    ///     ("VARIANT", ""),
-    ///     ("TREE_DLLEXT", ".so"),
-    /// ]);
-    /// let sac2c = Sac2c::new(sac2c, None);
-    /// let target = Target::new("seq").unwrap();
-    /// let found = sac2c
-    ///     .found_modules(&target, &dir.join("work"), &no_output())
-    ///     .unwrap();
-    /// let array = ModuleName::new("array").unwrap();
-    /// let Some(FoundModule::Tree(tree)) = found.find(&array) else { panic!() };
-    /// assert_eq!(tree.path, trees.join("libArrayTree.so"));
-    /// ```
-    pub fn found_modules(
-        &self,
-        target: &Target,
-        work_dir: &Path,
-        messages: &Output,
-    ) -> Result<FoundModules, Sac2cError> {
-        let output_dir = self.setting(target, "TREE_OUTPUTDIR", work_dir, messages)?;
-        let tree_path = self.setting(target, "TREEPATH", work_dir, messages)?;
-        let target_env = self.path_part(target, "TARGET_ENV", false, work_dir, messages)?;
-        let sbi = self.path_part(target, "SBI", false, work_dir, messages)?;
-        let variant = self.path_part(target, "VARIANT", true, work_dir, messages)?;
-        let extension = self.path_part(target, "TREE_DLLEXT", false, work_dir, messages)?;
-
-        // The order in which `sac2c` searches (see "The search order" in
-        // `doc/design/sac-compiler-integration.md`).
-        let mut dirs: Vec<PathBuf> = env::split_paths(&output_dir).collect();
-        if let Some(value) = &self.sac_tree_path {
-            dirs.extend(env::split_paths(value));
-        }
-        dirs.extend(env::split_paths(&tree_path));
-        let mut seen: Vec<PathBuf> = Vec::new();
-        for dir in dirs {
-            if dir.is_absolute() && !seen.contains(&dir) {
-                seen.push(dir);
-            }
-        }
-
-        let with_variant = format!("Tree{variant}{extension}");
-        let without_variant = format!("Tree{extension}");
-        let tree_dir = Path::new("tree").join(&target_env).join(&sbi);
-        let mut trees = Vec::new();
-        for dir in seen {
-            let dir = dir.join(&tree_dir);
-            let entries = match list_dir(&dir) {
-                Ok(entries) => entries,
-                Err(FileAccessError::Io { source, .. })
-                    if matches!(
-                        source.kind(),
-                        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
-                    ) =>
-                {
-                    continue;
-                }
-                Err(error) => return Err(error.into()),
-            };
-            for entry in entries {
-                let Some(name) = entry.name.to_str() else {
-                    continue;
-                };
-                let Some(rest) = name.strip_prefix("lib") else {
-                    continue;
-                };
-                // Without a variant, both suffixes are the same, and the
-                // first gives the tree.
-                let parsed = [(&with_variant, true), (&without_variant, false)]
-                    .into_iter()
-                    .find_map(|(suffix, has_variant)| {
-                        let module = ModuleName::new(rest.strip_suffix(suffix.as_str())?).ok()?;
-                        Some((module, has_variant))
-                    });
-                if let Some((module, has_variant)) = parsed {
-                    trees.push(FoundTree {
-                        module,
-                        path: dir.join(name),
-                        has_variant,
-                        size: entry.size,
-                        modified: entry.modified,
-                    });
-                }
-            }
-        }
-        Ok(FoundModules {
-            trees,
-            tree_suffix: with_variant,
-            tree_dir,
-        })
-    }
 }
 
 /// How a call that failed ended, as the messages word it after the command:
@@ -595,13 +466,21 @@ pub fn ended(status: ExitStatus) -> String {
 }
 
 /// A call of `sac2c` as the messages show it, such as `sac2c -t seq -C SBI`.
-fn describe(args: &[&OsStr]) -> String {
+pub(crate) fn describe(args: &[impl AsRef<OsStr>]) -> String {
     let mut command = String::from("sac2c");
     for arg in args {
         command.push(' ');
-        command.push_str(&arg.to_string_lossy());
+        command.push_str(&arg.as_ref().to_string_lossy());
     }
     command
+}
+
+/// What a call of `sac2c` wrote: its standard output, and then its standard
+/// error.
+pub(crate) fn written(output: &process::Output) -> String {
+    let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
+    text.push_str(&String::from_utf8_lossy(&output.stderr));
+    text
 }
 
 /// A tree that `sac2c` finds through `sac2crc`.

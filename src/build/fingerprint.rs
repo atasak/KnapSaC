@@ -7,16 +7,17 @@
 //! build keys of the modules that it uses directly. KnapSaC compares
 //! contents, not times of change.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
+use toml_edit::{Document, Value};
 
-use super::compile::Location;
 use super::graph::{GraphInputs, ModuleGraph, ModuleId, Unit, Used, unit_file};
-use super::{BuildError, hex, write_number, write_text};
+use super::location::Location;
+use super::{BuildError, hex, toml_string, write_number, write_text};
 use crate::file_access;
-use crate::manifest::identifiers::PackageName;
+use crate::manifest::identifiers::{ModuleName, PackageName};
 use crate::manifest::lock_file::{FILE_NAME, TEMPORARY_FILE_NAME};
 use crate::resolution::modules::BuildPackage;
 
@@ -115,7 +116,7 @@ pub fn fingerprints(
 ) -> Result<BTreeMap<Unit, Fingerprint>, BuildError> {
     let mut found: BTreeMap<Unit, Fingerprint> = BTreeMap::new();
     let identity = inputs.identity.inputs();
-    let mut units: Vec<Unit> = super::compile::dependencies_first(graph)
+    let mut units: Vec<Unit> = super::location::dependencies_first(graph)
         .into_iter()
         .filter(|id| locations.get(id) == Some(&Location::Target))
         .map(Unit::Module)
@@ -168,4 +169,84 @@ pub fn fingerprints(
         found.insert(unit, Fingerprint { value, source });
     }
     Ok(found)
+}
+
+/// A list of module names as a TOML array.
+pub(super) fn toml_names(names: &BTreeSet<ModuleName>) -> String {
+    let names: Vec<String> = names
+        .iter()
+        .map(|name| toml_string(name.as_str()))
+        .collect();
+    format!("[{}]", names.join(", "))
+}
+
+/// The module names in `value`, an array of strings.
+pub(super) fn names_of(value: &Value) -> Option<BTreeSet<ModuleName>> {
+    value
+        .as_array()?
+        .iter()
+        .map(|name| ModuleName::new(name.as_str()?).ok())
+        .collect()
+}
+
+/// The text of the file of a fingerprint in `target/`: the fingerprint, if
+/// the module or executable is built, and the result of `sac2c -M`, the
+/// hash of the build identity, the SHA-256 of the file's contents, and the
+/// modules that the file uses.
+pub(super) fn fingerprint_text(
+    fingerprint: Option<&str>,
+    identity: &str,
+    source: &str,
+    uses: &BTreeSet<ModuleName>,
+) -> String {
+    let fingerprint = fingerprint.map_or_else(String::new, |fingerprint| {
+        format!("fingerprint = {}\n", toml_string(fingerprint))
+    });
+    format!(
+        "{fingerprint}identity = {}\nsource = {}\nuses = {}\n",
+        toml_string(identity),
+        toml_string(source),
+        toml_names(uses)
+    )
+}
+
+/// The fingerprint in the file `path`, if there is one. A file that is
+/// missing or cannot be read has none.
+pub(super) fn stored_fingerprint(path: &Path) -> Option<String> {
+    let text = file_access::read_to_string(path).ok()?;
+    let document = Document::parse(text).ok()?;
+    let fingerprint = document.as_table().get("fingerprint")?.as_str()?;
+    Some(fingerprint.to_string())
+}
+
+/// The modules from the file `path` next to a fingerprint, if it was made
+/// for the build identity with the hash `identity` and the contents with the
+/// SHA-256 `source`. A file that is missing or cannot be read is made again.
+pub(super) fn read_fingerprint(
+    path: &Path,
+    identity: &str,
+    source: &str,
+) -> Option<BTreeSet<ModuleName>> {
+    let text = file_access::read_to_string(path).ok()?;
+    let document = Document::parse(text).ok()?;
+    let table = document.as_table();
+    let field = |name: &str| table.get(name).and_then(|item| item.as_value());
+    if field("identity")?.as_str()? != identity || field("source")?.as_str()? != source {
+        return None;
+    }
+    names_of(field("uses")?)
+}
+
+/// The file of the fingerprint of `unit` in the build's directory
+/// `build_dir`: `fingerprints/modules/<package>/<Module>.toml`, or
+/// `fingerprints/bin/<executable>.toml`.
+pub(super) fn fingerprint_path(build_dir: &Path, unit: &Unit) -> PathBuf {
+    let fingerprints = build_dir.join("fingerprints");
+    match unit {
+        Unit::Module(id) => fingerprints
+            .join("modules")
+            .join(id.package.as_str())
+            .join(format!("{}.toml", id.module)),
+        Unit::Executable(name) => fingerprints.join("bin").join(format!("{name}.toml")),
+    }
 }

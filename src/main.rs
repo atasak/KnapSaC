@@ -12,10 +12,13 @@ use knapsac::commands::cache::Selection;
 use knapsac::commands::debug::{Debugged, UnitName};
 use knapsac::commands::init::{Ask, InitOptions, init};
 use knapsac::manifest::identifiers::{ExecutableName, PackageName};
-use knapsac::output::{ColorChoice, Output, Verbosity};
+use knapsac::output::Output;
+use knapsac::sac2c::Target;
 use knapsac::sac2c::command_line::{
-    CommandKind, CommandLine, HelpRequest, OptionError, ProfileChoice,
+    CommandKind, CommandLine, GivenOption, HelpRequest, OptionError,
 };
+use knapsac::sac2c::profile::ProfileChoice;
+use main_context::{Building, Context};
 
 /// A package manager and build system for Single Assignment C (SaC).
 #[derive(Parser)]
@@ -245,6 +248,7 @@ fn main() -> ExitCode {
     #[cfg(not(feature = "real-directories"))]
     {
         use knapsac::file_access::{self, FileAccessError};
+        use knapsac::output::Verbosity;
 
         // Before anything else, so that it also comes before the help and
         // every error. The options are not read yet, so it has no colours.
@@ -372,10 +376,9 @@ fn run_with_sac2c(
     };
     let result = match &line.help {
         Some(HelpRequest::Knapsac) => print_result(&help(kind)),
-        Some(HelpRequest::Page(page)) => context.sac2c().and_then(|sac2c| {
-            let sac2c = knapsac::sac2c::Sac2c::new(sac2c, std::env::var_os("SAC_TREE_PATH"));
-            Ok(sac2c.help(page, &Context::current_dir()?, &context.output)?)
-        }),
+        Some(HelpRequest::Page(page)) => context
+            .sac2c()
+            .and_then(|sac2c| Ok(sac2c.help(page, &Context::current_dir()?, &context.output)?)),
         None => {
             let checked = knapsac::sac2c::command_line::check(&line.options, kind, debug)
                 .and_then(|()| knapsac::sac2c::command_line::check_targets(&line.targets, kind));
@@ -411,66 +414,35 @@ fn run_with_sac2c(
 }
 
 /// `knapsac build` with the targets of the command line, `targets`, and the
-/// options of `sac2c` on it, `options`, after their checks: reads the
-/// settings, finds `sac2c` and the cache, and builds.
+/// options of `sac2c` on it, `options`, after their checks.
 fn build(
-    targets: Vec<knapsac::sac2c::Target>,
+    targets: Vec<Target>,
     args: &BuildArgs,
-    options: &[knapsac::sac2c::command_line::GivenOption],
+    options: &[GivenOption],
     context: &Context,
 ) -> Result<(), knapsac::Error> {
-    let settings = Context::settings()?;
-    let targets = knapsac::sac2c::command_line::choose_targets(targets, settings.target.as_ref());
-    let project_dir = Context::project()?;
-    let sac2c = knapsac::sac2c::Sac2c::new(context.sac2c()?, std::env::var_os("SAC_TREE_PATH"));
-    let cache_root = Context::cache()?;
-    let request = knapsac::commands::build::BuildRequest {
-        project_dir: &project_dir,
-        cache_root: &cache_root,
-        sac2c: &sac2c,
-        targets: &targets,
-        profile: args.options.profile.as_ref(),
-        options,
-        debug: args.debug,
-        jobs: settings.jobs(args.options.jobs),
-        locked: args.options.locked,
-    };
+    let building = Building::new(targets, &args.options, context)?;
+    let request = building.request(&args.options, options, args.debug);
     knapsac::commands::build::build(&request, &context.output)?;
     Ok(())
 }
 
 /// `knapsac run` with the target of the command line, if any, in `targets`,
-/// and the options of `sac2c` on it, `options`, after their checks: reads
-/// the settings, finds the project, `sac2c` and the cache, builds and runs
-/// the program. The result is KnapSaC's exit code, after the message for a
-/// program killed by a signal.
+/// and the options of `sac2c` on it, `options`, after their checks: builds
+/// and runs the program. The result is KnapSaC's exit code, after the
+/// message for a program killed by a signal.
 fn run_program(
-    targets: Vec<knapsac::sac2c::Target>,
+    targets: Vec<Target>,
     args: &RunArgs,
-    options: &[knapsac::sac2c::command_line::GivenOption],
+    options: &[GivenOption],
     context: &Context,
 ) -> Result<u8, knapsac::Error> {
-    let settings = Context::settings()?;
-    let targets = knapsac::sac2c::command_line::choose_targets(targets, settings.target.as_ref());
-    let current_dir = Context::current_dir()?;
-    let project_dir = Context::project()?;
-    let sac2c = knapsac::sac2c::Sac2c::new(context.sac2c()?, std::env::var_os("SAC_TREE_PATH"));
-    let cache_root = Context::cache()?;
+    let building = Building::new(targets, &args.options, context)?;
     let request = knapsac::commands::run::RunRequest {
-        build: knapsac::commands::build::BuildRequest {
-            project_dir: &project_dir,
-            cache_root: &cache_root,
-            sac2c: &sac2c,
-            targets: &targets,
-            profile: args.options.profile.as_ref(),
-            options,
-            debug: args.debug,
-            jobs: settings.jobs(args.options.jobs),
-            locked: args.options.locked,
-        },
+        build: building.request(&args.options, options, args.debug),
         executable: args.executable.as_ref(),
         arguments: &args.arguments,
-        current_dir: &current_dir,
+        current_dir: &Context::current_dir()?,
     };
     let ran = knapsac::commands::run::run(&request, &context.output)?;
     let (code, message) = ran.exit();
@@ -482,33 +454,18 @@ fn run_program(
 
 /// `knapsac debug` with the target of the command line, if any, in
 /// `targets`, and the options of `sac2c` on it, `options`, after their
-/// checks: reads the settings, finds the project, `sac2c` and the cache,
-/// builds what the unit uses, and calls `sac2c` on it, or prints the call
-/// for `--command-only`. The result is KnapSaC's exit code: that of `sac2c`,
-/// after the message for a `sac2c` killed by a signal.
+/// checks: builds what the unit uses, and calls `sac2c` on it, or prints the
+/// call for `--command-only`. The result is KnapSaC's exit code: that of
+/// `sac2c`, after the message for a `sac2c` killed by a signal.
 fn debug_unit(
-    targets: Vec<knapsac::sac2c::Target>,
+    targets: Vec<Target>,
     args: &DebugArgs,
-    options: &[knapsac::sac2c::command_line::GivenOption],
+    options: &[GivenOption],
     context: &Context,
 ) -> Result<u8, knapsac::Error> {
-    let settings = Context::settings()?;
-    let targets = knapsac::sac2c::command_line::choose_targets(targets, settings.target.as_ref());
-    let project_dir = Context::project()?;
-    let sac2c = knapsac::sac2c::Sac2c::new(context.sac2c()?, std::env::var_os("SAC_TREE_PATH"));
-    let cache_root = Context::cache()?;
+    let building = Building::new(targets, &args.options, context)?;
     let request = knapsac::commands::debug::DebugRequest {
-        build: knapsac::commands::build::BuildRequest {
-            project_dir: &project_dir,
-            cache_root: &cache_root,
-            sac2c: &sac2c,
-            targets: &targets,
-            profile: args.options.profile.as_ref(),
-            options,
-            debug: false,
-            jobs: settings.jobs(args.options.jobs),
-            locked: args.options.locked,
-        },
+        build: building.request(&args.options, options, false),
         unit: args.unit.as_ref(),
         command_only: args.command_only,
     };
@@ -536,103 +493,8 @@ fn help(kind: CommandKind) -> String {
     format!(
         "{}\n{}",
         subcommand.render_help(),
-        knapsac::sac2c::command_line::help(kind)
+        knapsac::sac2c::help::help(kind)
     )
-}
-
-/// What every command gets from the global options and the environment.
-struct Context {
-    output: Output,
-    sac2c: Option<OsString>,
-}
-
-impl Context {
-    fn new(options: GlobalOptions) -> Self {
-        let verbosity = match (options.quiet, options.verbose) {
-            (true, _) => Verbosity::Quiet,
-            (false, true) => Verbosity::Verbose,
-            (false, false) => Verbosity::Normal,
-        };
-        let color = match options.color {
-            Color::Auto => ColorChoice::Auto,
-            Color::Always => ColorChoice::Always,
-            Color::Never => ColorChoice::Never,
-        };
-        let color = color.colors(
-            std::io::stderr().is_terminal(),
-            std::env::var_os("NO_COLOR").is_some(),
-        );
-        Context {
-            output: Output::new(verbosity, color),
-            sac2c: options.sac2c,
-        }
-    }
-
-    /// The directory that the program runs in.
-    fn current_dir() -> Result<PathBuf, knapsac::Error> {
-        std::env::current_dir().map_err(|source| {
-            knapsac::file_access::FileAccessError::Io {
-                operation: "find the current directory",
-                path: PathBuf::from("."),
-                source,
-            }
-            .into()
-        })
-    }
-
-    /// The project that a command works on.
-    fn project() -> Result<PathBuf, knapsac::Error> {
-        Ok(knapsac::project::find_project(&Self::current_dir()?)?)
-    }
-
-    /// The location of the central cache: `KNAPSAC_HOME`, or the default.
-    /// Without the feature `real-directories`, the default is `cache` in the
-    /// test directory.
-    fn cache() -> Result<PathBuf, knapsac::Error> {
-        #[cfg(not(feature = "real-directories"))]
-        let default = TEST_DIR.get().map(|dir| dir.join("cache"));
-        #[cfg(feature = "real-directories")]
-        let default = knapsac::cache::default_location(
-            std::env::var_os("XDG_CACHE_HOME").as_deref(),
-            std::env::home_dir().as_deref(),
-        );
-        Ok(knapsac::cache::location(
-            std::env::var_os("KNAPSAC_HOME").as_deref(),
-            default,
-        )?)
-    }
-
-    /// The settings, from the file of `KNAPSAC_SETTINGS`, or else the
-    /// default file, or the defaults if there is no file. Without the
-    /// feature `real-directories`, the default file is `settings.toml` in
-    /// the test directory.
-    fn settings() -> Result<knapsac::settings::Settings, knapsac::Error> {
-        #[cfg(not(feature = "real-directories"))]
-        let default = TEST_DIR.get().map(|dir| dir.join("settings.toml"));
-        #[cfg(feature = "real-directories")]
-        let default = knapsac::settings::default_location(
-            std::env::var_os("XDG_CONFIG_HOME").as_deref(),
-            std::env::home_dir().as_deref(),
-        );
-        let location =
-            knapsac::settings::location(std::env::var_os("KNAPSAC_SETTINGS").as_deref(), default)?;
-        match location {
-            Some(path) => Ok(knapsac::settings::Settings::read(&path)?),
-            None => Ok(knapsac::settings::Settings::default()),
-        }
-    }
-
-    /// The `sac2c` to use, only for a command that calls it.
-    fn sac2c(&self) -> Result<PathBuf, knapsac::Error> {
-        let variable = std::env::var_os("KNAPSAC_SAC2C");
-        let search_path = std::env::var_os("PATH").unwrap_or_default();
-        Ok(knapsac::sac2c::find_sac2c(
-            self.sac2c.as_deref(),
-            variable.as_deref(),
-            &search_path,
-            &Self::current_dir()?,
-        )?)
-    }
 }
 
 /// Runs a command.
@@ -744,5 +606,6 @@ fn error_lines(error: &knapsac::Error) -> Vec<String> {
     lines
 }
 
+mod main_context;
 #[cfg(test)]
 mod main_test;

@@ -1,19 +1,17 @@
 //! The command line of `knapsac build`, `knapsac run` and `knapsac debug`,
-//! and the options of `sac2c` that they pass, from the command line and from
-//! [profiles](Profile) (see "The command line", "Classes of options",
-//! "Paths", "Profiles", "Help" and "The version" in
+//! and the options of `sac2c` that they pass (see "The command line",
+//! "Classes of options", "Paths" and "The version" in
 //! `doc/design/sac2c-options.md`).
 //!
-//! [`split`] takes the words apart, [`check`] checks the class of each option
-//! of `sac2c` for the command, and [`build_options`] puts the options of a
-//! profile before those of the command line.
+//! [`split`] takes the words apart, and [`check`] checks the class of each
+//! option of `sac2c` for the command. The [profiles](super::profile) and the
+//! [help](super::help) are in their own modules.
 
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::Path;
 
-use crate::manifest::configuration::{Executable, Package, Profile};
-use crate::manifest::identifiers::{IdentifierError, ProfileName};
+use crate::manifest::identifiers::ProfileName;
 #[cfg(doc)]
 use crate::sac2c::Sac2cError;
 use crate::sac2c::Target;
@@ -42,9 +40,9 @@ impl CommandKind {
 }
 
 /// The options that choose the target, which KnapSaC reads itself.
-const TARGET_OPTIONS: [&str; 2] = ["t", "target"];
+pub(super) const TARGET_OPTIONS: [&str; 2] = ["t", "target"];
 /// The options that ask for help, which KnapSaC reads itself.
-const HELP_OPTIONS: [&str; 2] = ["h", "help"];
+pub(super) const HELP_OPTIONS: [&str; 2] = ["h", "help"];
 /// The options whose relative path KnapSaC makes absolute.
 const PATH_OPTIONS: [&str; 2] = ["E", "cppI"];
 
@@ -266,7 +264,7 @@ impl GivenOption {
     }
 
     /// The option's name with its dash, such as `-O`.
-    fn dashed(&self) -> String {
+    pub(super) fn dashed(&self) -> String {
         format!("-{}", self.option.name)
     }
 }
@@ -397,7 +395,7 @@ pub fn split(
 /// `CheckOption` and `StringEqual` in `sac2c`'s `getoptions.h` do, and
 /// checks its argument. The result has the number of words that it used: 1,
 /// or 2 if `next` is its argument.
-fn match_word(
+pub(super) fn match_word(
     word: &OsStr,
     next: Option<&OsString>,
     command: CommandKind,
@@ -502,7 +500,7 @@ fn check_values(given: &GivenOption) -> Result<(), OptionError> {
 
 /// The option with its path made absolute against `base`, if it is an
 /// option with a path and the path is relative and not empty.
-fn absolute(mut given: GivenOption, base: &Path) -> GivenOption {
+pub(super) fn absolute(mut given: GivenOption, base: &Path) -> GivenOption {
     if PATH_OPTIONS.contains(&given.option.name)
         && let Some(argument) = &given.argument
         && !argument.is_empty()
@@ -585,133 +583,6 @@ pub fn choose_targets(command_line: Vec<Target>, setting: Option<&Target>) -> Ve
     vec![setting.cloned().unwrap_or_else(Target::default_sbi)]
 }
 
-/// The value of `--profile`: `default`, which means no profile, or the name
-/// of a profile.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ProfileChoice {
-    /// `--profile default`.
-    Default,
-    /// `--profile <name>`.
-    Named(ProfileName),
-}
-
-impl std::str::FromStr for ProfileChoice {
-    type Err = IdentifierError;
-
-    fn from_str(text: &str) -> Result<Self, IdentifierError> {
-        if text == "default" {
-            Ok(ProfileChoice::Default)
-        } else {
-            ProfileName::new(text).map(ProfileChoice::Named)
-        }
-    }
-}
-
-/// The profile that the project's library, if `executable` is `None`, or an
-/// executable of the project is built with: that of `--profile` if it is
-/// given, else the executable's own, else none. `--profile default` means
-/// none (see "Profiles" in `doc/design/sac2c-options.md`).
-///
-/// Only the project's profiles count: `package` is the project's, and the
-/// profiles of dependencies are never read.
-pub fn choose_profile<'a>(
-    package: &'a Package,
-    given: Option<&'a ProfileChoice>,
-    executable: Option<&'a Executable>,
-) -> Result<Option<&'a ProfileName>, OptionError> {
-    match given {
-        Some(ProfileChoice::Default) => Ok(None),
-        Some(ProfileChoice::Named(name)) => {
-            if package.profiles.contains_key(name) {
-                Ok(Some(name))
-            } else {
-                Err(OptionError::UnknownProfile(name.clone()))
-            }
-        }
-        None => Ok(executable.and_then(|executable| executable.profile.as_ref())),
-    }
-}
-
-/// The options of `sac2c` for a build with `profile` of the project's
-/// `package`: the profile's options first, with their paths made absolute
-/// against `project_dir`, then those of the command line. The profile is
-/// read and checked here, so a profile that no build uses is never checked.
-///
-/// For [`CommandKind::Debug`], the profile is checked as for
-/// [`CommandKind::Build`] without `--debug`, because what the unit uses is
-/// built as `knapsac build` builds it, and a debug option of `sac2c` in it
-/// is [`OptionError::DebugInProfile`].
-///
-/// # Panics
-///
-/// If `package` has no `profile`, which [`choose_profile`] and the checks of
-/// `KnapSaC.toml` rule out.
-pub fn build_options(
-    package: &Package,
-    profile: Option<&ProfileName>,
-    project_dir: &Path,
-    command_line: &[GivenOption],
-    command: CommandKind,
-    debug: bool,
-) -> Result<Vec<GivenOption>, OptionError> {
-    let mut options = Vec::new();
-    if let Some(name) = profile {
-        let in_profile = |error| OptionError::Profile {
-            profile: name.clone(),
-            error: Box::new(error),
-        };
-        let profile = package
-            .profiles
-            .get(name)
-            .unwrap_or_else(|| panic!("the package has no profile {name}"));
-        let read = profile_options(profile, project_dir, command).map_err(in_profile)?;
-        let checked = if command == CommandKind::Debug {
-            check(&read, CommandKind::Build, false).map_err(|error| match error {
-                OptionError::Refused {
-                    option,
-                    class: OptionClass::Debug,
-                    ..
-                } => OptionError::DebugInProfile { option },
-                error => error,
-            })
-        } else {
-            check(&read, command, debug)
-        };
-        checked.map_err(in_profile)?;
-        options = read;
-    }
-    options.extend_from_slice(command_line);
-    Ok(options)
-}
-
-/// The options of a profile, as on the command line, but without KnapSaC's
-/// own options, targets, help or other words.
-fn profile_options(
-    profile: &Profile,
-    project_dir: &Path,
-    command: CommandKind,
-) -> Result<Vec<GivenOption>, OptionError> {
-    let words: Vec<OsString> = profile.sac2c.iter().map(OsString::from).collect();
-    let mut options = Vec::new();
-    let mut index = 0;
-    while index < words.len() {
-        let word = &words[index];
-        if !word.as_encoded_bytes().starts_with(b"-") {
-            return Err(OptionError::NotAnOption(
-                word.to_string_lossy().into_owned(),
-            ));
-        }
-        let (given, used) = match_word(word, words.get(index + 1), command)?;
-        index += used;
-        let name = given.option.name;
-        if TARGET_OPTIONS.contains(&name) || HELP_OPTIONS.contains(&name) {
-            return Err(OptionError::ReadByKnapsac(given.dashed()));
-        }
-        options.push(absolute(given, project_dir));
-    }
-    Ok(options)
-}
-
 /// The warning when the installed `sac2c` is another release than the one
 /// whose options KnapSaC knows, from the output of `sac2c -V`, such as
 /// `sac2c 2.1.0-PuurGeluk-327-g0665` on its first line (see "The version" in
@@ -737,82 +608,4 @@ pub fn release_warning(version_output: &str) -> Option<String> {
             "sac2c {release} is installed, but this KnapSaC knows the options of sac2c {RELEASE}"
         )
     })
-}
-
-/// The longest line of the [help](help).
-const HELP_WIDTH: usize = 80;
-
-/// The part of the help of `command` after KnapSaC's own options: `-t` and
-/// the options of `sac2c` from the table by name, grouped by class (see
-/// "Help" in `doc/design/sac2c-options.md`).
-pub fn help(command: CommandKind) -> String {
-    let name = command.name();
-    let several = if command == CommandKind::Build {
-        "\n          It can be given several times."
-    } else {
-        ""
-    };
-    let mut text = format!(
-        "Target:\n  -t <name>, -target <name>\n          The target of sac2c, such as seq or mt_pth.{several}\n\n\
-         Options of sac2c {RELEASE}, read by prefix as sac2c reads them.\n\
-         `knapsac {name} -h <page>` shows a page of sac2c's help, such as `-h opt`.\n"
-    );
-    let debug = command == CommandKind::Debug;
-    let groups = [
-        (OptionClass::Allowed, "Allowed"),
-        (
-            OptionClass::OutputOnly,
-            "Output only, left out of the build key",
-        ),
-        (
-            OptionClass::Debug,
-            if debug {
-                "Debug, only in a debug build of sac2c"
-            } else {
-                "Debug, only with --debug"
-            },
-        ),
-        (
-            OptionClass::ControlledByKnapsac,
-            "Controlled by KnapSaC, only in knapsac debug",
-        ),
-        (
-            OptionClass::StopsBuild,
-            "Stop or replace the build, only in knapsac debug",
-        ),
-        (
-            OptionClass::Internal,
-            "Internal to sac2c, only in knapsac debug",
-        ),
-        (OptionClass::Never, "Never"),
-        (
-            OptionClass::NoEffect,
-            "No effect; use -cppI for the preprocessor's include path",
-        ),
-    ];
-    for (class, heading) in groups {
-        text.push_str(&format!("\n{heading}:\n"));
-        let mut line = String::new();
-        for option in TABLE.iter().filter(|option| {
-            option.class == class
-                && !TARGET_OPTIONS.contains(&option.name)
-                && !HELP_OPTIONS.contains(&option.name)
-        }) {
-            let word = format!("-{}", option.name);
-            if !line.is_empty() && line.len() + 1 + word.len() > HELP_WIDTH {
-                text.push_str(&line);
-                text.push('\n');
-                line.clear();
-            }
-            if line.is_empty() {
-                line.push_str("  ");
-            } else {
-                line.push(' ');
-            }
-            line.push_str(&word);
-        }
-        text.push_str(&line);
-        text.push('\n');
-    }
-    text
 }

@@ -2,8 +2,9 @@
 //! the cache and the fingerprints in `target/` contain, the
 //! [check of the project's directory](check_project_dir) (see "Build keys"
 //! and "Paths" in `doc/design/building-and-running.md`), the
-//! [module graph](graph), the [fingerprints](fingerprint) in `target/`, and
-//! [compiling](compile) the modules and executables.
+//! [module graph](graph), [where each module is built](location), the
+//! [fingerprints](fingerprint) in `target/`, and [compiling](compile) the
+//! modules and executables.
 
 #[cfg(test)]
 mod build_test;
@@ -14,6 +15,8 @@ pub mod fingerprint;
 pub mod graph;
 #[cfg(test)]
 mod graph_test;
+mod jobs;
+pub mod location;
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};

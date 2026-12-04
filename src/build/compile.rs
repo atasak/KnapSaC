@@ -1,127 +1,35 @@
-//! Compiling the modules of a build (see "Where a module is built" and "The
-//! calls of `sac2c`" in `doc/design/building-and-running.md`).
+//! Compiling the modules of a build (see "The calls of `sac2c`" in
+//! `doc/design/building-and-running.md`).
 //!
-//! [`locations`] decides for each module of the [module graph](ModuleGraph)
-//! where it is built, with the build key of each module in the cache, and
 //! [`build_all`] builds the modules in the cache that are missing and those
 //! in `target/`, with the executables, of all builds of a command at once,
 //! up to `--jobs` calls of `sac2c` at once, a module only after the modules
-//! that it uses.
+//! that it uses, each where [`locations`](super::location::locations)
+//! says.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::num::NonZeroUsize;
-use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
-use std::thread;
+use std::sync::Mutex;
 use std::time::Instant;
 
 use super::BuildError;
-use super::fingerprint::{self, Fingerprint};
-use super::graph::{
-    GraphInputs, ModuleGraph, ModuleId, Unit, Used, describe, describe_unit, fingerprint_path,
-    fingerprint_text, stored_fingerprint, unit_file,
+use super::fingerprint::{
+    self, Fingerprint, fingerprint_path, fingerprint_text, stored_fingerprint,
 };
+use super::graph::{GraphInputs, ModuleGraph, ModuleId, Unit, Used, describe_unit, unit_file};
+use super::jobs::{lock, run_jobs};
+use super::location::{CacheBuild, Location, indirect_uses, modules_used, repository};
 use crate::cache::keys::{PackageKey, RepoKey, ShortHash};
 use crate::cache::{Cache, Entry, Use};
 use crate::file_access;
 use crate::manifest::identifiers::{ModuleName, PackageName, ProfileName};
 use crate::manifest::lock_file::{LockFile, PackageKind, Reference, Repository};
 use crate::output::Output;
-use crate::sac2c::Sac2c;
+use crate::sac2c::arguments::Arguments;
 use crate::sac2c::options::OptionClass;
-
-/// Where a module is built.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Location {
-    /// In the central cache, because its package and the packages of all
-    /// modules that it uses, directly or indirectly, come from the index or
-    /// from Git.
-    Cache(CacheBuild),
-    /// In the project's `target/`: a module of the project, of a path
-    /// dependency, or of a package whose module uses one of theirs.
-    Target,
-}
-
-/// The build of a module in the cache.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CacheBuild {
-    /// Its build key.
-    pub key: ShortHash,
-    /// Its build entry, `build/<package-key>/<module>/<build-key>`.
-    pub entry: Entry,
-    /// The absolute path of the entry, which `-T` and `-L` give to the
-    /// modules that use it.
-    pub dir: PathBuf,
-}
-
-/// Decides for each module of `graph` where it is built: in the cache if
-/// its package comes from the index or from Git and every module that it
-/// uses directly is built in the cache too, else in `target/`. A module in
-/// the cache gets its build key, from the build identity, its package, its
-/// name and the build keys of the modules that it uses directly.
-pub fn locations(
-    inputs: &GraphInputs<'_>,
-    graph: &ModuleGraph,
-    cache: &Cache,
-) -> BTreeMap<ModuleId, Location> {
-    let mut locations: BTreeMap<ModuleId, Location> = BTreeMap::new();
-    for id in dependencies_first(graph) {
-        let location = match repository(inputs, &id) {
-            Some(repository) => {
-                let mut keys = Vec::new();
-                let mut in_cache = true;
-                for used in modules_used(graph, &id) {
-                    match &locations[used] {
-                        Location::Cache(build) => keys.push(&build.key),
-                        Location::Target => in_cache = false,
-                    }
-                }
-                if in_cache {
-                    let package = PackageKey::new(&id.package, &repository.git);
-                    let key = inputs.identity.build_key(
-                        &package,
-                        &repository.commit,
-                        &repository.dir,
-                        &id.module,
-                        &keys,
-                    );
-                    let entry = Entry::build(&package, &id.module, &key);
-                    let dir = cache.entry_path(&entry);
-                    Location::Cache(CacheBuild { key, entry, dir })
-                } else {
-                    Location::Target
-                }
-            }
-            None => Location::Target,
-        };
-        locations.insert(id, location);
-    }
-    locations
-}
-
-/// Every module that a module or program with the direct uses `used`
-/// uses, directly or indirectly, sorted by the module's name, as the `-T`
-/// and `-L` of its call of `sac2c` list their build directories.
-pub fn indirect_uses(graph: &ModuleGraph, used: &BTreeSet<Used>) -> Vec<ModuleId> {
-    let mut found: BTreeSet<&ModuleId> = BTreeSet::new();
-    let mut stack: Vec<&ModuleId> = used
-        .iter()
-        .filter_map(|used| match used {
-            Used::Module(id) => Some(id),
-            Used::Found(_) => None,
-        })
-        .collect();
-    while let Some(id) = stack.pop() {
-        if found.insert(id) {
-            stack.extend(modules_used(graph, id));
-        }
-    }
-    let mut sorted: Vec<ModuleId> = found.into_iter().cloned().collect();
-    sorted.sort_by(|a, b| (&a.module, &a.package).cmp(&(&b.module, &b.package)));
-    sorted
-}
+use crate::sac2c::{Sac2c, describe, written};
 
 /// One build of a command: what it builds for one target with one profile
 /// (see "Several builds in one command" in
@@ -133,7 +41,8 @@ pub struct Build<'a> {
     pub inputs: GraphInputs<'a>,
     /// Its module graph.
     pub graph: &'a ModuleGraph,
-    /// Where each module of the graph is built, from [`locations`].
+    /// Where each module of the graph is built, from
+    /// [`locations`](super::location::locations).
     pub locations: &'a BTreeMap<ModuleId, Location>,
     /// Its profile, or `None` for no profile.
     pub profile: Option<&'a ProfileName>,
@@ -292,11 +201,8 @@ pub fn build_all(
         let index = match job {
             Job::Cache(dir) => {
                 let (index, id, cached) = in_cache[dir];
-                let build = &builds[index];
                 build_module(
-                    &build.inputs,
-                    build.graph,
-                    build.locations,
+                    &builds[index],
                     id,
                     cached,
                     sac2c,
@@ -364,11 +270,6 @@ pub fn call_inputs(build: &Build<'_>, unit: &Unit) -> (PathBuf, Vec<PathBuf>) {
         })
         .collect();
     (package.dir.join(file.as_str()), dirs)
-}
-
-/// Locks `mutex`, also after a panic of a job, which [`run_jobs`] passes on.
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The modules that `unit` uses directly, with those that `sac2c` finds
@@ -443,17 +344,7 @@ fn build_in_target(
 ) -> Result<(), BuildError> {
     let inputs = &build.inputs;
     let (file, dirs) = call_inputs(build, unit);
-    let (name, package_name) = match unit {
-        Unit::Module(id) => (id.module.as_str(), &id.package),
-        Unit::Executable(name) => (name.as_str(), &inputs.project.name),
-    };
-    output.status(
-        "Compiling",
-        format!(
-            "{name} ({}){label}",
-            describe_package(inputs.lock, package_name)
-        ),
-    );
+    compiling(output, inputs, unit, label);
     let used = used_by(build.graph, unit);
     let names: BTreeSet<ModuleName> = used
         .iter()
@@ -482,43 +373,12 @@ fn build_in_target(
             bin.join(name.as_str())
         }
     };
-    let target = inputs.identity.target();
-    let mut arguments = vec![OsString::from("-t"), OsString::from(target.as_str())];
-    for given in inputs.options {
-        arguments.extend(given.words());
-    }
-    arguments.push(OsString::from("-o"));
-    arguments.push(out.clone().into_os_string());
-    for dir in dirs {
-        for option in ["-T", "-L"] {
-            arguments.push(OsString::from(option));
-            arguments.push(dir.clone().into_os_string());
-        }
-    }
-    arguments.push(file.clone().into_os_string());
-    let words: Vec<&OsStr> = arguments.iter().map(OsString::as_os_str).collect();
-    let result = sac2c.run(&words, work_dir, output)?;
-    let mut said = String::from_utf8_lossy(&result.stdout).into_owned();
-    said.push_str(&String::from_utf8_lossy(&result.stderr));
-    if !result.status.success() {
-        return Err(BuildError::CompileFailed {
-            unit: describe_unit(inputs, unit),
-            command: describe(&arguments),
-            status: result.status,
-            output: said,
-        });
-    }
-    if let Unit::Module(id) = unit {
-        let tree = tree_of(inputs, &out, &id.module);
-        if !file_access::exists(&tree)? {
-            return Err(BuildError::NoTree {
-                module: id.module.clone(),
-                file,
-                tree,
-                output: said,
-            });
-        }
-    }
+    let arguments = Arguments::new(inputs.identity.target())
+        .options(inputs.options)
+        .output(&out)
+        .uses(&dirs)
+        .file(&file);
+    let said = compile(sac2c, &arguments, work_dir, output, inputs, unit, &out)?;
     if !said.is_empty() {
         output.block(&said);
     }
@@ -546,76 +406,43 @@ fn record_sources(
     Ok(())
 }
 
-/// Builds the module `id` in its build entry `build`, if the entry does not
-/// exist yet, and records its use. When it compiles, it prints `Compiling
-/// <module> (<package>)<label>`.
-#[expect(clippy::too_many_arguments, reason = "the inputs of one call of sac2c")]
+/// Builds the module `id` of `build` in its build entry `cached`, if the
+/// entry does not exist yet, and records its use. When it compiles, it
+/// prints `Compiling <module> (<package>)<label>`.
 fn build_module(
-    inputs: &GraphInputs<'_>,
-    graph: &ModuleGraph,
-    locations: &BTreeMap<ModuleId, Location>,
+    build: &Build<'_>,
     id: &ModuleId,
-    build: &CacheBuild,
+    cached: &CacheBuild,
     sac2c: &Sac2c,
     cache: &Cache,
     output: &Output,
     label: &str,
 ) -> Result<(), BuildError> {
-    let package = &inputs.packages[&id.package];
-    let file = package.dir.join(package.modules[&id.module].as_str());
+    let Build {
+        inputs,
+        graph,
+        locations,
+        ..
+    } = build;
+    let unit = Unit::Module(id.clone());
+    let (file, dirs) = call_inputs(build, &unit);
     let commit = repository(inputs, id).map_or("", |repository| &repository.commit.as_str()[..8]);
     let activity = format!("compiles {} of {} {commit}…", id.module, id.package);
-    cache.make_entry(&build.entry, &activity, output, |tmp| {
-        output.status(
-            "Compiling",
-            format!(
-                "{} ({}){label}",
-                id.module,
-                describe_package(inputs.lock, &id.package)
-            ),
-        );
+    cache.make_entry(&cached.entry, &activity, output, |tmp| {
+        compiling(output, inputs, &unit, label);
         file_access::create_dir_all(&tmp.entry)?;
-        let target = inputs.identity.target();
-        let mut arguments = vec![OsString::from("-t"), OsString::from(target.as_str())];
-        for given in inputs.options {
-            if given.option().class != OptionClass::OutputOnly {
-                arguments.extend(given.words());
-            }
-        }
-        arguments.push(OsString::from("-o"));
-        arguments.push(tmp.entry.clone().into_os_string());
-        let used = graph.modules.get(id).cloned().unwrap_or_default();
-        for dependency in indirect_uses(graph, &used) {
-            let Some(Location::Cache(dependency)) = locations.get(&dependency) else {
-                panic!("{dependency} is used by a module in the cache, but is not in it");
-            };
-            for option in ["-T", "-L"] {
-                arguments.push(OsString::from(option));
-                arguments.push(dependency.dir.clone().into_os_string());
-            }
-        }
-        arguments.push(file.clone().into_os_string());
-        let words: Vec<&OsStr> = arguments.iter().map(OsString::as_os_str).collect();
-        let result = sac2c.run(&words, &tmp.cwd, output)?;
-        let mut said = String::from_utf8_lossy(&result.stdout).into_owned();
-        said.push_str(&String::from_utf8_lossy(&result.stderr));
-        if !result.status.success() {
-            return Err(BuildError::CompileFailed {
-                unit: format!("module {} in package {}", id.module, id.package),
-                command: describe(&arguments),
-                status: result.status,
-                output: said,
-            });
-        }
-        let tree = tree_of(inputs, &tmp.entry, &id.module);
-        if !file_access::exists(&tree)? {
-            return Err(BuildError::NoTree {
-                module: id.module.clone(),
-                file: file.clone(),
-                tree,
-                output: said,
-            });
-        }
+        let options = inputs
+            .options
+            .iter()
+            .filter(|given| given.option().class != OptionClass::OutputOnly);
+        let arguments = Arguments::new(inputs.identity.target())
+            .options(options)
+            .output(&tmp.entry)
+            .uses(&dirs)
+            .file(&file);
+        compile(
+            sac2c, &arguments, &tmp.cwd, output, inputs, &unit, &tmp.entry,
+        )?;
         let repository = repository(inputs, id).expect("a module in the cache has a repository");
         let uses: Vec<(&ModuleName, &ShortHash)> = modules_used(graph, id)
             .map(|used| match locations.get(used) {
@@ -632,141 +459,58 @@ fn build_module(
             &uses,
         );
         file_access::write(&tmp.entry.join("build.toml"), &text)?;
-        Ok(())
+        Ok::<(), BuildError>(())
     })?;
-    cache.record_use(&build.entry, Use::Compiled)?;
+    cache.record_use(&cached.entry, Use::Compiled)?;
     Ok(())
 }
 
-/// Runs `job` for every node of `dependencies`, each only after the nodes
-/// that it depends on, which `dependencies` gives, are done, and up to
-/// `jobs` at once, each in its own thread. When a job fails, no new job
-/// starts, and the error of the first failure is returned once the running
-/// jobs have ended. Nodes are started in their order when several are
-/// ready, so one job at a time runs them in a fixed order.
-///
-/// A dependency that is not a node of `dependencies` counts as done.
-pub(super) fn run_jobs<N, E>(
-    dependencies: &BTreeMap<N, BTreeSet<N>>,
-    jobs: NonZeroUsize,
-    job: impl Fn(&N) -> Result<(), E> + Sync,
-) -> Result<(), E>
-where
-    N: Ord + Sync,
-    E: Send,
-{
-    let mut waiting: BTreeMap<&N, usize> = BTreeMap::new();
-    let mut dependents: BTreeMap<&N, Vec<&N>> = BTreeMap::new();
-    let mut ready: BTreeSet<&N> = BTreeSet::new();
-    for (node, needs) in dependencies {
-        let needs: Vec<&N> = needs
-            .iter()
-            .filter(|need| dependencies.contains_key(*need))
-            .collect();
-        for &need in &needs {
-            dependents.entry(need).or_default().push(node);
-        }
-        if needs.is_empty() {
-            ready.insert(node);
-        } else {
-            waiting.insert(node, needs.len());
-        }
-    }
-    thread::scope(|scope| {
-        let (sender, receiver) = mpsc::channel();
-        let mut running = 0;
-        let mut failure = None;
-        loop {
-            while failure.is_none() && running < jobs.get() {
-                let Some(node) = ready.pop_first() else {
-                    break;
-                };
-                let sender = sender.clone();
-                let job = &job;
-                scope.spawn(move || {
-                    let result = panic::catch_unwind(AssertUnwindSafe(|| job(node)));
-                    // The receiver lives until every job has ended.
-                    let _ = sender.send((node, result));
-                });
-                running += 1;
-            }
-            if running == 0 {
-                break;
-            }
-            let (node, result) = receiver
-                .recv()
-                .expect("the loop holds a sender, so the channel stays open");
-            running -= 1;
-            match result {
-                Ok(Ok(())) => {
-                    for &dependent in dependents.get(node).into_iter().flatten() {
-                        let count = waiting
-                            .get_mut(dependent)
-                            .expect("a dependent waits for its dependencies");
-                        *count -= 1;
-                        if *count == 0 {
-                            waiting.remove(dependent);
-                            ready.insert(dependent);
-                        }
-                    }
-                }
-                Ok(Err(error)) => {
-                    if failure.is_none() {
-                        failure = Some(error);
-                    }
-                }
-                Err(payload) => panic::resume_unwind(payload),
-            }
-        }
-        failure.map_or(Ok(()), Err)
-    })
+/// Prints `Compiling <name> (<package>)<label>` for `unit`.
+fn compiling(output: &Output, inputs: &GraphInputs<'_>, unit: &Unit, label: &str) {
+    let (name, package) = match unit {
+        Unit::Module(id) => (id.module.as_str(), &id.package),
+        Unit::Executable(name) => (name.as_str(), &inputs.project.name),
+    };
+    output.status(
+        "Compiling",
+        format!("{name} ({}){label}", describe_package(inputs.lock, package)),
+    );
 }
 
-/// The package of `id` from the index or from Git, or `None` for the
-/// project and a path dependency.
-fn repository<'a>(inputs: &GraphInputs<'a>, id: &ModuleId) -> Option<&'a Repository> {
-    match &inputs.lock.packages.get(&id.package)?.kind {
-        PackageKind::Repository(repository) => Some(repository),
-        PackageKind::Project | PackageKind::RelativePath(_) | PackageKind::AbsolutePath(_) => None,
+/// Calls `sac2c` with `arguments`, which compile `unit` with `-o <out>`, in
+/// the empty directory `work_dir`, and returns what it wrote. A call that
+/// fails is [`BuildError::CompileFailed`], and one that does not make the
+/// tree of a module is [`BuildError::NoTree`].
+fn compile(
+    sac2c: &Sac2c,
+    arguments: &[OsString],
+    work_dir: &Path,
+    output: &Output,
+    inputs: &GraphInputs<'_>,
+    unit: &Unit,
+    out: &Path,
+) -> Result<String, BuildError> {
+    let result = sac2c.run(arguments, work_dir, output)?;
+    let said = written(&result);
+    if !result.status.success() {
+        return Err(BuildError::CompileFailed {
+            unit: describe_unit(inputs, unit),
+            command: describe(arguments),
+            status: result.status,
+            output: said,
+        });
     }
-}
-
-/// The modules of packages that the module `id` uses directly.
-fn modules_used<'a>(graph: &'a ModuleGraph, id: &ModuleId) -> impl Iterator<Item = &'a ModuleId> {
-    graph
-        .modules
-        .get(id)
-        .into_iter()
-        .flatten()
-        .filter_map(|used| match used {
-            Used::Module(id) => Some(id),
-            Used::Found(_) => None,
-        })
-}
-
-/// The modules of `graph`, each after the modules that it uses. The graph
-/// has no cycles.
-pub(super) fn dependencies_first(graph: &ModuleGraph) -> Vec<ModuleId> {
-    /// Adds `id` to `order` after the modules that it uses.
-    fn visit<'a>(
-        graph: &'a ModuleGraph,
-        id: &'a ModuleId,
-        done: &mut BTreeSet<&'a ModuleId>,
-        order: &mut Vec<ModuleId>,
-    ) {
-        if !done.insert(id) {
-            return;
+    if let Unit::Module(id) = unit {
+        let tree = tree_of(inputs, out, &id.module);
+        if !file_access::exists(&tree)? {
+            let (package, file) = unit_file(inputs, unit);
+            return Err(BuildError::NoTree {
+                module: id.module.clone(),
+                file: package.dir.join(file.as_str()),
+                tree,
+                output: said,
+            });
         }
-        for used in modules_used(graph, id) {
-            visit(graph, used, done, order);
-        }
-        order.push(id.clone());
     }
-
-    let mut done = BTreeSet::new();
-    let mut order = Vec::new();
-    for id in graph.modules.keys() {
-        visit(graph, id, &mut done, &mut order);
-    }
-    order
+    Ok(said)
 }

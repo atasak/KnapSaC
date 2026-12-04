@@ -256,7 +256,7 @@ installed.
   name; and `build_in_cache` and the outdated notes are gone. The tests of
   R13 are the user's, after the step, and are not needed for the tick.
 
-- [ ] 15I13: **Refactoring from the full review** (after 15I12). Finding R9 of
+- [x] 15I13: **Refactoring from the full review** (after 15I12). Finding R9 of
   the full review: one helper for the arguments of a call of `sac2c`
   (`build_module`, `build_in_target`, `debug::arguments`), one `describe`
   (`sac2c/mod.rs`, `build/graph.rs`), one way to join standard output and
