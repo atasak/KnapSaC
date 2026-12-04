@@ -12,10 +12,12 @@
 //! [`output`], [`file_access`], [`manifest`], [`git`], [`project`], the
 //! areas, and [`commands`]. The areas are in this order too: [`sac2c`] and
 //! [`cache`], which do not use each other; then [`resolution`], which uses
-//! both; then building, which uses all three.
+//! both; then [`build`], which uses all three. After the areas comes
+//! [`settings`], the settings file of the user.
 
 // The functions of `build.rs`, which make the table of `sac2c`'s options, so
 // that their tests run with the library's. `build.rs` uses all of them.
+pub mod build;
 #[cfg(test)]
 #[allow(dead_code)]
 #[path = "../build/table.rs"]
@@ -33,6 +35,9 @@ mod output_test;
 pub mod project;
 pub mod resolution;
 pub mod sac2c;
+pub mod settings;
+#[cfg(test)]
+mod settings_test;
 #[cfg(not(feature = "real-directories"))]
 pub mod testing;
 
@@ -40,6 +45,9 @@ pub mod testing;
 /// contains.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// An error of building.
+    #[error(transparent)]
+    Build(#[from] build::BuildError),
     /// An error of the central cache.
     #[error(transparent)]
     Cache(#[from] cache::CacheError),
@@ -78,6 +86,9 @@ pub enum Error {
     /// An error of finding or running `sac2c`.
     #[error(transparent)]
     Sac2c(#[from] sac2c::Sac2cError),
+    /// An error of reading the settings file.
+    #[error(transparent)]
+    Settings(#[from] settings::SettingsError),
 }
 
 impl Error {
@@ -85,11 +96,13 @@ impl Error {
     /// causes, such as the output of a failed command.
     pub fn details(&self) -> Vec<String> {
         let lines = match self {
+            Error::Build(error) => error.details(),
             Error::Cache(error) => error.details(),
             Error::Configuration(_)
             | Error::Dependency(_)
             | Error::FileAccess(_)
-            | Error::Library(_) => Vec::new(),
+            | Error::Library(_)
+            | Error::Settings(_) => Vec::new(),
             Error::Git(error) => error.details(),
             Error::Init(error) => error.details(),
             Error::LockFile(error) => error.details(),

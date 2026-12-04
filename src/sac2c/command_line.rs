@@ -14,6 +14,9 @@ use std::path::Path;
 
 use crate::manifest::configuration::{Executable, Package, Profile};
 use crate::manifest::identifiers::{IdentifierError, ProfileName};
+#[cfg(doc)]
+use crate::sac2c::Sac2cError;
+use crate::sac2c::Target;
 use crate::sac2c::options::{OptionClass, OptionKind, OptionValues, RELEASE, Sac2cOption, TABLE};
 
 /// A command that passes options to `sac2c`.
@@ -115,6 +118,19 @@ pub enum OptionError {
         /// The error in it.
         error: Box<OptionError>,
     },
+    /// A target of `-t` whose name breaks the rules of [`Target::new`]. The
+    /// message is that of [`Sac2cError::InvalidTarget`].
+    #[error("{0}")]
+    InvalidTarget(String),
+    /// `-t` more than once for `knapsac run` or `knapsac debug`, which take
+    /// one target.
+    #[error("knapsac {} takes one target, but -t is given {count} times", command.name())]
+    SeveralTargets {
+        /// The command.
+        command: CommandKind,
+        /// How often `-t` or `-target` is given.
+        count: usize,
+    },
 }
 
 /// The message of an option of a refused class.
@@ -183,7 +199,11 @@ impl OptionError {
             OptionError::MissingArgument { .. }
             | OptionError::UnknownProfile(_)
             | OptionError::ReadByKnapsac(_)
-            | OptionError::NotAnOption(_) => Vec::new(),
+            | OptionError::NotAnOption(_)
+            | OptionError::InvalidTarget(_) => Vec::new(),
+            OptionError::SeveralTargets { .. } => {
+                vec!["To build several targets at once, use `knapsac build`.".to_string()]
+            }
         }
     }
 }
@@ -506,6 +526,51 @@ pub fn check(
         }
     }
     Ok(())
+}
+
+/// Checks the name of each target of `-t` and `-target`, as [`split`] gave
+/// them, and that `knapsac run` and `knapsac debug` have at most one (see
+/// "Targets" in `doc/design/building-and-running.md`). A target given twice
+/// counts once, so that it is built once. The result keeps the order of the
+/// command line.
+///
+/// ```
+/// use std::ffi::OsString;
+/// use knapsac::sac2c::command_line::{CommandKind, check_targets};
+///
+/// let given: Vec<OsString> = ["seq", "mt_pth", "seq"].map(OsString::from).into();
+/// let targets = check_targets(&given, CommandKind::Build).unwrap();
+/// assert_eq!(targets.len(), 2);
+/// assert!(check_targets(&given, CommandKind::Run).is_err());
+/// assert!(check_targets(&[OsString::from("../x")], CommandKind::Build).is_err());
+/// ```
+pub fn check_targets(given: &[OsString], command: CommandKind) -> Result<Vec<Target>, OptionError> {
+    let mut targets: Vec<Target> = Vec::new();
+    for name in given {
+        let name = name.to_string_lossy();
+        let target =
+            Target::new(&name).map_err(|error| OptionError::InvalidTarget(error.to_string()))?;
+        if !targets.contains(&target) {
+            targets.push(target);
+        }
+    }
+    if command != CommandKind::Build && targets.len() > 1 {
+        return Err(OptionError::SeveralTargets {
+            command,
+            count: given.len(),
+        });
+    }
+    Ok(targets)
+}
+
+/// The targets of a command: those of the command line, as
+/// [`check_targets`] gives them; else `target` of the settings file, if it
+/// has one; else [`default_sbi`](Target::default_sbi).
+pub fn choose_targets(command_line: Vec<Target>, setting: Option<&Target>) -> Vec<Target> {
+    if !command_line.is_empty() {
+        return command_line;
+    }
+    vec![setting.cloned().unwrap_or_else(Target::default_sbi)]
 }
 
 /// The value of `--profile`: `default`, which means no profile, or the name

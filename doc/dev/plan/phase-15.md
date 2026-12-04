@@ -45,7 +45,7 @@ installed.
   an error, that an unused profile is not checked, that profiles of
   dependencies are ignored, and the warning for another release but not for a
   development build of the same release.
-- [ ] 15I4: **The settings file and the build identity** (10D6, 10D9, 10D10, 10D21, 3D11; after
+- [x] 15I4: **The settings file and the build identity** (10D6, 10D9, 10D10, 10D21, 3D11; after
   14I4, 15I7). Read the settings file at the default location or from
   `KNAPSAC_SETTINGS`, which only the program reads, with `jobs` and `target`.
   Find the targets from `-t`, which `knapsac build` accepts several times, or

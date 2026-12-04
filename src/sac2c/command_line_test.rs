@@ -3,9 +3,10 @@ use std::path::Path;
 
 use crate::manifest::configuration::{Configuration, Package};
 use crate::manifest::identifiers::ProfileName;
+use crate::sac2c::Target;
 use crate::sac2c::command_line::{
     CommandKind, CommandLine, GivenOption, HelpRequest, OptionError, ProfileChoice, build_options,
-    check, choose_profile, help, release_warning, split,
+    check, check_targets, choose_profile, choose_targets, help, release_warning, split,
 };
 use crate::sac2c::options::{OptionClass, RELEASE};
 
@@ -788,4 +789,78 @@ fn an_absolute_path_and_an_empty_one_are_kept() {
     let line = split_build(&["-E", "/opt/lib", "-E", ""]).unwrap();
     assert_eq!(line.options[0].argument().unwrap(), "/opt/lib");
     assert_eq!(line.options[1].argument().unwrap(), "");
+}
+
+/// The names of `targets`.
+fn names(targets: &[Target]) -> Vec<&str> {
+    targets.iter().map(Target::as_str).collect()
+}
+
+#[test]
+fn build_takes_several_targets_in_their_order_each_once() {
+    let line = split_build(&["-t", "seq", "-target", "mt_pth", "-tcuda", "-t", "seq"]).unwrap();
+    let targets = check_targets(&line.targets, CommandKind::Build).unwrap();
+    assert_eq!(names(&targets), ["seq", "mt_pth", "cuda"]);
+    assert!(check_targets(&[], CommandKind::Build).unwrap().is_empty());
+}
+
+#[test]
+fn run_and_debug_take_one_target() {
+    for command in [CommandKind::Run, CommandKind::Debug] {
+        let line = split_for(command, &["-t", "seq", "-t", "mt_pth"]).unwrap();
+        let error = check_targets(&line.targets, command).unwrap_err();
+        assert_eq!(error, OptionError::SeveralTargets { command, count: 2 });
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "knapsac {} takes one target, but -t is given 2 times",
+                command.name()
+            )
+        );
+        assert_eq!(
+            error.details(),
+            ["To build several targets at once, use `knapsac build`."]
+        );
+        let line = split_for(command, &["-t", "seq", "-t", "seq"]).unwrap();
+        assert_eq!(
+            names(&check_targets(&line.targets, command).unwrap()),
+            ["seq"]
+        );
+    }
+}
+
+#[test]
+fn an_invalid_target_name_on_the_command_line_is_refused() {
+    let long = "a".repeat(65);
+    for name in ["../x", "a/b", long.as_str(), "mt-pth"] {
+        let line = split_build(&["-t", "seq", "-t", name]).unwrap();
+        let error = check_targets(&line.targets, CommandKind::Build).unwrap_err();
+        assert_eq!(
+            error,
+            OptionError::InvalidTarget(format!(
+                "`{name}` is not a valid target: a target's name consists of ASCII letters, digits and `_`, and is at most 64 characters long"
+            )),
+            "{name}"
+        );
+        assert!(error.details().is_empty());
+    }
+    let longest = "a".repeat(64);
+    let line = split_build(&["-t", &longest]).unwrap();
+    assert!(check_targets(&line.targets, CommandKind::Build).is_ok());
+}
+
+#[test]
+fn the_command_line_comes_before_the_settings_and_those_before_default_sbi() {
+    let seq = Target::new("seq").unwrap();
+    let mt_pth = Target::new("mt_pth").unwrap();
+    assert_eq!(
+        names(&choose_targets(vec![seq.clone()], Some(&mt_pth))),
+        ["seq"]
+    );
+    assert_eq!(
+        names(&choose_targets(Vec::new(), Some(&mt_pth))),
+        ["mt_pth"]
+    );
+    assert_eq!(names(&choose_targets(Vec::new(), None)), ["default_sbi"]);
+    assert_eq!(Target::default_sbi(), Target::new("default_sbi").unwrap());
 }

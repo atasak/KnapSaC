@@ -14,6 +14,6 @@ mod identifiers_test;
 pub mod lock_file;
 #[cfg(test)]
 mod lock_file_test;
-mod toml_reading;
+pub(crate) mod toml_reading;
 #[cfg(test)]
 mod toml_reading_test;

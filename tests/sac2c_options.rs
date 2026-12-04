@@ -88,12 +88,21 @@ fn the_debug_option_allows_d_and_hash() {
     let output = knapsac(&dir, &["build", "-d", "nocleanup"]);
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
     assert!(stderr(&output).contains("accepts it only with --debug"));
+    // A project and a `sac2c`, so that the commands get past the checks.
+    dir.file(
+        "KnapSaC.toml",
+        "[package]\nname = \"matrix\"\n\n[library]\ndirs = \"src\"\n",
+    );
+    let sac2c = dir.sac2c(&[]);
+    dir.file("sac2c-version", &format!("sac2c {RELEASE}\n"));
     for args in [
         &["build", "-d", "nocleanup", "--debug", "-#", "d,x"][..],
         &["run", "--debug", "-d", "nocleanup"],
         &["debug", "-d", "nocleanup", "-b", "3"],
     ] {
-        let output = knapsac(&dir, args);
+        let mut args = args.to_vec();
+        args.extend(["--sac2c", sac2c.to_str().unwrap()]);
+        let output = knapsac(&dir, &args);
         // Past the checks: until the commands do their work, they stop
         // there.
         assert_eq!(output.status.code(), Some(1), "{args:?}");

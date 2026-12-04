@@ -177,11 +177,20 @@ impl Target {
         }
     }
 
+    /// `default_sbi`, `sac2c`'s own default, the target when neither `-t`
+    /// nor the settings give one.
+    pub fn default_sbi() -> Self {
+        Target(DEFAULT_TARGET.to_string())
+    }
+
     /// The name.
     pub fn as_str(&self) -> &str {
         &self.0
     }
 }
+
+/// The target of `sac2c` without `-t` (`global/globals.mac`).
+const DEFAULT_TARGET: &str = "default_sbi";
 
 impl fmt::Display for Target {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -299,6 +308,49 @@ impl Sac2c {
         }
     }
 
+    /// The standard output of `sac2c` with `args`, run in the empty directory
+    /// `work_dir` as with [`Sac2c::run`], or [`Sac2cError::Failed`] with what
+    /// it wrote if it fails.
+    fn standard_output(&self, args: &[&OsStr], work_dir: &Path) -> Result<Vec<u8>, Sac2cError> {
+        let output = self.run(args, work_dir)?;
+        if !output.status.success() {
+            let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
+            text.push_str(&String::from_utf8_lossy(&output.stderr));
+            return Err(Sac2cError::Failed {
+                command: describe(args),
+                status: output.status,
+                output: text,
+            });
+        }
+        Ok(output.stdout)
+    }
+
+    /// The output of `sac2c -V`, its version, run in the empty directory
+    /// `work_dir` as with [`Sac2c::run`]. It is part of the build identity
+    /// (see "Build keys" in `doc/design/building-and-running.md`), and its
+    /// first line
+    /// gives the [warning for another release](command_line::release_warning).
+    pub fn version(&self, work_dir: &Path) -> Result<String, Sac2cError> {
+        let args = [OsStr::new("-V")];
+        let output = self.standard_output(&args, work_dir)?;
+        String::from_utf8(output).map_err(|_| Sac2cError::NotUtf8 {
+            command: describe(&args),
+        })
+    }
+
+    /// The output of `sac2c -t <target> -prsc`, its configuration for the
+    /// target, such as the C compiler and its flags and the search paths,
+    /// run in the empty directory `work_dir` as with [`Sac2c::run`]. Its
+    /// SHA-256 is part of the build identity.
+    pub fn configuration(&self, target: &Target, work_dir: &Path) -> Result<Vec<u8>, Sac2cError> {
+        let args = [
+            OsStr::new("-t"),
+            OsStr::new(target.as_str()),
+            OsStr::new("-prsc"),
+        ];
+        self.standard_output(&args, work_dir)
+    }
+
     /// The setting `name` of `sac2c -t <target> -C <name>`, without the line
     /// break at the end, run in the empty directory `work_dir` as with
     /// [`Sac2c::run`].
@@ -320,18 +372,9 @@ impl Sac2c {
             OsStr::new("-C"),
             OsStr::new(name),
         ];
-        let output = self.run(&args, work_dir)?;
+        let output = self.standard_output(&args, work_dir)?;
         let command = describe(&args);
-        if !output.status.success() {
-            let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
-            text.push_str(&String::from_utf8_lossy(&output.stderr));
-            return Err(Sac2cError::Failed {
-                command,
-                status: output.status,
-                output: text,
-            });
-        }
-        let mut value = String::from_utf8(output.stdout).map_err(|_| Sac2cError::NotUtf8 {
+        let mut value = String::from_utf8(output).map_err(|_| Sac2cError::NotUtf8 {
             command: command.clone(),
         })?;
         if value.ends_with('\n') {

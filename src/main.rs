@@ -384,24 +384,40 @@ fn run_with_sac2c(
             Ok(sac2c.help(page, &Context::current_dir()?, &context.output)?)
         }),
         None => {
-            if let Err(error) = knapsac::sac2c::command_line::check(&line.options, kind, debug) {
-                report(&context.output, &error.into());
-                return ExitCode::from(USAGE);
-            }
-            // A temporary end, until each command does its work.
-            let step = match kind {
-                CommandKind::Build => "15I2",
-                CommandKind::Run => "15I3",
-                CommandKind::Debug => "15I8",
+            let checked = knapsac::sac2c::command_line::check(&line.options, kind, debug)
+                .and_then(|()| knapsac::sac2c::command_line::check_targets(&line.targets, kind));
+            let targets = match checked {
+                Ok(targets) => targets,
+                Err(error) => {
+                    report(&context.output, &error.into());
+                    return ExitCode::from(USAGE);
+                }
             };
-            context.output.error(
-                format!(
-                    "knapsac {} does not work yet: it comes in step {step}",
-                    kind.name()
-                ),
-                &[],
-            );
-            return ExitCode::from(ERROR);
+            let options = match &command {
+                Command::Build(args) => &args.options,
+                Command::Run(args) => &args.options,
+                Command::Debug(args) => &args.options,
+                _ => unreachable!("`prepare` gives only these commands to `run_with_sac2c`"),
+            };
+            match prepare_build(targets, options, context) {
+                Ok(()) => {
+                    // A temporary end, until each command does its work.
+                    let step = match kind {
+                        CommandKind::Build => "15I2",
+                        CommandKind::Run => "15I3",
+                        CommandKind::Debug => "15I8",
+                    };
+                    context.output.error(
+                        format!(
+                            "knapsac {} does not work yet: it comes in step {step}",
+                            kind.name()
+                        ),
+                        &[],
+                    );
+                    return ExitCode::from(ERROR);
+                }
+                Err(error) => Err(error),
+            }
         }
     };
     match result {
@@ -411,6 +427,40 @@ fn run_with_sac2c(
             ExitCode::from(ERROR)
         }
     }
+}
+
+/// What `knapsac build`, `run` and `debug` do before they build, so far:
+/// read the settings and choose the targets, check the project's directory,
+/// find `sac2c`, take the project lock, read the project and choose the
+/// library's profile, and ask `sac2c -V` for its version, with the warning
+/// for another release. The calls of `sac2c` run in
+/// `target/<target>/<profile>/work/1/` of the first target. 15I2, 15I3 and
+/// 15I8 continue from here.
+fn prepare_build(
+    targets: Vec<knapsac::sac2c::Target>,
+    options: &BuildOptions,
+    context: &Context,
+) -> Result<(), knapsac::Error> {
+    let settings = Context::settings()?;
+    let targets = knapsac::sac2c::command_line::choose_targets(targets, settings.target.as_ref());
+    let project_dir = Context::project()?;
+    knapsac::build::check_project_dir(&project_dir)?;
+    let sac2c = knapsac::sac2c::Sac2c::new(context.sac2c()?, std::env::var_os("SAC_TREE_PATH"));
+    let _lock = knapsac::project::ProjectLock::take(&project_dir, &context.output)?;
+    let package = knapsac::project::read_project(&project_dir)?;
+    let profile =
+        knapsac::sac2c::command_line::choose_profile(&package, options.profile.as_ref(), None)?;
+    let profile = profile.map_or("default", |name| name.as_str());
+    let work_dir = project_dir
+        .join("target")
+        .join(targets[0].as_str())
+        .join(profile)
+        .join("work/1");
+    let version = sac2c.version(&work_dir)?;
+    if let Some(warning) = knapsac::sac2c::command_line::release_warning(&version) {
+        context.output.warning(warning, &[]);
+    }
+    Ok(())
 }
 
 /// The help of `knapsac build`, `run` or `debug`: KnapSaC's own options, and
@@ -489,6 +539,26 @@ impl Context {
             std::env::var_os("KNAPSAC_HOME").as_deref(),
             default,
         )?)
+    }
+
+    /// The settings, from the file of `KNAPSAC_SETTINGS`, or else the
+    /// default file, or the defaults if there is no file. Without the
+    /// feature `real-directories`, the default file is `settings.toml` in
+    /// the test directory.
+    fn settings() -> Result<knapsac::settings::Settings, knapsac::Error> {
+        #[cfg(not(feature = "real-directories"))]
+        let default = TEST_DIR.get().map(|dir| dir.join("settings.toml"));
+        #[cfg(feature = "real-directories")]
+        let default = knapsac::settings::default_location(
+            std::env::var_os("XDG_CONFIG_HOME").as_deref(),
+            std::env::home_dir().as_deref(),
+        );
+        let location =
+            knapsac::settings::location(std::env::var_os("KNAPSAC_SETTINGS").as_deref(), default)?;
+        match location {
+            Some(path) => Ok(knapsac::settings::Settings::read(&path)?),
+            None => Ok(knapsac::settings::Settings::default()),
+        }
     }
 
     /// The `sac2c` to use, only for a command that calls it.

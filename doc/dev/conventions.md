@@ -136,16 +136,19 @@ Reviews check new and changed code against this page.
        (`project::library`).
     6. The areas, each with its own module, in this order too: `sac2c` and
        `cache`, which do not use each other; then `resolution`, which uses
-       both; then building, which uses all three. A new area takes its place
-       in this order when it is designed.
-    7. `commands`: one module for each command, such as `commands::init`.
-    8. The program, `src/main.rs`.
+       both; then building, `build`, which uses all three. A new area takes
+       its place in this order when it is designed.
+    7. `settings`: the [settings file](../design/building-and-running.md#the-settings-file),
+       which holds values for the areas, such as a target.
+    8. `commands`: one module for each command, such as `commands::init`.
+    9. The program, `src/main.rs`.
 - **`testing` is outside the layers.** It holds the help for tests, which may
   use every layer. No other module uses it, except in tests.
 - **Every item has one path.** A module does not re-export the items of
   another, so `knapsac::manifest::configuration::Configuration` is not also
   `knapsac::Configuration`. A helper that only one layer needs is private to
-  it, such as `manifest`'s `toml_reading`.
+  it. One that a later layer needs too is visible only in the crate, such as
+  `manifest`'s `toml_reading`, which `settings` also uses.
 
 ## Formatting and warnings
 

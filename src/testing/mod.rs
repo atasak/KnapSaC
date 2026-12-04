@@ -220,7 +220,11 @@ impl TestDir {
 
     /// Creates `sac2c`, a stand-in for `sac2c` that prints the given
     /// settings for `sac2c -t <target> -C <name>`, each a name and its value,
-    /// and returns its path. Another setting or call fails.
+    /// and returns its path. For `sac2c -V` it prints the file
+    /// `sac2c-version`, and for `sac2c -t <target> -prsc` the file
+    /// `sac2c-prsc`, both in this directory, which the test writes and may
+    /// change between calls. Another setting or call fails, and so does one
+    /// of these without its file.
     ///
     /// Each call appends to `sac2c.log` its working directory, the names in
     /// it from `ls -A`, one per line, and `SAC_TREE_PATH=<value>`, or
@@ -231,6 +235,13 @@ impl TestDir {
             "#!/bin/sh\n{{ pwd; ls -A; if [ \"${{SAC_TREE_PATH+set}}\" ]; then echo \"SAC_TREE_PATH=$SAC_TREE_PATH\"; else echo 'SAC_TREE_PATH unset'; fi; }} >> '{}'\n",
             single_quoted(&log.to_string_lossy())
         );
+        let version = self.join("sac2c-version");
+        let configuration = self.join("sac2c-prsc");
+        script.push_str(&format!(
+            "if [ \"$*\" = -V ]; then exec cat '{}'; fi\nif [ \"$1\" = -t ] && [ \"$3\" = -prsc ] && [ $# = 3 ]; then exec cat '{}'; fi\n",
+            single_quoted(&version.to_string_lossy()),
+            single_quoted(&configuration.to_string_lossy())
+        ));
         script.push_str("if [ \"$1\" = -t ] && [ \"$3\" = -C ]; then\n  case \"$4\" in\n");
         for (name, value) in settings {
             script.push_str(&format!(

@@ -116,6 +116,71 @@ Decisions:
   `OsStr::from_encoded_bytes_unchecked` (one `unsafe`, after the ASCII name),
   so that non-UTF-8 paths stay as given.
 
+### 15I4: the settings file and the build identity
+
+New module `knapsac::settings` (`src/settings.rs`): `Settings` with `jobs`
+and `target`, `Settings::read` (a missing file gives the defaults) and
+`parse`, with errors that name the file, line and field, as for
+`KnapSaC.toml`; `location` (`KNAPSAC_SETTINGS`, which must be absolute) and
+`default_location` (XDG on Linux, `Application Support` on macOS). New area
+`knapsac::build` (`src/build/mod.rs`): `BuildIdentity::new` from the target,
+the options, the output of `sac2c -V`, that of `-prsc` (as its SHA-256) and
+the trees of `found_modules`; `inputs()` writes them in a fixed order with
+lengths, `hash()` gives the 16 digits for a scan entry; `FORMAT` is `1`;
+`check_project_dir` refuses whitespace and the cache's forbidden characters
+(shared through the new `cache::forbidden_character`). `Sac2c` gets
+`version` and `configuration` (`-V` and `-t <target> -prsc`, in an empty
+directory, through a shared `standard_output`), and `Target::default_sbi`.
+`command_line` gets `check_targets` (names, each once, at most one for `run`
+and `debug`) and `choose_targets` (`-t`, else the settings, else
+`default_sbi`). The program now checks `-t` with the other options (exit 2),
+then reads the settings, checks the project's directory, finds `sac2c`, takes
+the project lock, reads the project, chooses the library's profile, runs
+`sac2c -V` in `target/<first target>/<profile>/work/1/`, prints the release
+warning once, and ends with the temporary error as before.
+
+What to check: `src/settings.rs`, `src/build/mod.rs` against *Build keys*,
+*Paths* and *The settings file* in `building-and-running.md`; the tests in
+`src/settings_test.rs`, `src/build/build_test.rs`,
+`src/sac2c/command_line_test.rs` and `tests/build.rs`.
+
+Decisions:
+
+- **Please confirm:** messages that the design does not give: `knapsac run
+  takes one target, but -t is given 2 times` with the hint `To build several
+  targets at once, use knapsac build.` (exit 2); `the project's directory
+  '…' contains the character ' ', which sac2c cannot pass to the linker` with
+  `Move the project to a directory without it.`; `KNAPSAC_SETTINGS is …, which
+  is not an absolute path`; the problems of the settings file (`it is not a
+  field of the settings file`, `it must be a whole number greater than 0, not
+  0`, the target's own message).
+- **Please confirm:** the target of the settings file is checked when the file
+  is read, so an invalid `target` is an error also when `-t` is given. An
+  invalid `-t` is a wrong command line (exit 2), checked before anything runs;
+  an invalid settings file is exit 1.
+- **Please confirm:** the program takes the project lock and runs `sac2c -V`
+  in `target/<first target>/<library's profile>/work/1/` already now, so that
+  it can print the warning that 15I7 left to this step. The design names no
+  directory for the questions to `sac2c` about itself. 15I2 replaces this with
+  the full builds.
+- Small: a tree in the identity is its full path, size and time of change (in
+  nanoseconds since 1970); the design says "name". An option is its name and
+  its argument, so `-O3` and `-O 3` give the same identity. A target given
+  twice with `-t` counts once. Without a home directory and `XDG_CONFIG_HOME`,
+  there is no settings file, which means the defaults.
+- Small: `jobs` in the settings must be greater than 0, as `--jobs`. The field
+  list has a comment that phase 16 adds the timeouts.
+- Small: the conventions' list of layers names `build` and puts `settings`
+  between the areas and `commands`; `manifest::toml_reading` is now
+  `pub(crate)`, because `settings` uses it.
+- Small: the stand-in `TestDir::sac2c` answers `-V` and `-t <target> -prsc`
+  with the files `sac2c-version` and `sac2c-prsc` of the test directory.
+- Changed test: `the_debug_option_allows_d_and_hash` in
+  `tests/sac2c_options.rs` now gives the commands a project and a stand-in
+  for `sac2c`, because they read both before the temporary end.
+- `SettingsProblem::Target` boxes its `Sac2cError`, so that `knapsac::Error`
+  stays under Clippy's limit for large errors.
+
 ## Review findings
 
 Findings from the current design check or full review.

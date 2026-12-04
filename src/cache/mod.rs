@@ -393,17 +393,23 @@ fn check_location(path: &Path) -> Result<(), CacheError> {
             path: path.to_path_buf(),
         });
     }
-    let text = path.to_string_lossy();
-    match text
-        .chars()
-        .find(|&c| c.is_whitespace() || FORBIDDEN.contains(c))
-    {
+    match forbidden_character(path) {
         Some(character) => Err(CacheError::ForbiddenCharacter {
             path: path.to_path_buf(),
             character,
         }),
         None => Ok(()),
     }
+}
+
+/// The first character of `path` that `sac2c` cannot pass to the linker:
+/// whitespace, or one of the characters that the cache's location must not
+/// contain. The project's directory has the same rule (see "Paths" in
+/// `doc/design/building-and-running.md`).
+pub(crate) fn forbidden_character(path: &Path) -> Option<char> {
+    path.to_string_lossy()
+        .chars()
+        .find(|&c| c.is_whitespace() || FORBIDDEN.contains(c))
 }
 
 /// An entry of the cache, which is only visible when it is complete.
