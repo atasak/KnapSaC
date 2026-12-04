@@ -268,18 +268,21 @@ installed.
   touches has more than about 600 lines, and the tests pass unchanged, except
   for moved unit tests.
 
-- [ ] 15I14: **Fixes after 15I12** (after 15I12). Two points:
+- [x] 15I14: **Fixes after 15I12** (after 15I12). Two points:
   - *R12:* 15I12 made `build.rs` stop with an error if `vendor/sac2c` is not
-    its own repository, but R12 says it then gives no description. Make it
-    give no description, so that a source archive without `.git` builds.
+    its own repository, where R12 said it gives no description. By the
+    user's decision, the error is kept and `build.rs` does not change: the
+    release is needed for `knapsac --version`, the help and the warning, and
+    the case only occurs with a hand-made archive holding `vendor/sac2c`
+    without its `.git`, where stopping is better than a wrong or missing
+    release. *The version* in `sac2c-options.md` already says this.
   - *R13:* the test with the real `sac2c` in `tests/run.rs` fails: `bench.sac`
     uses `+` on `int` but only uses `StdIO`, `Fft` and `Utils`, and `sac2c`
     says "The '+' function is not defined anywhere". Add `use Array: all;`,
     as a SaC program needs for arithmetic.
-  *Done when:* a test of the function that decides R12 shows no description
-  for a directory without a repository, and `cargo build` passes. The user
-  runs the two tests with the real `sac2c` again; that run is not needed for
-  the tick.
+  *Done when:* `bench.sac` uses `Array`, and `cargo build` and the tests
+  pass. The user may run the two tests with the real `sac2c` again; that run
+  is not needed for the tick.
 
 - [ ] **All checks** (*Procedures* in doc/dev/claude.md).
 

@@ -520,7 +520,7 @@ fn with_the_real_sac2c_the_program_finds_its_module_libraries_in_the_cache_and_i
     file_access::create_dir(&project_dir.join("src")).unwrap();
     file_access::write(
         &project_dir.join("src/bench.sac"),
-        "use StdIO: all;\nuse Fft: all;\nuse Utils: all;\n\nint main()\n{\n    printf(\"%d\\n\", one() + two());\n    return 0;\n}\n",
+        "use Array: all;\nuse StdIO: all;\nuse Fft: all;\nuse Utils: all;\n\nint main()\n{\n    printf(\"%d\\n\", one() + two());\n    return 0;\n}\n",
     )
     .unwrap();
     for checked in [project_dir.as_path(), dir.path()] {
