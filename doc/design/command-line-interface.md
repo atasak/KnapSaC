@@ -3,7 +3,8 @@
 The commands work like Cargo's. This page lists every command of the first
 version, and gives the rules that all of them follow: global options, how the
 project is found, output, errors and exit codes. It also describes the commands
-that clean up, `knapsac clean` and `knapsac cache`. The other commands are
+that clean up, `knapsac clean` and `knapsac cache`, and `knapsac help`. The
+other commands are
 described on the page of their topic.
 
 The commands of the thesis, such as `add`, `mark-as-module`, `search` and
@@ -21,6 +22,7 @@ The commands of the thesis, such as `add`, `mark-as-module`, `search` and
 | `knapsac clean` | Removes the project's `target/` | [Below](#knapsac-clean) |
 | `knapsac cache list` | Shows the entries of the central cache | [Below](#knapsac-cache-list) |
 | `knapsac cache clean` | Removes entries from the central cache | [Below](#knapsac-cache-clean) |
+| `knapsac help` | Prints the help of `knapsac` or of a command | [Below](#knapsac-help) |
 
 Commands that may follow later, such as `add` and `remove`, are in the
 [implementation plan](../dev/plan/phase-18.md).
@@ -236,6 +238,31 @@ a default that the user did not choose.
   a directory that may become a cache, it removes and creates nothing, and
   succeeds. Any other directory without `version`, or a `version` of another
   format, is an error, and nothing is removed.
+
+## `knapsac help`
+
+```text
+knapsac help [<command> [<subcommand>]] [<page>]
+```
+
+Prints the same help as `-h`: `knapsac help` that of `knapsac -h`, and
+`knapsac help <command>` that of `knapsac <command> -h`, also for a command
+with subcommands, such as `knapsac help cache clean`. `knapsac help help`
+prints the help of `help`.
+
+- **The help goes to standard output,** and the command exits with 0. This
+  differs from `knapsac` without a command, which is a mistake in the command
+  line (see [global options](#global-options)).
+- **A page of `sac2c`'s help** may follow `build`, `run` and `debug`:
+  `knapsac help build opt` is `knapsac build -h opt` (see
+  [help](sac2c-options.md#help)). These commands have no subcommands, so the
+  word cannot be mistaken for one.
+- **An unknown command** is the same error as `knapsac <command>` with that
+  command, and exits with [code 2](#exit-codes). So is a word after a command
+  that has no pages, such as `knapsac help clean all`.
+
+Clap's own `help` subcommand is turned off. Its help would leave out the
+targets and the options of `sac2c` that `-h` shows.
 
 ## Not chosen
 
