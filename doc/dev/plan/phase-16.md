@@ -179,7 +179,7 @@ it, and describes what a package needs from KnapSaC for it.
     Put read-only source entries in the step that fits, or a new one.
   *Done when:* the design pages say all of this, and 20I1 to 20I5 match them.
 
-- [ ] **Design check** (*Procedures* in doc/dev/claude.md).
+- [x] **Design check** (*Procedures* in doc/dev/claude.md).
 
 - [ ] 16I1: **Reading the index** (10D7, 3D11, 16D1; after 13I1). Read the index from the
   location that the caller gives: a URL with `https`, or a file. Download it at
