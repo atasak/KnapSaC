@@ -25,7 +25,7 @@ pub mod tags;
 mod tags_test;
 
 use pubgrub::DerivationTree;
-use semver::Version;
+use semver::{Version, VersionReq};
 
 use crate::cache::CacheError;
 use crate::cache::package::NotInVersion;
@@ -89,17 +89,29 @@ pub enum ResolutionError {
         /// of packages that declares it, and the suggestion.
         details: Vec<String>,
     },
-    /// A dependency from the package index, which step 16I2 adds. The index
-    /// is read first, so that its errors come before this one.
-    #[error(
-        "{depender} depends on {name} from the package index, which KnapSaC does not support yet"
-    )]
-    IndexNotSupported {
-        /// The package that has the dependency, with its version if it has
-        /// one.
-        depender: String,
-        /// The dependency.
+    /// A dependency from the package index on a name that the index does
+    /// not list (see "A package that is not in the index" in
+    /// `doc/design/package-index.md`).
+    #[error("package {name} is not in the package index ({location})")]
+    NotInIndex {
+        /// The name.
         name: PackageName,
+        /// The location of the index.
+        location: String,
+        /// The lines below the `error:` line: the package that depends on
+        /// it, and how to give its URL instead.
+        details: Vec<String>,
+    },
+    /// With `--locked`, the index gives another URL for a locked package
+    /// than the lock file (see "When the lock file changes" in
+    /// `doc/design/versions-and-lock-file.md`).
+    #[error("the index gives a new URL for {name}, and --locked does not allow writing it")]
+    NewUrlLocked {
+        /// The package.
+        name: PackageName,
+        /// The lines below the `error:` line: both URLs, and the
+        /// suggestion.
+        details: Vec<String>,
     },
     /// The commit of a dependency on a branch or a commit does not contain
     /// the package, or its `KnapSaC.toml` is not valid.
@@ -206,6 +218,8 @@ impl ResolutionError {
             | ResolutionError::ModuleClash { details, .. }
             | ResolutionError::FoundBySac2c { details, .. }
             | ResolutionError::NoLibrary { details, .. }
+            | ResolutionError::NotInIndex { details, .. }
+            | ResolutionError::NewUrlLocked { details, .. }
             | ResolutionError::LockedDoesNotFit { details } => {
                 details.iter().map(String::as_str).collect()
             }
@@ -215,12 +229,50 @@ impl ResolutionError {
             ResolutionError::LockFile(error) => error.details(),
             ResolutionError::Cache(error) => error.details(),
             ResolutionError::Git(error) => error.details(),
-            ResolutionError::IndexNotSupported { .. }
-            | ResolutionError::NotInCommit { .. }
+            ResolutionError::NotInCommit { .. }
             | ResolutionError::NotInBuild { .. }
             | ResolutionError::Library(_)
             | ResolutionError::Index(_)
             | ResolutionError::Dependency(_) => Vec::new(),
         }
+    }
+}
+
+/// The error for a dependency from the index on `name`, which the index at
+/// `location` does not list, with the requirement `requirement`, of
+/// `depender`, such as `matrix` or `solvers 1.0.0`.
+pub(crate) fn not_in_index(
+    name: &PackageName,
+    location: String,
+    depender: &str,
+    requirement: &VersionReq,
+) -> ResolutionError {
+    let text = requirement.to_string();
+    // `^0.3` is written as `0.3` in `KnapSaC.toml`.
+    let written = match text.strip_prefix('^') {
+        Some(rest) if !rest.contains(',') => rest.to_string(),
+        _ => text.clone(),
+    };
+    ResolutionError::NotInIndex {
+        name: name.clone(),
+        location,
+        details: vec![
+            format!("{depender} depends on {name} {text}"),
+            "To use a package from a Git repository, give its URL:".to_string(),
+            format!("  {name} = {{ git = \"https://…\", version = \"{written}\" }}"),
+        ],
+    }
+}
+
+/// The error of `--locked` when the index gives the URL `index` for the
+/// package `name`, which the lock file has at `locked`.
+pub(crate) fn new_url_locked(name: &PackageName, locked: &str, index: &str) -> ResolutionError {
+    ResolutionError::NewUrlLocked {
+        name: name.clone(),
+        details: vec![
+            format!("KnapSaC.lock:  {locked}"),
+            format!("the index:     {index}"),
+            format!("Run `knapsac update {name}` to use the new URL."),
+        ],
     }
 }

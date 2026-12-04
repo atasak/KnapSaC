@@ -242,7 +242,7 @@ Each `[[package]]` is one package in the build, including the project itself:
 | Field | For | Meaning |
 |---|---|---|
 | `name` | all | The package's name. |
-| `source` | index, Git | `"index"` or `"git"`: how the project's `KnapSaC.toml` or a dependency declared it. |
+| `source` | index, Git | `"index"` or `"git"`: how the project's `KnapSaC.toml` or a dependency declared it. A package that one package declares from the index and another with `git` on the same URL is `"index"`, because the index then decides where it is. |
 | `git` | index, Git | The URL of the repository. For a package from the index, the URL that the index gave, which changes when the [repository moves](package-index.md#identity-and-location). |
 | `dir` | index, Git | The package's directory in the repository at the locked commit, found through the root `KnapSaC.toml`. `.` is the root. |
 | `version`, `tag` | versions | The chosen version, and the tag that gave it. |

@@ -13,12 +13,16 @@ use std::cell::RefCell;
 use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 
-use super::ResolutionError;
+use semver::VersionReq;
+
 use super::choice::{Keep, choose_versions, requirement_of};
 use super::modules::describe;
+use super::{ResolutionError, new_url_locked, not_in_index};
+use crate::cache::keys::RepoKey;
 use crate::cache::keys::normalized_url;
 use crate::cache::package::Lookup;
-use crate::cache::{Cache, CacheError, Revision};
+use crate::cache::{Cache, CacheError, Entry, Revision};
+use crate::file_access;
 use crate::git::Git;
 use crate::index::PackageIndex;
 use crate::manifest::configuration::{Dependency, GitReference, Package};
@@ -45,7 +49,14 @@ use crate::project::dependency::{normalize, path_package};
 ///   `KnapSaC.toml` at its locked commit gives, read from the manifest entry;
 /// - the `dependencies` of every package are the names that its
 ///   `KnapSaC.toml` declares;
-/// - every package in the lock file is still needed.
+/// - every package in the lock file is still needed;
+/// - a package is locked with `source = "index"` exactly when a package
+///   declares it from the index, where the project decides;
+/// - the index gives the locked URL of each package from the index. The
+///   index is read from `index` only for a package whose locked version is
+///   not in the cache, because only then does the command contact its
+///   remote, and a name that it does not list is
+///   [`ResolutionError::NotInIndex`].
 ///
 /// If it fits, it is returned unchanged, and the network is only used for
 /// manifest entries that are not in the cache. The requirements on packages
@@ -58,8 +69,13 @@ use crate::project::dependency::{normalize, path_package};
 /// `Updating fft v0.3.2 -> v0.3.4`, `Adding window v0.1.0` or
 /// `Removing oldfft v0.2.9`, and the new lock file is written.
 ///
+/// A new URL in the index keeps the locked version at the new URL, if its
+/// locked tag there still points to the locked commit, and prints
+/// `Moving fft <old URL> -> <new URL>`.
+///
 /// With `locked` (`--locked`), a lock file that does not fit is
-/// [`ResolutionError::LockedDoesNotFit`], which says what does not fit, and a
+/// [`ResolutionError::LockedDoesNotFit`], which says what does not fit, a
+/// new URL in the index [`ResolutionError::NewUrlLocked`], and a
 /// missing one [`ResolutionError::NoLockFile`]. Nothing is written then.
 ///
 /// ```
@@ -101,8 +117,11 @@ pub fn lock_versions(
             lock: old,
             git,
             cache,
+            index,
             output,
             unchecked: RefCell::default(),
+            from_index: RefCell::default(),
+            new_url: RefCell::default(),
         };
         match check.misfit()? {
             None => {
@@ -112,6 +131,9 @@ pub fn lock_versions(
                 return Ok(old.clone());
             }
             Some(reason) if locked => {
+                if let Some(error) = check.new_url.take() {
+                    return Err(error);
+                }
                 return Err(ResolutionError::LockedDoesNotFit {
                     details: vec![
                         reason,
@@ -237,10 +259,17 @@ struct FitCheck<'a> {
     lock: &'a LockFile,
     git: &'a Git<'a>,
     cache: &'a Cache,
+    index: &'a PackageIndex,
     output: &'a Output,
     /// The warnings for the requirements that are not checked, each once,
     /// in the order in which they were found.
     unchecked: RefCell<Vec<String>>,
+    /// The names that a package declares from the index, where the project
+    /// decides.
+    from_index: RefCell<BTreeSet<PackageName>>,
+    /// The error of `--locked` when the index gives a new URL, which is
+    /// what does not fit.
+    new_url: RefCell<Option<ResolutionError>>,
 }
 
 /// A package whose declarations are checked: its `[package]`, and the
@@ -255,6 +284,8 @@ struct Declaring {
 /// What a declaration of a dependency expects in the lock file.
 enum Expected<'d> {
     Project,
+    /// A package from the index, with its requirement.
+    Index(&'d VersionReq),
     /// A path dependency: its directory, without `.` and `..`, and the
     /// directory and path of the declaration.
     Path {
@@ -314,6 +345,17 @@ impl FitCheck<'_> {
                 describe(self.lock, unused)
             )));
         }
+        let from_index = self.from_index.borrow();
+        let stale = self.lock.packages.iter().find(|(name, entry)| {
+            matches!(&entry.kind, PackageKind::Repository(repository)
+                if repository.source == Source::Index && !from_index.contains(*name))
+        });
+        if let Some((name, _)) = stale {
+            return Ok(Some(format!(
+                "{} is from the index in KnapSaC.lock, but no package declares it from the index",
+                describe(self.lock, name)
+            )));
+        }
         Ok(None)
     }
 
@@ -336,10 +378,7 @@ impl FitCheck<'_> {
             _ => (dependency, declaring.dir.as_deref()),
         };
         match dependency {
-            Dependency::Index { .. } => Err(ResolutionError::IndexNotSupported {
-                depender: describe(self.lock, &declaring.name),
-                name: name.clone(),
-            }),
+            Dependency::Index { version } => Ok(Expected::Index(version)),
             Dependency::Git { url, reference } => Ok(Expected::Git(normalized_url(url), reference)),
             Dependency::RelativePath(path) | Dependency::AbsolutePath(path) => {
                 let declared_in =
@@ -374,15 +413,28 @@ impl FitCheck<'_> {
         };
         let fits = match (self.expected(declaring, name, dependency)?, &entry.kind) {
             (Expected::Project, PackageKind::Project) => true,
+            (Expected::Index(requirement), PackageKind::Repository(repository)) => {
+                self.from_index.borrow_mut().insert(name.clone());
+                if repository.source != Source::Index
+                    || !matches!(repository.reference, Reference::Version { .. })
+                {
+                    return Ok(other_source());
+                }
+                if let Some(reason) = self.moved(&depender, name, requirement, repository)? {
+                    return Ok(Some(reason));
+                }
+                true
+            }
             (Expected::Path { dir, .. }, PackageKind::RelativePath(path)) => {
                 normalize(&self.project_dir.join(path)) == dir
             }
             (Expected::Path { dir, .. }, PackageKind::AbsolutePath(path)) => {
                 normalize(Path::new(path)) == dir
             }
+            // A package from the index is the same source as a Git
+            // dependency on its URL.
             (Expected::Git(key, reference), PackageKind::Repository(repository)) => {
-                repository.source == Source::Git
-                    && normalized_url(&repository.git) == key
+                normalized_url(&repository.git) == key
                     && match (reference, &repository.reference) {
                         (GitReference::Version(_), Reference::Version { .. }) => true,
                         (GitReference::Branch(branch), Reference::Branch(locked)) => {
@@ -431,6 +483,50 @@ impl FitCheck<'_> {
             unchecked.push(warning);
         }
         Ok(None)
+    }
+
+    /// Why the locked package `name` from the index, which `depender`
+    /// declares with `requirement`, does not fit because the index gives
+    /// another URL than the lock file, or `None` if it fits.
+    ///
+    /// The index is only read when the command contacts the remote, which
+    /// is when the source entry of the locked commit is not in the cache. A
+    /// name that the index does not list is
+    /// [`ResolutionError::NotInIndex`]. A new URL also keeps the error of
+    /// `--locked` in `new_url`.
+    fn moved(
+        &self,
+        depender: &str,
+        name: &PackageName,
+        requirement: &VersionReq,
+        repository: &Repository,
+    ) -> Result<Option<String>, ResolutionError> {
+        let source = Entry::source(&RepoKey::new(&repository.git), &repository.commit);
+        if file_access::exists(&self.cache.entry_path(&source)).map_err(CacheError::from)? {
+            return Ok(None);
+        }
+        let index_error = |error| ResolutionError::Index(Box::new(error));
+        let index = self
+            .index
+            .get(self.cache, self.output)
+            .map_err(index_error)?;
+        let Some(url) = index.git(name).map_err(index_error)? else {
+            return Err(not_in_index(
+                name,
+                self.index.location_text(),
+                depender,
+                requirement,
+            ));
+        };
+        if normalized_url(url) == normalized_url(&repository.git) {
+            return Ok(None);
+        }
+        *self.new_url.borrow_mut() =
+            Some(new_url_locked(name, repository.git.as_str(), url.as_str()));
+        Ok(Some(format!(
+            "the index gives a new URL for {name}: {url} instead of {}",
+            repository.git
+        )))
     }
 
     /// Reads the `KnapSaC.toml` of the locked package `name`, which
@@ -503,7 +599,8 @@ fn revision(repository: &Repository) -> Revision {
 
 /// Prints each change from `old` to `new` of a package from the index or
 /// Git: `Updating`, `Adding` or `Removing`, with the package's version, or
-/// its branch and commit.
+/// its branch and commit, and `Moving` with both URLs for a package from the
+/// index whose repository moved.
 fn print_changes(old: Option<&LockFile>, new: &LockFile, output: &Output) {
     let repository =
         |lock: Option<&LockFile>, name: &PackageName| match &lock?.packages.get(name)?.kind {
@@ -520,11 +617,19 @@ fn print_changes(old: Option<&LockFile>, new: &LockFile, output: &Output) {
             (Some(removed), None) => {
                 output.status("Removing", format!("{name} {}", short(&removed)))
             }
-            (Some(before), Some(after))
+            (Some(mut before), Some(after)) => {
+                if before.source == Source::Index
+                    && after.source == Source::Index
+                    && before.git != after.git
+                {
+                    output.status("Moving", format!("{name} {} -> {}", before.git, after.git));
+                    before.git = after.git.clone();
+                }
                 if (&before.git, &before.reference, &before.commit)
-                    != (&after.git, &after.reference, &after.commit) =>
-            {
-                output.status("Updating", format!("{name} {}", change(&before, &after)))
+                    != (&after.git, &after.reference, &after.commit)
+                {
+                    output.status("Updating", format!("{name} {}", change(&before, &after)));
+                }
             }
             _ => {}
         }

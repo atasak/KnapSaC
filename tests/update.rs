@@ -317,12 +317,12 @@ fn the_location_of_the_index_is_only_an_error_for_a_command_that_needs_the_index
     );
     assert!(!lock_text(&dir).contains("blas"));
 
-    // A file in the test directory is read. Step 16I2 then finds the
-    // package in it.
+    // A file in the test directory is read, and gives the package's
+    // repository.
     let index = dir.file(
         "index.toml",
         &format!(
-            "version = 1\n\n[packages]\nblas = {{ git = \"{}\" }}\n",
+            "version = 1\n\n[packages]\nfft = {{ git = \"{}\" }}\n",
             fft.display()
         ),
     );
@@ -330,7 +330,21 @@ fn the_location_of_the_index_is_only_an_error_for_a_command_that_needs_the_index
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(
         stderr(&output),
-        "error: matrix depends on blas from the package index, which KnapSaC does not support yet\n"
+        format!(
+            "error: package blas is not in the package index ({})\n  matrix depends on blas ^1\n  To use a package from a Git repository, give its URL:\n    blas = {{ git = \"https://…\", version = \"1\" }}\n",
+            index.display()
+        )
+    );
+    project(&dir, &["fft = \"1\"".to_string()]);
+    let output = run_with_index(&dir, Some(index.to_str().unwrap()));
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        lock_text(&dir).contains(&format!(
+            "name = \"fft\"\nsource = \"index\"\ngit = \"{}\"\n",
+            fft.display()
+        )),
+        "{}",
+        lock_text(&dir)
     );
     // A file that cannot be read is an error of reading it.
     file_access::write(&index, "version = 1\n").unwrap();

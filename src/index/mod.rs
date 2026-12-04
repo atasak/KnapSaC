@@ -361,6 +361,14 @@ impl PackageIndex {
         }
     }
 
+    /// The location of the index, for messages, or an empty text if it
+    /// cannot be used.
+    pub fn location_text(&self) -> String {
+        self.location
+            .as_ref()
+            .map_or_else(|_| String::new(), ToString::to_string)
+    }
+
     /// The index, read the first time that this is called, and kept for
     /// later calls (see "Downloading it" in `doc/design/package-index.md`).
     ///

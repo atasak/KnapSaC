@@ -17,7 +17,7 @@
 
 use std::cell::RefCell;
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
@@ -28,8 +28,8 @@ use pubgrub::{
 };
 use semver::{Version, VersionReq};
 
-use super::ResolutionError;
 use super::tags::Releases;
+use super::{ResolutionError, not_in_index};
 use crate::cache::keys::normalized_url;
 use crate::cache::package::{GitPackage, Lookup};
 use crate::cache::{Cache, Revision, check_tag};
@@ -190,6 +190,8 @@ pub(crate) trait Repositories {
     ) -> Result<GitPackage, ResolutionError>;
     /// The package index, read the first time that it is needed.
     fn index(&self) -> Result<&Index, ResolutionError>;
+    /// The location of the package index, for messages.
+    fn index_location(&self) -> String;
 }
 
 /// The real repositories, through `git` and the central cache, and the
@@ -271,6 +273,10 @@ impl Repositories for GitRepositories<'_> {
             .get(self.cache, self.output)
             .map_err(|error| ResolutionError::Index(Box::new(error)))
     }
+
+    fn index_location(&self) -> String {
+        self.index.location_text()
+    }
 }
 
 /// Chooses a version of each package that the project in `project_dir`,
@@ -297,9 +303,16 @@ impl Repositories for GitRepositories<'_> {
 /// leaves out the requirements on kept packages, except those that exclude
 /// the kept version, and ends with the command that also chooses the kept
 /// packages in it again. Two sources for one name
-/// in the result [`ResolutionError::TwoSources`]. A dependency from the
-/// package index reads the index from `index`, and is then
-/// [`ResolutionError::IndexNotSupported`].
+/// in the result [`ResolutionError::TwoSources`].
+///
+/// A dependency from the package index reads the index from `index`, the
+/// first time that one is converted, and is the Git package at the URL that
+/// the index gives, so a Git dependency on that URL is the same package. A
+/// name that the index does not list is [`ResolutionError::NotInIndex`]. A
+/// locked package from the index is kept also when the index gives another
+/// URL: its locked tag is then checked there, and the lock file gets the new
+/// URL. A package is locked with `source = "index"` if a package in the
+/// result declares it from the index, where the project decides as above.
 ///
 /// ```
 /// use knapsac::cache::Cache;
@@ -370,6 +383,8 @@ pub(crate) fn choose_with<R: Repositories>(
         dependencies: RefCell::default(),
         requirements: RefCell::default(),
         unchecked: RefCell::default(),
+        index_keys: RefCell::default(),
+        from_index: RefCell::default(),
     };
     let root = PackageId {
         name: project.name.clone(),
@@ -415,6 +430,12 @@ struct Provider<'a, R: Repositories> {
     /// The requirements that are not checked: the package and version that
     /// has the requirement, and the warning.
     unchecked: RefCell<Vec<(PackageId, Version, String)>>,
+    /// The normalized URL that the index gives for each name that a
+    /// dependency from the index asked for.
+    index_keys: RefCell<HashMap<PackageName, String>>,
+    /// The dependencies from the index: the package and version that
+    /// declares it, and the package that it is on.
+    from_index: RefCell<HashSet<(PackageId, Version, PackageId)>>,
 }
 
 impl<R: Repositories> DependencyProvider for Provider<'_, R> {
@@ -594,12 +615,19 @@ impl<R: Repositories> Provider<'_, R> {
                 source: PackageSource::Project,
             }
         } else {
-            match self.project.dependencies.get(name) {
-                Some(declared) if !is_project => {
-                    self.source_of(depender, version, Some(&self.project_dir), name, declared)?
-                }
-                _ => self.source_of(depender, version, declared_in, name, dependency)?,
+            let (declared, declared_in) = match self.project.dependencies.get(name) {
+                Some(declared) if !is_project => (declared, Some(self.project_dir.as_path())),
+                _ => (dependency, declared_in),
+            };
+            let target = self.source_of(depender, version, declared_in, name, declared)?;
+            if matches!(declared, Dependency::Index { .. }) {
+                self.from_index.borrow_mut().insert((
+                    depender.clone(),
+                    version.clone(),
+                    target.clone(),
+                ));
             }
+            target
         };
         if !target.has_versions() {
             if let Some(requirement) = &requirement {
@@ -654,13 +682,32 @@ impl<R: Repositories> Provider<'_, R> {
         dependency: &Dependency,
     ) -> Result<PackageId, ResolutionError> {
         let source = match dependency {
-            Dependency::Index { .. } => {
-                // Step 16I2 finds the package in the index instead.
-                self.repositories.index()?;
-                return Err(ResolutionError::IndexNotSupported {
-                    depender: self.describe(depender, version),
-                    name: name.clone(),
-                });
+            Dependency::Index {
+                version: requirement,
+            } => {
+                let found = self
+                    .repositories
+                    .index()?
+                    .git(name)
+                    .map_err(|error| ResolutionError::Index(Box::new(error)))?;
+                let Some(url) = found else {
+                    return Err(not_in_index(
+                        name,
+                        self.repositories.index_location(),
+                        &self.describe(depender, version),
+                        requirement,
+                    ));
+                };
+                let key = normalized_url(url);
+                // The lock file gets the URL as the index gives it.
+                self.urls.borrow_mut().insert(key.clone(), url.clone());
+                self.index_keys
+                    .borrow_mut()
+                    .insert(name.clone(), key.clone());
+                PackageSource::Git {
+                    key,
+                    reference: GitSource::Versions,
+                }
             }
             Dependency::Git { url, reference } => {
                 let key = normalized_url(url);
@@ -729,14 +776,22 @@ impl<R: Repositories> Provider<'_, R> {
     }
 
     /// The kept locked package called `name` from the repository with the
-    /// normalized URL `key`, if any.
+    /// normalized URL `key`, if any. A locked package from the index is also
+    /// the one at the URL that the index now gives, when its repository
+    /// moved.
     fn locked_repository(&self, name: &PackageName, key: &str) -> Option<&Repository> {
         if !self.keep.keeps(name) {
             return None;
         }
         let locked = self.keep.lock_file()?.packages.get(name)?;
+        let moved = |repository: &Repository| {
+            repository.source == lock_file::Source::Index
+                && self.index_keys.borrow().get(name).map(String::as_str) == Some(key)
+        };
         match &locked.kind {
-            PackageKind::Repository(repository) if normalized_url(&repository.git) == key => {
+            PackageKind::Repository(repository)
+                if normalized_url(&repository.git) == key || moved(repository) =>
+            {
                 Some(repository)
             }
             _ => None,
@@ -796,6 +851,16 @@ impl<R: Repositories> Provider<'_, R> {
     /// Where a package comes from, such as `from ../fft` or
     /// `from https://github.com/someone/plot.git, branch main`.
     fn describe_source(&self, package: &PackageId) -> String {
+        self.describe_declared(package, false)
+    }
+
+    /// Where a package comes from, as [`Provider::describe_source`], or
+    /// such as `from the index (https://gitlab.com/sac/fft.git)` if it is
+    /// declared from the index.
+    fn describe_declared(&self, package: &PackageId, from_index: bool) -> String {
+        if from_index {
+            return format!("from the index ({})", self.url(package));
+        }
         match &package.source {
             PackageSource::Project => "from the project".to_string(),
             PackageSource::Path(_) => format!("from {}", self.path_text(package)),
@@ -844,19 +909,23 @@ impl<R: Repositories> Provider<'_, R> {
         let mut details = Vec::new();
         for package in packages {
             // The shortest chain to a package that declares this source.
-            let chain = chains
+            let (depender, chain) = chains
                 .iter()
                 .filter(|(depender, _)| {
                     let key = ((*depender).clone(), selected[*depender].clone());
                     self.dependencies.borrow()[&key].contains(package)
                 })
-                .map(|(_, chain)| chain)
-                .min_by_key(|chain| (chain.len(), chain.join(" → ")))
+                .min_by_key(|(_, chain)| (chain.len(), chain.join(" → ")))
                 .expect("a package in the result is a dependency of another");
+            let from_index = self.from_index.borrow().contains(&(
+                depender.clone(),
+                selected[depender].clone(),
+                package.clone(),
+            ));
             details.push(format!(
                 "{} depends on {name} {}",
                 chain.join(" → "),
-                self.describe_source(package)
+                self.describe_declared(package, from_index)
             ));
         }
         details.push(format!(
@@ -1210,6 +1279,12 @@ impl<R: Repositories> Provider<'_, R> {
     fn lock_file(&self, selected: &BTreeMap<PackageId, Version>) -> LockFile {
         let dependencies = self.dependencies.borrow();
         let found = self.found.borrow();
+        let from_index = self.from_index.borrow();
+        let is_from_index = |package: &PackageId| {
+            from_index.iter().any(|(depender, version, target)| {
+                target == package && selected.get(depender) == Some(version)
+            })
+        };
         let mut lock = LockFile::default();
         for (package, version) in selected {
             let key = (package.clone(), version.clone());
@@ -1236,8 +1311,13 @@ impl<R: Repositories> Provider<'_, R> {
                         }
                         _ => lock_file::Reference::Rev,
                     };
+                    let source = if is_from_index(package) {
+                        lock_file::Source::Index
+                    } else {
+                        lock_file::Source::Git
+                    };
                     PackageKind::Repository(Repository {
-                        source: lock_file::Source::Git,
+                        source,
                         git: self.url(package),
                         dir: found.dir.clone(),
                         reference,

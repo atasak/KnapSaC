@@ -218,7 +218,7 @@ it, and describes what a package needs from KnapSaC for it.
   `<cache>/index/`, a relative path in `KNAPSAC_INDEX` being an error, and the
   program without `KNAPSAC_INDEX`, or with a URL in it,
   giving its error only for a command that needs the index.
-- [ ] 16I2: **Dependencies from the index** (10D7; after 16I1, 14I3). Find a
+- [x] 16I2: **Dependencies from the index** (10D7; after 16I1, 14I3). Find a
   package's repository through the index, only when the command needs it.
   Write the index's URL to the lock file, and follow a moved repository as the
   design describes. *Done when:* tests show the error for a package that the

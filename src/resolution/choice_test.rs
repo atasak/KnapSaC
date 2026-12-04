@@ -15,7 +15,7 @@ use crate::index::{Index, IndexError, Location, PackageIndex};
 use crate::manifest::configuration::{Configuration, PackagePath};
 use crate::manifest::git_url::GitUrl;
 use crate::manifest::identifiers::{Commit, PackageName, RefName};
-use crate::manifest::lock_file::{LockFile, PackageKind, Reference, Repository};
+use crate::manifest::lock_file::{LockFile, PackageKind, Reference, Repository, Source};
 use crate::output::{Output, Verbosity};
 use crate::resolution::ResolutionError;
 use crate::resolution::choice::{Keep, Repositories, choose_versions, choose_with};
@@ -713,24 +713,135 @@ fn a_dependency_from_the_index_reads_the_index_first() {
     );
 }
 
+/// Writes the package index `index.toml` with `entries`, one per line.
+fn write_index(setup: &Setup, entries: &[String]) {
+    let lines: String = entries.iter().map(|line| format!("{line}\n")).collect();
+    setup
+        .dir
+        .file("index.toml", &format!("version = 1\n\n[packages]\n{lines}"));
+}
+
+/// The entry of the index for `name` in the repository `remote`.
+fn listed(name: &str, remote: &Path) -> String {
+    format!("{name} = {{ git = \"{}\" }}", remote.display())
+}
+
 #[test]
-fn a_dependency_from_the_index_is_an_error() {
+fn a_package_that_the_index_does_not_list_is_an_error() {
     let setup = Setup::new();
-    setup.dir.file("index.toml", "version = 1\n\n[packages]\n");
+    write_index(&setup, &[]);
     let error = setup
         .choose(&["fft = \"0.3\"".to_string()], None)
         .unwrap_err();
-    let ResolutionError::IndexNotSupported {
-        depender,
-        name: found,
-    } = &error
-    else {
-        panic!("not the error for the index: {error:?}");
+    let ResolutionError::NotInIndex { name: found, .. } = &error else {
+        panic!("not the error for a package that is not in the index: {error:?}");
     };
-    assert_eq!((depender.as_str(), found), ("matrix", &name("fft")));
+    assert_eq!(found, &name("fft"));
     assert_eq!(
         error.to_string(),
-        "matrix depends on fft from the package index, which KnapSaC does not support yet"
+        format!(
+            "package fft is not in the package index ({})",
+            setup.dir.join("index.toml").display()
+        )
+    );
+    assert_eq!(
+        error.details(),
+        [
+            "matrix depends on fft ^0.3",
+            "To use a package from a Git repository, give its URL:",
+            "  fft = { git = \"https://…\", version = \"0.3\" }",
+        ]
+    );
+}
+
+#[test]
+fn a_package_from_the_index_is_found_at_the_url_that_the_index_gives() {
+    let setup = Setup::new();
+    let fft = remote(&setup.dir, "fft");
+    release(&setup.dir, &fft, "fft", "0.3.2", &[]);
+    write_index(&setup, &[listed("fft", &fft)]);
+    let lock = setup.choose(&["fft = \"0.3\"".to_string()], None).unwrap();
+    let fft_locked = repository(&lock, "fft");
+    assert_eq!(fft_locked.source, Source::Index);
+    assert_eq!(fft_locked.git.as_str(), fft.to_str().unwrap());
+    assert_eq!(locked_version(&lock, "fft"), "0.3.2");
+}
+
+#[test]
+fn a_package_from_the_index_and_a_git_dependency_on_its_url_are_one_source() {
+    let setup = Setup::new();
+    let (fft, solvers) = (remote(&setup.dir, "fft"), remote(&setup.dir, "solvers"));
+    release(&setup.dir, &fft, "fft", "1.0.0", &[]);
+    release(&setup.dir, &fft, "fft", "1.1.0", &[]);
+    release(
+        &setup.dir,
+        &solvers,
+        "solvers",
+        "1.0.0",
+        &[requires("fft", &fft, "=1.0.0")],
+    );
+    write_index(&setup, &[listed("fft", &fft)]);
+    let project = [
+        "fft = \"1\"".to_string(),
+        requires("solvers", &solvers, "1"),
+    ];
+    let lock = setup.choose(&project, None).unwrap();
+    assert_eq!(lock.packages.len(), 3);
+    // The requirement of solvers applies to the package from the index.
+    assert_eq!(locked_version(&lock, "fft"), "1.0.0");
+    assert_eq!(repository(&lock, "fft").source, Source::Index);
+    assert_eq!(setup.buffer.text(), "");
+}
+
+#[test]
+fn a_package_from_the_index_and_a_git_dependency_on_another_url_are_two_sources() {
+    let setup = Setup::new();
+    let (fft, other, solvers, plot) = (
+        remote(&setup.dir, "fft"),
+        remote(&setup.dir, "other-fft"),
+        remote(&setup.dir, "solvers"),
+        remote(&setup.dir, "plot"),
+    );
+    release(&setup.dir, &fft, "fft", "0.3.0", &[]);
+    release(&setup.dir, &other, "fft", "0.3.0", &[]);
+    release(
+        &setup.dir,
+        &solvers,
+        "solvers",
+        "1.0.0",
+        &["fft = \"0.3\"".to_string()],
+    );
+    release(
+        &setup.dir,
+        &plot,
+        "plot",
+        "1.0.0",
+        &[requires("fft", &other, "0.3")],
+    );
+    write_index(&setup, &[listed("fft", &fft)]);
+    let project = [
+        requires("plot", &plot, "1"),
+        requires("solvers", &solvers, "1"),
+    ];
+    let error = setup.choose(&project, None).unwrap_err();
+    assert!(
+        matches!(error, ResolutionError::TwoSources { .. }),
+        "{error:?}"
+    );
+    assert_eq!(error.to_string(), "two sources for package fft");
+    // The sources are in the order of their normalized URLs.
+    assert_eq!(
+        error.details(),
+        [
+            format!(
+                "matrix → solvers depends on fft from the index ({})",
+                fft.display()
+            ),
+            format!("matrix → plot depends on fft from {}", other.display()),
+            "A build uses one package per name. Declare fft in matrix's KnapSaC.toml to"
+                .to_string(),
+            "choose its source.".to_string(),
+        ]
     );
 }
 
@@ -853,6 +964,10 @@ impl Repositories for Universe {
     }
 
     fn index(&self) -> Result<&Index, ResolutionError> {
+        unreachable!("a universe has no packages from the index")
+    }
+
+    fn index_location(&self) -> String {
         unreachable!("a universe has no packages from the index")
     }
 }

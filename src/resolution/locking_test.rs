@@ -5,14 +5,15 @@ use crate::cache::Cache;
 use crate::cache::CacheError;
 use crate::file_access::git::git_command;
 use crate::git::{Git, run_git};
+use crate::index::{Location, PackageIndex};
 use crate::manifest::configuration::{Configuration, Package};
 use crate::manifest::identifiers::PackageName;
-use crate::manifest::lock_file::{LockFile, PackageKind, Reference, Repository};
+use crate::manifest::lock_file::{LockFile, PackageKind, Reference, Repository, Source};
 use crate::output::{Output, Verbosity};
 use crate::project::ProjectLock;
 use crate::resolution::ResolutionError;
 use crate::resolution::locking::{lock_versions, update_versions};
-use crate::testing::{OutputBuffer, TestDir, no_index};
+use crate::testing::{FakeDownload, OutputBuffer, TestDir};
 
 fn name(name: &str) -> PackageName {
     PackageName::new(name).unwrap()
@@ -104,7 +105,7 @@ impl Setup {
             locked,
             &git,
             &cache,
-            &no_index(),
+            &self.index(),
             &self.output,
         )
     }
@@ -124,8 +125,17 @@ impl Setup {
             false,
             &git,
             &cache,
-            &no_index(),
+            &self.index(),
             &self.output,
+        )
+    }
+
+    /// The package index of one command, in the file `index.toml` of the
+    /// test directory, which a test writes if it needs it.
+    fn index(&self) -> PackageIndex {
+        PackageIndex::new(
+            Ok(Location::File(self.dir.join("index.toml"))),
+            Box::new(FakeDownload::default()),
         )
     }
 
@@ -807,5 +817,234 @@ fn another_tag_on_the_same_commit_is_printed_with_both_tags() {
     assert_eq!(
         setup.messages(),
         "Updating fft v1.0.0 (tag v1.0.0 -> fft-v1.0.0)\n"
+    );
+}
+
+/// Writes the package index `index.toml`, or replaces it, with the package
+/// `name` in the repository `remote`.
+fn write_index(setup: &Setup, name: &str, remote: &Path) {
+    std::fs::write(
+        setup.dir.join("index.toml"),
+        format!(
+            "version = 1\n\n[packages]\n{name} = {{ git = \"{}\" }}\n",
+            remote.display()
+        ),
+    )
+    .unwrap();
+}
+
+/// Makes the source entry of the locked version of `package` in the cache.
+fn download(setup: &Setup, lock: &LockFile, package: &str) {
+    let repository = repository(lock, package);
+    let Reference::Version { tag, .. } = &repository.reference else {
+        panic!("{package} has no version");
+    };
+    let git = Git::new(&setup.output);
+    let cache = Cache::open(&setup.dir.path().join("cache"), &setup.output).unwrap();
+    cache
+        .download_tag(
+            &git,
+            &repository.git,
+            tag,
+            &repository.commit,
+            &name(package),
+            &setup.output,
+        )
+        .unwrap();
+}
+
+/// A copy of the bare repository `remote` at `to`, as when a repository
+/// moves.
+fn copy_remote(setup: &Setup, remote: &Path, to: &str) -> PathBuf {
+    let copy = setup.dir.path().join(to);
+    run_git(
+        git_command()
+            .arg("clone")
+            .arg("--bare")
+            .arg(remote)
+            .arg(&copy),
+    )
+    .unwrap();
+    run_git(git_command().arg("--git-dir").arg(&copy).args([
+        "config",
+        "uploadpack.allowFilter",
+        "true",
+    ]))
+    .unwrap();
+    copy
+}
+
+#[test]
+fn a_build_with_every_version_in_the_cache_does_not_read_the_index() {
+    let setup = Setup::new();
+    let fft = remote(&setup.dir, "fft");
+    release(&setup.dir, &fft, "fft", "1.0.0", &[]);
+    write_index(&setup, "fft", &fft);
+    let project = ["fft = \"1\"".to_string()];
+    let first = setup.lock(&project, false).unwrap();
+    assert_eq!(repository(&first, "fft").source, Source::Index);
+    download(&setup, &first, "fft");
+    setup.messages();
+
+    // Reading the index would now fail.
+    std::fs::remove_file(setup.dir.join("index.toml")).unwrap();
+    assert_eq!(setup.lock(&project, false).unwrap(), first);
+    assert_eq!(setup.lock(&project, true).unwrap(), first);
+    assert_eq!(setup.messages(), "");
+}
+
+#[test]
+fn a_new_url_in_the_index_is_written_to_the_lock_file_when_the_locked_tag_fits() {
+    let setup = Setup::new();
+    let fft = remote(&setup.dir, "fft");
+    release(&setup.dir, &fft, "fft", "1.0.0", &[]);
+    write_index(&setup, "fft", &fft);
+    let project = ["fft = \"1\"".to_string()];
+    let first = setup.lock(&project, false).unwrap();
+    let text = setup.lock_text();
+    setup.messages();
+
+    // The repository moves, and gets a new version.
+    let moved = copy_remote(&setup, &fft, "moved-fft");
+    release(&setup.dir, &moved, "fft", "1.1.0", &[]);
+    write_index(&setup, "fft", &moved);
+
+    // `--locked` does not allow writing the new URL.
+    let error = setup.lock(&project, true).unwrap_err();
+    assert!(
+        matches!(error, ResolutionError::NewUrlLocked { .. }),
+        "{error:?}"
+    );
+    assert_eq!(
+        error.to_string(),
+        "the index gives a new URL for fft, and --locked does not allow writing it"
+    );
+    assert_eq!(
+        error.details(),
+        [
+            format!("KnapSaC.lock:  {}", fft.display()),
+            format!("the index:     {}", moved.display()),
+            "Run `knapsac update fft` to use the new URL.".to_string(),
+        ]
+    );
+    assert_eq!(setup.lock_text(), text);
+
+    // Without it, the locked version is kept at the new URL.
+    let lock = setup.lock(&project, false).unwrap();
+    let locked = repository(&lock, "fft");
+    assert_eq!(locked.git.as_str(), moved.to_str().unwrap());
+    assert_eq!(locked.source, Source::Index);
+    assert_eq!(locked.commit, repository(&first, "fft").commit);
+    assert_eq!(locked_version(&lock, "fft"), "1.0.0");
+    assert_eq!(
+        setup.messages(),
+        format!("Moving fft {} -> {}\n", fft.display(), moved.display())
+    );
+    assert_eq!(LockFile::read(&setup.lock_path()).unwrap(), Some(lock));
+}
+
+#[test]
+fn update_with_the_name_writes_the_new_url_of_the_index() {
+    let setup = Setup::new();
+    let fft = remote(&setup.dir, "fft");
+    release(&setup.dir, &fft, "fft", "1.0.0", &[]);
+    write_index(&setup, "fft", &fft);
+    let project = ["fft = \"1\"".to_string()];
+    let first = setup.lock(&project, false).unwrap();
+    setup.messages();
+    let moved = copy_remote(&setup, &fft, "moved-fft");
+    write_index(&setup, "fft", &moved);
+    let error = setup.lock(&project, true).unwrap_err();
+    assert!(
+        error
+            .details()
+            .contains(&"Run `knapsac update fft` to use the new URL."),
+        "{error:?}"
+    );
+
+    let lock = setup.update(&project, &["fft"]).unwrap();
+    assert_eq!(
+        repository(&lock, "fft").git.as_str(),
+        moved.to_str().unwrap()
+    );
+    assert_eq!(
+        repository(&lock, "fft").commit,
+        repository(&first, "fft").commit
+    );
+    assert_eq!(
+        setup.messages(),
+        format!("Moving fft {} -> {}\n", fft.display(), moved.display())
+    );
+    assert_eq!(setup.lock(&project, true).unwrap(), lock);
+}
+
+#[test]
+fn a_new_url_in_the_index_whose_locked_tag_moved_is_the_error_of_a_moved_tag() {
+    let setup = Setup::new();
+    let fft = remote(&setup.dir, "fft");
+    release(&setup.dir, &fft, "fft", "1.0.0", &[]);
+    write_index(&setup, "fft", &fft);
+    let project = ["fft = \"1\"".to_string()];
+    let first = setup.lock(&project, false).unwrap();
+    let text = setup.lock_text();
+
+    // At the new URL, the tag points to another commit.
+    let moved = copy_remote(&setup, &fft, "moved-fft");
+    setup
+        .dir
+        .new_commit(&moved, &[("KnapSaC.toml", &toml("fft", &[]))]);
+    remove_tag(&moved, "v1.0.0");
+    setup.dir.tag(&moved, "v1.0.0", false);
+    write_index(&setup, "fft", &moved);
+
+    let error = setup.lock(&project, false).unwrap_err();
+    let ResolutionError::Cache(CacheError::MovedTag { expected, found }) = &error else {
+        panic!("not a moved tag: {error:?}");
+    };
+    assert_eq!(expected.commit, repository(&first, "fft").commit);
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "the tag `v1.0.0` of {} points to {found} instead of {}; `knapsac update fft` accepts the new commit",
+            moved.display(),
+            expected.commit
+        )
+    );
+    assert_eq!(setup.lock_text(), text);
+}
+
+#[test]
+fn a_locked_package_that_the_index_no_longer_lists_is_an_error_when_the_index_is_read() {
+    let setup = Setup::new();
+    let fft = remote(&setup.dir, "fft");
+    release(&setup.dir, &fft, "fft", "1.0.0", &[]);
+    write_index(&setup, "fft", &fft);
+    let project = ["fft = \"1\"".to_string()];
+    setup.lock(&project, false).unwrap();
+    std::fs::write(setup.dir.join("index.toml"), "version = 1\n\n[packages]\n").unwrap();
+    let error = setup.lock(&project, false).unwrap_err();
+    assert!(
+        matches!(error, ResolutionError::NotInIndex { .. }),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn a_package_no_longer_declared_from_the_index_does_not_fit() {
+    let setup = Setup::new();
+    let fft = remote(&setup.dir, "fft");
+    release(&setup.dir, &fft, "fft", "1.0.0", &[]);
+    write_index(&setup, "fft", &fft);
+    let first = setup.lock(&["fft = \"1\"".to_string()], false).unwrap();
+    let project = [requires("fft", &fft, "1")];
+    assert_locked_does_not_fit(
+        setup.lock(&project, true),
+        "fft 1.0.0 is from the index in KnapSaC.lock, but no package declares it from the index",
+    );
+    let lock = setup.lock(&project, false).unwrap();
+    assert_eq!(repository(&lock, "fft").source, Source::Git);
+    assert_eq!(
+        repository(&lock, "fft").commit,
+        repository(&first, "fft").commit
     );
 }

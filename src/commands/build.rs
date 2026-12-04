@@ -36,7 +36,7 @@ pub struct BuildRequest<'a> {
     /// The location of the central cache.
     pub cache_root: &'a Path,
     /// The package index, which is only read if versions are chosen for a
-    /// package from it.
+    /// package from it, or if the locked version of one is not in the cache.
     pub index: &'a PackageIndex,
     /// The `sac2c` to run.
     pub sac2c: &'a Sac2c,

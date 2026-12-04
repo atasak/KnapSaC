@@ -247,6 +247,63 @@ Refused command: `sed -i … Cargo.toml && sed -n … && ls …` (a compound
 command, refused for approval); the same edit to `Cargo.toml` was made with
 the Edit tool, which the work instructions prescribe for files anyway.
 
+### 16I2: Dependencies from the index
+
+- **Choosing versions** (`resolution/choice.rs`): a dependency from the index
+  reads the index, and becomes the Git package (with versions) at the URL that
+  the index gives, so a Git dependency on the same normalized URL is the same
+  `PackageId`. The temporary `IndexNotSupported` of 16I1 is gone. A name that
+  the index does not list is the new `ResolutionError::NotInIndex`, with the
+  design's message; the depending package is described as in other errors
+  (`matrix`, or `solvers 1.0.0`), and the hint writes the requirement as in
+  `KnapSaC.toml` (`^0.3` as `0.3`). `Repositories` has `index_location`, and
+  `PackageIndex` has `location_text`.
+- **Two sources:** a package declared from the index is described as
+  `from the index (<url>)`, as in the design's first example of *Another
+  source*.
+- **Decision, a gap in the design:** which `source` a package gets when one
+  package declares it from the index and another with `git` on the same URL.
+  I chose `"index"` (if any declaration in the result is from the index, where
+  the project decides), because the index then decides where it is, and added
+  this sentence to the `source` row of the table in
+  `versions-and-lock-file.md`. The lock file check accordingly accepts a Git
+  declaration for a locked `"index"` package on the same URL, and does not fit
+  when a locked `"index"` package is no longer declared from the index
+  (`fft 1.0.0 is from the index in KnapSaC.lock, but no package declares it
+  from the index`, my wording).
+- **A moved repository:** a locked package from the index is kept
+  (`locked_repository`) also when the index gives another URL, so its locked
+  tag is checked at the new URL (the moved-tag error if it moved), and the
+  lock file gets the new URL. `print_changes` prints `Moving fft <old> ->
+  <new>` for a package from the index whose URL changed, followed by an
+  `Updating` line only if the version or commit changed too.
+- **Decision: when the lock file check reads the index.** Only for a locked
+  package from the index whose source entry (not only its manifest entry) is
+  not in the cache, because only then does the command contact its remote
+  (the build downloads it in `check_modules`). A different URL then does not
+  fit (`the index gives a new URL for fft: <new> instead of <old>`, my
+  wording), and with `--locked` is the new `ResolutionError::NewUrlLocked`
+  with the design's message. A name the index no longer lists is
+  `NotInIndex` there too.
+- **Tests:** in `choice_test.rs`, `a_dependency_from_the_index_is_an_error`
+  is replaced (the error no longer exists) by four tests: not listed, found at
+  the index's URL, one source with a Git dependency on that URL, and two
+  sources with another URL. In `locking_test.rs`, `Setup` reads a fresh
+  index from `index.toml` for each command instead of `no_index()`, and six
+  new tests: no index read with the version in the cache, a new URL with
+  `Moving` and the `--locked` error, `knapsac update fft` writing it, a moved
+  tag at the new URL, a package no longer listed, and one no longer declared
+  from the index. In `tests/update.rs`,
+  `the_location_of_the_index_is_only_an_error_for_a_command_that_needs_the_index`
+  now expects the error for a package that is not in the index, and then a
+  lock file with `fft` from the index.
+- **What to check:** the `source` decision and the sentence in the design,
+  when the index is read, and the two wordings marked as mine.
+
+No command was refused. Against the work instructions, several commands were
+compound (`cd <repo> && …`), and several multi-part edits were made with
+Python scripts or `sed -i` instead of the Edit tool; the diff was checked.
+
 ## Review findings
 
 Findings from the current design check or full review.
