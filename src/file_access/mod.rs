@@ -424,6 +424,103 @@ pub fn remove_dir_all(path: &Path) -> Result<(), FileAccessError> {
     fs::remove_dir_all(path).map_err(io_error("remove the directory", path))
 }
 
+/// Removes the write permission of a file or directory, for the owner, the
+/// group and others, after the check. A symbolic link is left as it is: the
+/// system does not use its own permissions, and changing them would change
+/// those of its target.
+pub fn remove_write_permission(path: &Path) -> Result<(), FileAccessError> {
+    check_path(path)?;
+    remove_write_permission_unchecked(path)
+}
+
+/// Removes the write permission of every file and directory in the directory
+/// `dir`, at any depth, as [`remove_write_permission`] does, but not of `dir`
+/// itself. Only `dir` is checked, as in [`remove_dir_all`], and symbolic
+/// links inside it are neither followed nor changed.
+pub fn remove_write_permission_inside(dir: &Path) -> Result<(), FileAccessError> {
+    check_path(dir)?;
+    walk_without_links(dir, &mut |path, file_type| {
+        if file_type.is_symlink() {
+            Ok(())
+        } else {
+            remove_write_permission_unchecked(path)
+        }
+    })
+}
+
+/// Gives the owner write permission on the directory `dir`, and on every
+/// directory in it at any depth, so that it can be removed. Only `dir` is
+/// checked, as in [`remove_dir_all`], and symbolic links inside it are
+/// neither followed nor changed. Files keep their permissions.
+pub fn add_owner_write_permission_to_dirs(dir: &Path) -> Result<(), FileAccessError> {
+    check_path(dir)?;
+    add_owner_write_permission_unchecked(dir)?;
+    walk_without_links(dir, &mut |path, file_type| {
+        if file_type.is_dir() {
+            add_owner_write_permission_unchecked(path)
+        } else {
+            Ok(())
+        }
+    })
+}
+
+/// Gives the owner write permission on a directory, after the check, but not
+/// on what is in it. A symbolic link is left as it is.
+pub fn add_owner_write_permission(dir: &Path) -> Result<(), FileAccessError> {
+    check_path(dir)?;
+    add_owner_write_permission_unchecked(dir)
+}
+
+fn remove_write_permission_unchecked(path: &Path) -> Result<(), FileAccessError> {
+    const OPERATION: &str = "remove the write permission of";
+    let metadata = fs::symlink_metadata(path).map_err(io_error(OPERATION, path))?;
+    if metadata.file_type().is_symlink() {
+        return Ok(());
+    }
+    let mut permissions = metadata.permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(path, permissions).map_err(io_error(OPERATION, path))
+}
+
+fn add_owner_write_permission_unchecked(path: &Path) -> Result<(), FileAccessError> {
+    const OPERATION: &str = "give the owner write permission on";
+    let metadata = fs::symlink_metadata(path).map_err(io_error(OPERATION, path))?;
+    if metadata.file_type().is_symlink() {
+        return Ok(());
+    }
+    let mut permissions = metadata.permissions();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        permissions.set_mode(permissions.mode() | 0o200);
+    }
+    #[cfg(not(unix))]
+    permissions.set_readonly(false);
+    fs::set_permissions(path, permissions).map_err(io_error(OPERATION, path))
+}
+
+/// Calls `visit` for each path in the directory `dir` at any depth, with its
+/// type without following a symbolic link, and goes into each directory
+/// after `visit` returns. Links are not followed.
+fn walk_without_links(
+    dir: &Path,
+    visit: &mut impl FnMut(&Path, fs::FileType) -> Result<(), FileAccessError>,
+) -> Result<(), FileAccessError> {
+    let entries = fs::read_dir(dir).map_err(io_error("list the directory", dir))?;
+    for entry in entries {
+        let entry = entry.map_err(io_error("list the directory", dir))?;
+        let path = entry.path();
+        let file_type = entry
+            .file_type()
+            .map_err(io_error("read the metadata of", &path))?;
+        visit(&path, file_type)?;
+        if file_type.is_dir() {
+            walk_without_links(&path, visit)?;
+        }
+    }
+    Ok(())
+}
+
 /// Renames a file or directory, like [`std::fs::rename`], after checking both
 /// paths.
 pub fn rename(from: &Path, to: &Path) -> Result<(), FileAccessError> {

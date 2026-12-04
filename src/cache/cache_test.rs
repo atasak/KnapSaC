@@ -1,5 +1,6 @@
 use std::ffi::OsStr;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{self, BufRead, BufReader, Read};
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant, SystemTime};
@@ -583,4 +584,90 @@ fn the_default_location_follows_the_platform() {
         );
     }
     assert_eq!(default_location(None, None), None);
+}
+
+/// The permissions of a path, without following a symbolic link.
+fn mode(path: &Path) -> u32 {
+    fs::symlink_metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+#[test]
+fn no_file_or_directory_of_a_new_source_entry_can_be_written() {
+    let dir = TestDir::new();
+    let cache = open(&dir);
+    // A directory outside the entry, which a link in it points to.
+    let outside = dir.dir("outside");
+    fs::set_permissions(&outside, fs::Permissions::from_mode(0o775)).unwrap();
+    let path = cache
+        .make_entry(&source_entry(), "makes it", &no_output(), |tmp| {
+            file_access::create_dir_all(&tmp.entry.join("src/sub"))?;
+            file_access::write(&tmp.entry.join("KnapSaC.toml"), "[package]\n")?;
+            file_access::write(&tmp.entry.join("src/sub/fft.sac"), "module fft;\n")?;
+            symlink(&outside, tmp.entry.join("src/outside")).unwrap();
+            Ok::<(), CacheError>(())
+        })
+        .unwrap();
+    for relative in ["", "src", "src/sub", "KnapSaC.toml", "src/sub/fft.sac"] {
+        let path = path.join(relative);
+        assert_eq!(mode(&path) & 0o222, 0, "{} is writable", path.display());
+    }
+    for file in ["KnapSaC.toml", "src/sub/fft.sac"] {
+        let error = fs::write(path.join(file), "changed").unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied, "{file}");
+    }
+    for new in ["new", "src/new", "src/sub/new"] {
+        let error = fs::write(path.join(new), "new").unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied, "{new}");
+        let error = fs::create_dir(path.join(new)).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied, "{new}");
+    }
+    // The link is not followed.
+    assert_eq!(mode(&outside), 0o775);
+    // Other entries stay writable.
+    let build = make_dir(&cache, &build_entry(), "built").unwrap();
+    assert_eq!(mode(&build) & 0o200, 0o200);
+    assert_eq!(mode(&build.join("file")) & 0o200, 0o200);
+}
+
+/// Makes `path` and everything in it read-only, as a source entry.
+fn make_read_only(path: &Path) {
+    file_access::remove_write_permission_inside(path).unwrap();
+    file_access::remove_write_permission(path).unwrap();
+}
+
+#[test]
+fn a_leftover_read_only_entry_in_tmp_is_removed_before_the_entry_is_made() {
+    let dir = TestDir::new();
+    let cache = open(&dir);
+    let entry = source_entry();
+    let tmp = cache.tmp_paths(&entry);
+    fs::create_dir_all(tmp.entry.join("half/sub")).unwrap();
+    fs::write(tmp.entry.join("half/sub/file"), "old").unwrap();
+    make_read_only(&tmp.entry);
+    let path = make_dir(&cache, &entry, "new").unwrap();
+    assert_eq!(fs::read_dir(&path).unwrap().count(), 1);
+    assert_eq!(fs::read_to_string(path.join("file")).unwrap(), "new");
+    assert!(!exists(&tmp.entry));
+}
+
+#[test]
+fn a_failed_make_with_read_only_directories_leaves_nothing_in_tmp() {
+    let dir = TestDir::new();
+    let cache = open(&dir);
+    let entry = source_entry();
+    let tmp = cache.tmp_paths(&entry);
+    cache
+        .make_entry(&entry, "makes it", &no_output(), |paths| {
+            file_access::create_dir_all(&paths.entry.join("sub"))?;
+            file_access::write(&paths.entry.join("sub/file"), "half")?;
+            file_access::create_dir_all(&paths.git.join("objects"))?;
+            file_access::write(&paths.git.join("objects/pack"), "half")?;
+            make_read_only(&paths.entry);
+            make_read_only(&paths.git);
+            file_access::read(&paths.entry.join("missing"))?;
+            Ok::<(), CacheError>(())
+        })
+        .unwrap_err();
+    assert!(!exists(&cache.entry_path(&entry)));
+    assert!(!exists(&tmp.entry) && !exists(&tmp.git) && !exists(&tmp.cwd));
 }

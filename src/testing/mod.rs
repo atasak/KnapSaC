@@ -327,7 +327,9 @@ impl Default for TestDir {
 
 impl Drop for TestDir {
     fn drop(&mut self) {
-        // Only the directory that `new` created is removed.
+        // Only the directory that `new` created is removed. Source entries in
+        // a cache in it are read-only.
+        let _ = file_access::add_owner_write_permission_to_dirs(&self.path);
         let _ = fs::remove_dir_all(&self.path);
         file_access::remove_test_dir(&self.path);
     }

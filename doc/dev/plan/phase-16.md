@@ -231,7 +231,7 @@ it, and describes what a package needs from KnapSaC for it.
   commit; that it gives the moved-tag error when the tag does not; and that
   `--locked` fails on a new URL with the design's error, which suggests
   `knapsac update <name>`, and that this command then writes the new URL.
-- [ ] 16I3: **Read-only source entries** (16D3). Remove the write permission
+- [x] 16I3: **Read-only source entries** (16D3). Remove the write permission
   of every file and directory of a source entry when it is made, of its
   directory just after the rename, as *Making an entry* in
   `central-cache.md` says. Give the owner write permission on the directories

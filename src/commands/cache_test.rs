@@ -66,10 +66,17 @@ fn fill(dir: &TestDir) -> (SystemTime, SystemTime) {
             .make_entry(&entry, "makes it", &no_output(), |tmp| {
                 file_access::create_dir(&tmp.entry)?;
                 file_access::write(&tmp.entry.join("file"), &contents)?;
+                if entry == source() {
+                    // A read-only directory that is not empty.
+                    file_access::create_dir(&tmp.entry.join("sub"))?;
+                    file_access::write(&tmp.entry.join("sub/empty"), "")?;
+                }
                 Ok::<(), CacheError>(())
             })
             .unwrap();
     }
+    let sub = root(dir).join(source().path()).join("sub");
+    assert!(read_only(&sub) && read_only(&sub.join("empty")));
     let used = now - 30 * DAY;
     let compiled = now - 5 * DAY;
     set_modified(&cache.use_path(&source(), Use::Used), used);
@@ -126,6 +133,11 @@ fn names(dir: &Path) -> Vec<String> {
 
 fn exists(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok()
+}
+
+fn read_only(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    fs::symlink_metadata(path).unwrap().permissions().mode() & 0o222 == 0
 }
 
 #[test]

@@ -180,6 +180,75 @@ fn a_missing_tag_is_an_error_and_leaves_nothing() {
     assert_nothing_left(&cache, &remote, &head);
 }
 
+/// Whether anyone may write `path`, without following a symbolic link.
+fn writable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    file_access::symlink_metadata(path)
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o222
+        != 0
+}
+
+#[test]
+fn a_downloaded_source_entry_is_read_only() {
+    let dir = TestDir::new();
+    let remote = dir.bare_remote(
+        "remote",
+        &[
+            ("KnapSaC.toml", "[package]\n"),
+            ("src/fft.sac", "module fft;\n"),
+        ],
+    );
+    dir.tag(&remote, "v1.0.0", false);
+    let head = rev_parse(&remote, "HEAD");
+    let output = no_output();
+    let cache = open(&dir);
+    let path = cache
+        .download_tag(
+            &Git::new(&output),
+            &url(&remote),
+            &tag("v1.0.0"),
+            &head,
+            &package(),
+            &output,
+        )
+        .unwrap();
+    for relative in ["", "KnapSaC.toml", "src", "src/fft.sac"] {
+        assert!(!writable(&path.join(relative)), "{relative}");
+    }
+}
+
+#[test]
+fn a_failed_download_after_a_read_only_leftover_leaves_nothing_in_tmp() {
+    let dir = TestDir::new();
+    let remote = dir.bare_remote("remote", &[("README", "A package\n")]);
+    dir.tag(&remote, "v1.0.0", false);
+    let head = rev_parse(&remote, "HEAD");
+    let output = no_output();
+    let cache = open(&dir);
+    let entry = Entry::source(&RepoKey::new(&url(&remote)), &head);
+    // As a process that was interrupted just before the rename leaves it.
+    let leftover = cache.tmp_paths(&entry).entry;
+    file_access::create_dir_all(&leftover.join("src")).unwrap();
+    file_access::write(&leftover.join("src/fft.sac"), "module fft;\n").unwrap();
+    file_access::remove_write_permission_inside(&leftover).unwrap();
+    let result = cache.download_tag(
+        &Git::new(&output),
+        &url(&remote),
+        &tag("v1.1.0"),
+        &head,
+        &package(),
+        &output,
+    );
+    assert!(
+        matches!(result, Err(CacheError::MissingTag { .. })),
+        "{result:?}"
+    );
+    assert_nothing_left(&cache, &remote, &head);
+}
+
 #[test]
 fn a_moved_tag_is_an_error_and_leaves_nothing() {
     let dir = TestDir::new();

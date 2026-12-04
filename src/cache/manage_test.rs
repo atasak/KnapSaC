@@ -304,7 +304,9 @@ fn removing_also_removes_use_files_of_missing_entries() {
     let cache = Cache::open(&root(&dir), &no_output()).unwrap();
     make(&cache, &source(OLD), &[("file", "")]);
     let used = cache.use_path(&source(OLD), Use::Used);
-    // As an interrupted removal leaves them.
+    // As an interrupted removal leaves them, which first gives the read-only
+    // source entry write permission back.
+    file_access::add_owner_write_permission(&cache.entry_path(&source(OLD))).unwrap();
     file_access::rename(
         &cache.entry_path(&source(OLD)),
         &root(&dir).join("tmp/gone"),
@@ -346,5 +348,46 @@ fn opening_for_removal_waits_for_a_process_that_uses_the_cache() {
     assert_eq!(
         buffer.text(),
         "Waiting for another KnapSaC process that uses the cache\n"
+    );
+}
+
+#[test]
+fn giving_write_permission_back_does_not_follow_a_symbolic_link_out_of_the_entry() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let mode = |path: &Path| fs::symlink_metadata(path).unwrap().permissions().mode() & 0o777;
+    let dir = TestDir::new();
+    let outside = dir.dir("outside");
+    fs::create_dir(outside.join("inner")).unwrap();
+    fs::write(outside.join("inner/file"), "kept").unwrap();
+    for path in [outside.join("inner"), outside.clone()] {
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o555)).unwrap();
+    }
+    let cache = Cache::open(&root(&dir), &no_output()).unwrap();
+    let path = make(&cache, &source(OLD), &[("sub/file", "")]);
+    assert_eq!(mode(&path.join("sub")) & 0o222, 0);
+    drop(cache);
+    // Links that were in the entry before it was made read-only, and in a
+    // leftover in `tmp/`.
+    file_access::add_owner_write_permission(&path).unwrap();
+    file_access::add_owner_write_permission(&path.join("sub")).unwrap();
+    symlink(&outside, path.join("outside")).unwrap();
+    symlink(outside.join("inner"), path.join("sub/inner")).unwrap();
+    file_access::remove_write_permission(&path.join("sub")).unwrap();
+    file_access::remove_write_permission(&path).unwrap();
+    let leftover = root(&dir).join("tmp/src/leftover");
+    file_access::create_dir_all(&leftover).unwrap();
+    symlink(&outside, leftover.join("outside")).unwrap();
+    file_access::remove_write_permission(&leftover).unwrap();
+
+    let cache = for_removal(&dir);
+    let entries = cache.entries().unwrap();
+    cache.remove(&entries).unwrap();
+    assert!(!exists(&path));
+    assert!(!exists(&root(&dir).join("tmp")));
+    assert_eq!(mode(&outside), 0o555);
+    assert_eq!(mode(&outside.join("inner")), 0o555);
+    assert_eq!(
+        fs::read_to_string(outside.join("inner/file")).unwrap(),
+        "kept"
     );
 }

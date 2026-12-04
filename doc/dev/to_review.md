@@ -304,6 +304,62 @@ No command was refused. Against the work instructions, several commands were
 compound (`cd <repo> && …`), and several multi-part edits were made with
 Python scripts or `sed -i` instead of the Edit tool; the diff was checked.
 
+### 16I3: Read-only source entries
+
+All of the *Done when* is met. What changed:
+
+- **`file_access`:** four new functions, `remove_write_permission` (one
+  path), `remove_write_permission_inside` (everything in a directory, not the
+  directory), `add_owner_write_permission` (one path) and
+  `add_owner_write_permission_to_dirs` (a directory and every directory in
+  it). Removing uses `Permissions::set_readonly(true)`, so all three write
+  bits; giving back adds only `0o200`. A symbolic link is never changed or
+  followed. The two recursive ones check only the top path and walk with
+  `std::fs`, as `remove_dir_all` does, so a link inside to a path outside the
+  test directories does not stop them.
+- **Making an entry** (`Cache::complete`): for a source entry, everything in
+  `tmp/<entry>` is made read-only after the use files are created, then the
+  rename, then the entry's directory. The cache's `remove`, used in step 4,
+  after a failure and by `knapsac cache clean`, first calls
+  `add_owner_write_permission_to_dirs`. `Cache::remove` (`manage.rs`) gives a
+  source entry's directory write permission back before renaming it into
+  `tmp/`.
+- **`TestDir`'s drop** gives the owner write permission on its directories
+  before removing it, since tests now leave read-only source entries.
+
+Decisions to check:
+
+- **A missing `tmp/<entry>`** is not made read-only, so that the rename still
+  reports it (the existing test
+  `a_make_that_leaves_no_entry_in_tmp_is_an_error`).
+- **If removing the write permission of the renamed directory fails,** the
+  error is reported, but the entry stays, writable. Nothing else is left.
+- **Other file types** than links (a FIFO, a device) are made read-only like
+  files; Git does not check them out.
+
+Tests: new `no_file_or_directory_of_a_new_source_entry_can_be_written`,
+`a_leftover_read_only_entry_in_tmp_is_removed_before_the_entry_is_made` and
+`a_failed_make_with_read_only_directories_leaves_nothing_in_tmp`
+(`cache_test.rs`); `a_downloaded_source_entry_is_read_only` and
+`a_failed_download_after_a_read_only_leftover_leaves_nothing_in_tmp`
+(`download_test.rs`);
+`giving_write_permission_back_does_not_follow_a_symbolic_link_out_of_the_entry`
+(`manage_test.rs`, links in the entry and in a leftover in `tmp/` to
+read-only directories outside). Changed: `fill` in `commands/cache_test.rs`
+gives the source entry a read-only `sub/empty` and checks it, so the clean
+tests for `--all` and `--unused-days` remove a read-only entry (sizes
+unchanged); `removing_also_removes_use_files_of_missing_entries`
+(`manage_test.rs`) gives the entry write permission back before it renames
+it by hand, as a real removal does.
+
+Flaky test, seen again once in a full `cargo test`:
+`the_options_go_only_to_the_unit_s_call` (`tests/debug.rs:436`). It passed
+alone and in the next full run. Probably `!call.contains("-b")` matches a
+random part of a temporary path in a call; not this step's.
+
+No command was refused. One test was appended to `manage_test.rs` with a
+heredoc instead of the Edit tool.
+
 ## Review findings
 
 Findings from the current design check or full review.

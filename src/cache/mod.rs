@@ -690,11 +690,16 @@ impl Cache {
     ///    other two paths.
     /// 6. `tmp/<entry>.git` and `tmp/<entry>.cwd` are removed, the files that
     ///    record the entry's use are created, and `tmp/<entry>` is renamed to
-    ///    the entry.
+    ///    the entry. A source entry is made read-only: everything in it
+    ///    before the rename, and its directory after it.
     ///
+    /// Removing a path in `tmp/` first gives the owner write permission on
+    /// each directory in it, because it may be a read-only source entry.
     /// If `make` or a later part fails, the three paths in `tmp/` are
-    /// removed, and no entry is left. `activity` says what the process that
-    /// holds the lock does, such as `downloads numerics 3147391d…`.
+    /// removed, and no entry is left, unless only the write permission of
+    /// the renamed entry's directory could not be removed. `activity` says
+    /// what the process that holds the lock does, such as `downloads
+    /// numerics 3147391d…`.
     pub fn make_entry<E: From<CacheError>>(
         &self,
         entry: &Entry,
@@ -745,12 +750,25 @@ impl Cache {
         for use_file in &uses {
             file_access::touch(use_file)?;
         }
-        file_access::rename(&tmp.entry, path).map_err(|error| {
+        let remove_uses = |error: FileAccessError| -> CacheError {
             for use_file in &uses {
                 let _ = file_access::remove_file(use_file);
             }
             error.into()
-        })
+        };
+        // A missing `tmp/<entry>` is left to the rename to report.
+        let read_only = entry.kind == Some(EntryKind::Source)
+            && metadata_if_exists(&tmp.entry)?.is_some_and(|metadata| metadata.is_dir());
+        if read_only {
+            // The directory itself stays writable until the rename, which
+            // needs it on Linux to change its `..`.
+            file_access::remove_write_permission_inside(&tmp.entry).map_err(remove_uses)?;
+        }
+        file_access::rename(&tmp.entry, path).map_err(remove_uses)?;
+        if read_only {
+            file_access::remove_write_permission(path)?;
+        }
+        Ok(())
     }
 
     /// Checks the cache's `version`, and writes it first if it is missing.
@@ -918,10 +936,16 @@ fn none_if_missing(
     }
 }
 
-/// Removes a file or a directory with its contents, if it exists.
+/// Removes a file or a directory with its contents, if it exists. The owner
+/// first gets write permission on each directory in it, without following
+/// symbolic links, because it may be a read-only source entry (see "Making an
+/// entry" in `doc/design/central-cache.md`).
 fn remove(path: &Path) -> Result<(), CacheError> {
     match metadata_if_exists(path)? {
-        Some(metadata) if metadata.is_dir() => Ok(file_access::remove_dir_all(path)?),
+        Some(metadata) if metadata.is_dir() => {
+            file_access::add_owner_write_permission_to_dirs(path)?;
+            Ok(file_access::remove_dir_all(path)?)
+        }
         Some(_) => Ok(file_access::remove_file(path)?),
         None => Ok(()),
     }

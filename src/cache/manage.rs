@@ -173,7 +173,9 @@ impl Cache {
     ///
     /// 1. Everything in `tmp/` is removed.
     /// 2. Each entry is renamed into `tmp/`, the files that record its use
-    ///    are removed, and then the entry in `tmp/`.
+    ///    are removed, and then the entry in `tmp/`. A source entry is
+    ///    read-only, so its directory gets write permission back before the
+    ///    rename, and every directory in it before it is deleted.
     /// 3. Files that record the use of an entry that does not exist are
     ///    removed, which an interrupted removal leaves.
     /// 4. `tmp/` and everything in `locks/` are removed, and so are the
@@ -203,6 +205,11 @@ impl Cache {
             let path = self.root.join(&entry.path);
             let in_tmp = tmp.join(&entry.path);
             create_parent(&in_tmp)?;
+            if entry.kind == EntryKind::Source {
+                // A source entry is read-only, and on Linux moving a
+                // directory needs write permission on it.
+                file_access::add_owner_write_permission(&path)?;
+            }
             file_access::rename(&path, &in_tmp)?;
             for use_kind in entry.kind.uses() {
                 remove(&self.root.join(with_suffix(&entry.path, use_kind.suffix())))?;
