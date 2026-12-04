@@ -359,13 +359,14 @@ be built differently per target. For target `cuda`, the C compiler is `nvcc`.
 
 ### What a package needs from KnapSaC
 
-A package with C code needs these from KnapSaC, which
-[build scripts and C code](../dev/plan/phase-20.md) designs:
+A package with C code needs these from KnapSaC. The first three are designed
+under [C files](building-and-running.md#c-files), and the rest in
+[build scripts and C code](../dev/plan/phase-20.md):
 
 - **Its objects, built before its modules,** for the same target and options,
   where `linkobj` finds them. `sac2c` runs in an
-  [empty directory](building-and-running.md#the-working-directory), so the
-  current directory supplies nothing, and the directory of `-o` comes next.
+  [empty directory](building-and-running.md#the-working-directory), the first
+  place where it looks, so KnapSaC puts them there.
 - **Its C files compiled with `sac2c -t <target> -cc`,** so that they get the
   target's flags, `sacinterface.h` and `SAC_INT`.
 - **The directories of its headers, passed with `-Xp -I<absolute dir>`** to the

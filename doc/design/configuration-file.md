@@ -164,6 +164,9 @@ dirs = ["src/linalg", "src/solvers", "contrib/Blas.sac"]
   [clashes](versions-and-lock-file.md#a-module-in-two-packages).
 - **A file in the set that is not a module is an error**, which
   the build reports when `sac2c` makes no tree for it.
+- **C files are not declared.** KnapSaC compiles the C file of each object that
+  a module's `#pragma linkobj` names (see
+  [C files](building-and-running.md#c-files)).
 - **Symbolic links are not followed.** A symbolic link, or any other file that
   is not a regular file or a directory, in one of the library's directories is an error
   that names it. So is an entry of `dirs` or an executable's `main` that is a

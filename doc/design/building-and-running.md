@@ -23,7 +23,8 @@ built modules to `sac2c` with `-T` and `-L`. How `sac2c` uses these is on
 5. **Check the graph:** modules that are missing or not declared, cycles, and
    [conflicts](versions-and-lock-file.md#conflicts) between module names.
 6. **Build the modules that are missing**, in the cache or in `target/`, in the
-   order of the graph, and then the executables.
+   order of the graph, and then the executables, each with its
+   [C files](#c-files).
 
 Every conflict and every error in steps 1 to 5 stops the command before `sac2c`
 compiles anything.
@@ -133,7 +134,7 @@ inputs, written in a fixed order:
 
 | Input | Why |
 |---|---|
-| The format of the builds, now `1` | A later KnapSaC that builds differently gets new keys. |
+| The format of the builds, now `2` | A later KnapSaC that builds differently gets new keys. |
 | The package key, the commit and the package's directory | The source code. |
 | The module's name | Each module has its own entry. |
 | The target | `-t`. |
@@ -248,8 +249,8 @@ switching a Git branch back does not rebuild anything.
 
 `fingerprints/modules/<package>/<Module>.toml` holds the fingerprint, and the
 `-M` result of the file: `identity`, the hash of the build identity that
-names a scan entry, `source`, the SHA-256 of the file's contents, and `uses`,
-the modules that the file uses. If neither the file's contents nor the build
+names a scan entry, `source`, the SHA-256 of the file's contents, `uses`,
+the modules that the file uses, and `objects`, the objects that it links. If neither the file's contents nor the build
 identity changed, KnapSaC reuses that result without calling `sac2c -M`. The
 identity counts because the result depends on the options, such as `-D`, and
 the options on the command line have no directory of their own.
@@ -270,8 +271,11 @@ sac2c -t <target> <options> -M <file>
 [only change the output](sac2c-options.md#classes-of-options), so that `-v`
 cannot add lines to the output that KnapSaC reads. From its output, it takes
 `lib<X>Tree<variant><ext>` as a use of module `X`.
-`use` and `import` both count, because both need the module's tree. The objects
-and libraries of `linkobj` and `linkwith` are left to `sac2c`.
+`use` and `import` both count, because both need the module's tree.
+`lib<X>Mod<variant><ext>` and the lines that start with `-l`, the libraries of
+`linkwith`, are skipped. Every other line is the string of a `linkobj`, which
+KnapSaC keeps as one of the file's **objects**, to find its
+[C files](#c-files).
 
 - **For a package in the cache**, the results go in a **scan entry**,
   `scan/<package-key>/<commit>/<identity>.toml`, a file with the modules that
@@ -279,7 +283,7 @@ and libraries of `linkobj` and `linkwith` are left to `sac2c`.
   [build identity](#build-keys), because the result depends on the target, the
   options and `sac2c` (see [the central cache](central-cache.md#layout)). It
   has a table for each module, named after it, with `uses`, the modules that
-  it uses. It is made for all modules of the package at
+  it uses, and `objects`, the objects that it links. It is made for all modules of the package at
   once, through `tmp/` like every other entry, and is needed to compute build
   keys even when every module is already built. `sac2c -M` reads the files in
   the package's source entry, which never changes, but runs in an
@@ -377,12 +381,14 @@ which KnapSaC creates before the call and removes after it:
   from an interrupted run is removed before the entry is made (see
   [making an entry](central-cache.md#making-an-entry));
 - `target/<target>/<profile>/work/<n>/` in the project, one for each call that runs at
-  the same time. KnapSaC empties it before each call, because an interrupted
+  the same time. KnapSaC empties it before each module or executable, because an interrupted
   build can leave files in it. [`target/build.lock`](#the-project-lock) keeps
   other processes out.
 
-`sac2c` then finds nothing in `.`, and objects of `linkobj` are found next to
-the source file.
+The calls that compile a module's or an executable's [C files](#c-files) run in
+the same directory as its own call, just before it, and leave their objects
+there. `sac2c` then finds nothing in `.` but these objects, and other objects
+of `linkobj` are found next to the source file.
 
 ### Paths
 
@@ -400,8 +406,10 @@ the source file.
 For a module `M` of a package, built in output directory `<out>`:
 
 ```text
-sac2c -t <target> <options> -o <out> -T <dir1> -L <dir1> -T <dir2> -L <dir2> … <file>
+sac2c -t <target> <options> [-Xp -I<inc> …] -o <out> -T <dir1> -L <dir1> -T <dir2> -L <dir2> … <file>
 ```
+
+`-Xp -I<inc>` comes only with [C files](#c-files).
 
 - **`<options>`** are the [options for `sac2c`](#options-for-sac2c), as given.
   The example below has none. `sac2c -M` gets them too, because `-D` changes
@@ -425,6 +433,93 @@ sac2c -t <target> <options> -o <out> -T <dir1> -L <dir1> -T <dir2> -L <dir2> …
 
 An executable is built in the same way, with `-o target/<target>/<profile>/bin/<name>`
 and its `main` file.
+
+### C files
+
+A package does not declare its C files. KnapSaC finds them from the objects of
+`#pragma linkobj` in the `-M` result of each module and executable (see
+[calling C](sac-compiler-integration.md#calling-c)), and compiles them with
+`sac2c` before the module's or executable's own call.
+
+- **An object `<path>.o` is made from `<path>.c`,** both relative to the
+  directory of the SaC file, as `sac2c` looks up the object
+  ([how `sac2c` finds objects](sac-compiler-integration.md#how-sac2c-finds-objects)).
+  `<path>` may contain directories, such as `c/twiddle.o`. Only C files that the
+  objects of a needed module or executable name are compiled, so a `linkobj`
+  inside `#ifdef SAC_TARGET_cuda` counts only for that target.
+- **For each object whose C file exists,** in the order of the `-M` result:
+
+  ```text
+  sac2c -t <target> <options> -Xp -I<inc1> -Xp -I<inc2> … -cc ccmod -o <cwd>/<path>.o <srcdir>/<path>.c
+  ```
+
+  `<cwd>` is the [working directory](#the-working-directory) of the module's
+  call, and `<srcdir>` the directory of its SaC file. KnapSaC creates the
+  directories of `<path>` in `<cwd>` first. An executable uses `ccprog`
+  instead of `ccmod`. These are the commands that compile the C that `sac2c`
+  generates for a module or a program, so the object gets the target's C
+  compiler, its flags, `sacinterface.h` and `SAC_INT`. `ccrmod`, which the
+  standard library uses, is made for `sac2c`'s runtime system.
+- **The object is found first** when `sac2c` links the module library or the
+  program, because `.` is the first place where `sac2c` looks. It is not kept:
+  the module library or the program contains it, and a program that uses the
+  module does not link it again. The `<path>.i` that `ccmod` leaves next to
+  the object goes with the working directory. `sac2c -v3` notes
+  `External object … picked from current directory`.
+- **A C file that several modules name** is compiled once for each of them,
+  because each module library contains its own copy of the object.
+- **The include directories `<inc1>`, `<inc2>`, …** are the directories of
+  the C files that KnapSaC compiles for the module or executable itself and for
+  every module that it uses, directly or indirectly: those of each module in
+  the order of the module's name, as for `-T` and `-L`, and within a module in
+  the order of their paths, each directory once. They are passed with
+  `-Xp -I<dir>` to the C files and to the module's or executable's own call,
+  after the [options](#options-for-sac2c), because `sac2c` copies a module's
+  `#pragma header` into everything that uses it
+  ([what happens to the pragmas](sac-compiler-integration.md#what-happens-to-the-pragmas)).
+  The file of a `#pragma header` written with quotes is therefore found if it
+  is next to one of the C files. `sac2c -M` does not list headers, so this is
+  the only place where KnapSaC can look for them.
+- **The build key and the fingerprint need nothing new.** The C files and
+  their headers are part of the commit in the cache, and of the
+  [other files of the package](#fingerprints-what-changed-in-target) in
+  `target/`. The C compiler and its flags are part of the output of
+  `sac2c -prsc`, and the include directories follow from the `-M` results and
+  the keys of the modules that are used.
+
+These are errors, found with the [checks of the graph](#checks), before
+anything is compiled:
+
+- **An object with neither a C file nor the object itself** next to the SaC file:
+
+  ```text
+  error: module Twiddle in package fft links twiddle.o, which is not there
+    Neither src/twiddle.c nor src/twiddle.o exists.
+    Add src/twiddle.c, or correct the #pragma linkobj in src/Twiddle.sac.
+  ```
+
+  An object that exists next to the SaC file and has no C file, such as one in
+  the package's repository, is left to `sac2c`, which finds it there. An
+  absolute path is left to `sac2c` too.
+- **An object whose path contains `..` and whose C file exists,** because the
+  object would be outside the working directory. The C file must be next to the
+  SaC file or in a directory below it.
+- **Two include directories of one module or executable that contain a file
+  with the same name ending in `.h`.** Which one the C compiler includes would
+  depend on the order, so the wrong header could be used without a message:
+
+  ```text
+  error: module Solve in package matrix gets two headers twiddle.h
+    <cache>/src/fft-8c21d07e95a3b146/a4e17c3b…/src/twiddle.h (fft)
+    /home/me/matrix/src/linalg/twiddle.h (matrix)
+    Rename one of them.
+  ```
+
+  Only the files directly in each directory count.
+
+A C file that fails to compile fails the module, as a failed call of `sac2c`
+does (see [output and failures](#output-and-failures)). C flags of the package
+itself, and an object made from several C files, need a build script.
 
 ### In parallel
 
@@ -465,8 +560,8 @@ Finished target seq in 48.1s
   compiled.** They are not part of the fingerprint, so adding `-printstart`
   compiles nothing again. To see the output for a module that is up to date,
   use [`knapsac debug`](#knapsac-debug), or `knapsac clean` first.
-- **When a call fails**, KnapSaC starts no new calls, and waits for the calls
-  that are running. It then prints the failed call, with its full command line
+- **When a call fails**, also one that compiles a [C file](#c-files), KnapSaC
+  starts no new calls, and waits for the calls that are running. It then prints the failed call, with its full command line
   and output, and stops with an error. The failed module's entry is not created
   (see [making an entry](central-cache.md#making-an-entry)), and in `target/`
   it has no fingerprint.
@@ -492,7 +587,7 @@ name = "bench"
 main = "src/bench.sac"
 
 [dependencies]
-fft = "0.3"                   # locked at 0.3.2: Fft.sac, Twiddle.sac and Plot.sac in src/
+fft = "0.3"                   # locked at 0.3.2: Fft.sac, Twiddle.sac, Plot.sac and twiddle.c in src/
 utils = { relative-path = "../utils" }   # Utils.sac in src/
 ```
 
@@ -544,17 +639,24 @@ sac2c -t seq -M <p>/src/bench.sac
 sac2c -t seq -M /home/me/utils/src/Utils.sac
 ```
 
-Then it builds the modules. `Twiddle`, in
+Then it builds the modules. `Twiddle` has `#pragma linkobj "twiddle.o"` and
+`#pragma header "twiddle.h"`, and `fft` has `twiddle.c` and `twiddle.h` in
+`src/`, so `Twiddle` is built with its [C file](#c-files), in
 `<cache>/tmp/<fft>/Twiddle/a41c09e7d2f35b80.cwd/`:
 
 ```text
-sac2c -t seq -o <cache>/tmp/<fft>/Twiddle/a41c09e7d2f35b80 <src>/Twiddle.sac
+sac2c -t seq -Xp -I<src> -cc ccmod -o <cache>/tmp/<fft>/Twiddle/a41c09e7d2f35b80.cwd/twiddle.o <src>/twiddle.c
+sac2c -t seq -Xp -I<src> -o <cache>/tmp/<fft>/Twiddle/a41c09e7d2f35b80 <src>/Twiddle.sac
 ```
+
+Every module and program that uses `Twiddle`, directly or indirectly, gets
+`-Xp -I<src>` too, so that the `twiddle.h` that `sac2c` copies into its
+generated C is found.
 
 `Fft`, in `<cache>/tmp/<fft>/Fft/6be2f0d83c1a9457.cwd/`:
 
 ```text
-sac2c -t seq -o <cache>/tmp/<fft>/Fft/6be2f0d83c1a9457
+sac2c -t seq -Xp -I<src> -o <cache>/tmp/<fft>/Fft/6be2f0d83c1a9457
       -T <cache>/<fft>/Twiddle/a41c09e7d2f35b80 -L <cache>/<fft>/Twiddle/a41c09e7d2f35b80
       <src>/Fft.sac
 ```
@@ -564,20 +666,20 @@ sac2c -t seq -o <cache>/tmp/<fft>/Fft/6be2f0d83c1a9457
 ```text
 sac2c -t seq -o <p>/target/seq/default/modules/utils/Utils /home/me/utils/src/Utils.sac
 
-sac2c -t seq -o <p>/target/seq/default/modules/matrix/Matrix
+sac2c -t seq -Xp -I<src> -o <p>/target/seq/default/modules/matrix/Matrix
       -T <cache>/<fft>/Fft/6be2f0d83c1a9457 -L <cache>/<fft>/Fft/6be2f0d83c1a9457
       -T <cache>/<fft>/Twiddle/a41c09e7d2f35b80 -L <cache>/<fft>/Twiddle/a41c09e7d2f35b80
       -T <p>/target/seq/default/modules/utils/Utils -L <p>/target/seq/default/modules/utils/Utils
       <p>/src/linalg/Matrix.sac
 
-sac2c -t seq -o <p>/target/seq/default/modules/matrix/Solve
+sac2c -t seq -Xp -I<src> -o <p>/target/seq/default/modules/matrix/Solve
       -T <cache>/<fft>/Fft/6be2f0d83c1a9457 -L <cache>/<fft>/Fft/6be2f0d83c1a9457
       -T <p>/target/seq/default/modules/matrix/Matrix -L <p>/target/seq/default/modules/matrix/Matrix
       -T <cache>/<fft>/Twiddle/a41c09e7d2f35b80 -L <cache>/<fft>/Twiddle/a41c09e7d2f35b80
       -T <p>/target/seq/default/modules/utils/Utils -L <p>/target/seq/default/modules/utils/Utils
       <p>/src/linalg/solve/Solve.sac
 
-sac2c -t seq -o <p>/target/seq/default/bin/bench
+sac2c -t seq -Xp -I<src> -o <p>/target/seq/default/bin/bench
       -T <cache>/<fft>/Fft/6be2f0d83c1a9457 -L <cache>/<fft>/Fft/6be2f0d83c1a9457
       -T <p>/target/seq/default/modules/matrix/Matrix -L <p>/target/seq/default/modules/matrix/Matrix
       -T <p>/target/seq/default/modules/matrix/Solve -L <p>/target/seq/default/modules/matrix/Solve
@@ -678,8 +780,10 @@ Makes one call of `sac2c` on one module or program, with any option that
   the profile of `--profile`, or else that of the executable, or else none.
   The options of `sac2c` on the command line are not used for this.
 - **Then KnapSaC calls `sac2c` on `<unit>`'s file** with `-t <target>`, the
-  `-T` and `-L` of the modules that it uses, the profile's options, and then
-  the options on the command line. Every option of the table is allowed except
+  `-T` and `-L` of the modules that it uses, the `-Xp -I` of its
+  [C files](#c-files), the profile's options, and then the options on the
+  command line. Its C files are compiled first, with the profile's options, into
+  the directory where the call runs, where `sac2c` finds them whatever `-o` is. Every option of the table is allowed except
   `-install` and `-I` (see [the classes](sac2c-options.md#classes-of-options)),
   including those that `knapsac build` refuses, and the debug options without
   `--debug`. KnapSaC passes `-o` only if the command line has none, because
@@ -692,9 +796,10 @@ Makes one call of `sac2c` on one module or program, with any option that
   there, so the C files of `-c`, the files that `-d nocleanup` keeps, and the
   output can be looked at. KnapSaC prints the full command line and the
   directory.
-- **`--command-only`** builds what `<unit>` uses and prints the command line and
-  the directory, without calling `sac2c`, so that it can be run by hand, for
-  example in a debugger. The directory is then emptied but not used. The call
+- **`--command-only`** builds what `<unit>` uses and `<unit>`'s C files, and
+  prints the command line and the directory, without calling `sac2c` on
+  `<unit>`, so that it can be run by hand, for example in a debugger. The
+  directory then holds only the objects of the C files. The call
   by hand holds no [lock](#the-project-lock).
 - **The result is never used.** It gets no fingerprint and no build entry, and
   `knapsac build` ignores `debug/`. KnapSaC exits with `sac2c`'s exit code, and
@@ -746,5 +851,15 @@ target = "mt_pth"
   the cache, and a bundle command serves this better.
 - **The number of processors as the default for `--jobs`.** `sac2c` can use so much
   memory that a few calls at once exhaust the machine.
+- **Declaring the C files in `KnapSaC.toml`,** with their flags and include
+  directories. The `linkobj` pragmas already name the objects, and a list would
+  have to be kept in step with them. Flags for a package's own C files may come
+  back as an optional table, if build scripts turn out to be too heavy for them.
+- **Keeping the objects in the build directory of `-o`,** where `sac2c` looks
+  second. For an executable this is `bin/`, which all executables share, and
+  nothing needs the objects after the link.
+- **Compiling a package's C files once, in an entry of their own,** and placing
+  them with every module that names them. This needs another entry and copies
+  or links, to save compiling a C file that several modules name.
 - **Running `sac2c` in the project's directory.** A `tree/` directory or an
   object there would be found before the right one.

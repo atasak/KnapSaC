@@ -85,7 +85,7 @@ it is defined. A new term goes here when a design brings it.
   entries in the central cache. A source entry holds the files of a repository
   at one commit, a build entry one build of one module, a manifest entry only
   the `KnapSaC.toml` files of a repository at one commit, and a scan entry the
-  modules that each module of a package uses. An entry is only visible when it
+  modules that each module of a package uses and the objects that it links. An entry is only visible when it
   is complete ([the central cache](design/central-cache.md#layout)).
 - **Use files**: the files next to the entries in the central cache that record
   their last use: `.used` for a source entry, and `.compiled` and `.ran` for a
@@ -103,6 +103,10 @@ it is defined. A new term goes here when a design brings it.
 - **Module graph**: which modules each module and program of a build uses,
   from `sac2c -M`. KnapSaC builds modules in its order
   ([building](design/building-and-running.md#the-module-graph)).
+- **C file**: a file `<path>.c` next to a module or program whose
+  `#pragma linkobj "<path>.o"` names its object. KnapSaC compiles it with
+  `sac2c -cc` before the module or program
+  ([building](design/building-and-running.md#c-files)).
 - **Fingerprint**: the hash of everything that a module or executable in
   `target/` was built from. A module is built again when it changes
   ([building](design/building-and-running.md#fingerprints-what-changed-in-target)).

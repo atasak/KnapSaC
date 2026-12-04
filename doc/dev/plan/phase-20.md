@@ -31,7 +31,7 @@ it, and describes what a package needs from KnapSaC for it.
   compiler and flags, and how the file of a `#pragma header` is found when the
   generated C is compiled. End with what a package needs from KnapSaC.
 
-- [ ] 20D2: **The C files of a package** (20D1). Design the fields in
+- [x] 20D2: **The C files of a package** (20D1). Design the fields in
   `KnapSaC.toml` that declare a package's C files, with C flags and include
   directories, and their compilation with `sac2c -t <target> -cc ccmod`, the
   commands of a module's generated C, and not `ccrmod` as in the standard
@@ -58,6 +58,9 @@ it, and describes what a package needs from KnapSaC for it.
   code from dependencies, and how tests keep it inside the test directory
   ([restricted file access](../../design/file-access.md)). Add the
   implementation steps.
+  From 20D2: a build script is where a package gives flags for its own C files,
+  and makes an object from several C files. Decide how an object that the
+  build script makes passes the check for an object that is not there.
 
 - [ ] 20D4: **Libraries for `linkwith`** (20D2, 20D3). Design the libraries
   that a package builds from its C files or with its build script: static or
@@ -66,8 +69,40 @@ it, and describes what a package needs from KnapSaC for it.
   order as for `-T` and `-L`. Cover the `rpath` at run time, the build key,
   and the checks, such as a missing library and two packages with a library of
   the same name. Add the implementation steps.
+  From 20D2: C files are not declared, but found from the objects of
+  `linkobj`. Decide whether a library is found from `linkwith` in the same
+  way, or only made by a build script.
 
 - [ ] **Design check** (*Procedures* in doc/dev/claude.md).
+
+- [ ] 20I1: **Finding C files** (20D2; after 15I5). Keep the objects of
+  `linkobj` from `sac2c -M`, as `objects` in scan entries and in the
+  fingerprint files, and make the format of the builds `2`. Find the C file of
+  each object of a needed module or executable, and the include directories of
+  each one. Add the three errors of the design to the checks of the graph.
+  *Done when:* tests show the objects of a module with `linkobj` in a scan
+  entry and in a fingerprint file; an object in a subdirectory; an object
+  inside `#ifdef SAC_TARGET_cuda` that counts only for that target; the
+  include directories of a module that uses a module with a C file
+  indirectly, in the order of the design; the error for an object with neither
+  a C file nor the object; no error for an object that exists without a C file,
+  or for an absolute path; the error for `..` with a C file; and the error for
+  two headers with the same name, which does not count a header in a
+  subdirectory.
+
+- [ ] 20I2: **Compiling C files** (20D2; after 20I1, 15I8). Compile the C files
+  of each module and executable in its working directory before its own call,
+  with `ccmod` or `ccprog`, and pass the include directories with `-Xp -I` to
+  these calls and to the calls of the module, of the executable and of
+  `knapsac debug`. *Done when:* tests show the calls of the design's example for
+  `Twiddle`, `Fft` and `bench`; that the build entry of `Twiddle` holds no
+  object and no `.i`; that a C file that two modules name is compiled for each;
+  that an executable with `linkobj` is built with `ccprog`; that a C file that
+  does not compile fails the build as a failed call does, and leaves no entry;
+  that changing a C file of a path dependency builds its module again; and that
+  `knapsac debug --command-only` leaves the objects in its directory. A test with
+  the installed `sac2c` builds a program that calls a C function through a
+  module with a `#pragma header`.
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
 

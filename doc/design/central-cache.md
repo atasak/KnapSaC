@@ -99,7 +99,8 @@ directory, and hide the mistake that every other command reports.
   [choosing versions](versions-and-lock-file.md#choosing-versions) needs (see
   [below](#reading-the-configuration-of-a-version)).
 - **A scan entry**, `scan/<package-key>/<commit>/<identity>.toml`, is a file
-  with the modules that each module of a package uses, according to `sac2c -M`
+  with the modules that each module of a package uses, and the objects of
+  `linkobj` that it links, according to `sac2c -M`
   (see [the module graph](building-and-running.md#the-module-graph)).
   `<identity>` is the first 16 hexadecimal digits of the SHA-256 of the
   [build identity](building-and-running.md#build-keys), because the result
