@@ -22,7 +22,6 @@
 # Development
 
 - [Implementation plan](dev/plan/index.md)
-    - [Phase 14: version resolution](dev/plan/phase-14.md)
     - [Phase 15: building and running](dev/plan/phase-15.md)
     - [Phase 16: the package index](dev/plan/phase-16.md)
     - [Phase 17: help](dev/plan/phase-17.md)
@@ -35,6 +34,7 @@
     - [Phase 11: a clean start](dev/done/phase-11.md)
     - [Phase 12: configuration and lock files](dev/done/phase-12.md)
     - [Phase 13: the central cache](dev/done/phase-13.md)
+    - [Phase 14: version resolution](dev/done/phase-14.md)
 - [To review](dev/to_review.md)
 - [Unplanned work](dev/unplanned-work.md)
 - [Design draft](dev/design-draft.md)

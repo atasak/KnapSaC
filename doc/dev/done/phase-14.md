@@ -1,7 +1,7 @@
 # Phase 14: version resolution
 
 This phase chooses the versions of all dependencies and records them in the lock
-file. [Phase 10](../done/phase-10.md) designs it, except for the choice of the crate
+file. [Phase 10](phase-10.md) designs it, except for the choice of the crate
 for PubGrub, which 14D1 makes.
 
 - [x] **Design steps** (*Steps and phases* in doc/dev/claude.md).
@@ -54,7 +54,7 @@ for PubGrub, which 14D1 makes.
   that are tried. Apply the rules for sources: the project decides, the
   warning for requirements that are not checked, and two sources for one name
   found in the result. Report conflicts as in the design's examples, with
-  KnapSaC's own walk of the `DerivationTree`. Until [phase 16](phase-16.md), a
+  KnapSaC's own walk of the `DerivationTree`. Until [phase 16](../plan/phase-16.md), a
   dependency from the index is an error that says the index is not supported
   yet. *Done when:* tests with local repositories show each
   example of a conflict in the design except module clashes, with two Git URLs
@@ -253,4 +253,4 @@ for PubGrub, which 14D1 makes.
 
 - [x] **All checks** (*Procedures* in doc/dev/claude.md).
 
-- [ ] **Wrap-up** (*Procedures* in doc/dev/claude.md).
+- [x] **Wrap-up** (*Procedures* in doc/dev/claude.md).

@@ -18,7 +18,7 @@ commands that come after the first version.
 | [11: a clean start](../done/phase-11.md) | The old code is removed, and the new crate and checks are set up |
 | [12: configuration and lock files](../done/phase-12.md) | KnapSaC reads `KnapSaC.toml` and reads and writes `KnapSaC.lock` |
 | [13: the central cache](../done/phase-13.md) | Versions of packages are downloaded into the central cache |
-| [14: version resolution](phase-14.md) | The versions of all dependencies are chosen and locked |
+| [14: version resolution](../done/phase-14.md) | The versions of all dependencies are chosen and locked |
 | [15: building and running](phase-15.md) | Dependencies are built in the cache, and projects are built and run with `sac2c` |
 | [16: the package index](phase-16.md) | Dependencies can refer to packages in the index on the SaC website |
 | [17: help](phase-17.md) | The help is complete |
