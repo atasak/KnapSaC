@@ -205,7 +205,7 @@ this never loses work (see
 
 | Option | Meaning |
 |---|---|
-| `--unused-days <n>` | Remove the source entries and build entries whose last use is more than `n` days ago, as `knapsac cache list` shows it. |
+| `--unused-days <n>` | Remove the source entries, build entries and script entries whose last use is more than `n` days ago, as `knapsac cache list` shows it. |
 | `--all` | Remove every entry, including manifest entries, scan entries and the copy of the index. |
 | `--dry-run` | Show what would be removed, in the form of `knapsac cache list`, and remove nothing. |
 
@@ -216,18 +216,23 @@ a default that the user did not choose.
   KnapSaC process uses the cache (see
   [the central cache](central-cache.md#removing-entries)).
 - **Before it removes anything,** it prints a warning if it will remove build
-  entries, because programs that were built earlier find their module libraries
-  there:
+  entries or script entries, because programs that were built earlier find
+  their module libraries, and the shared libraries of build scripts, there:
 
   ```text
-  warning: removing 12 builds of modules
+  warning: removing 12 builds of modules and 2 outputs of build scripts
     Programs that were built earlier and use them do not start when run
     directly, until `knapsac build` or `knapsac run` builds them again.
   ```
 
+  Without script entries, the first line is `removing 12 builds of modules`,
+  and without build entries `removing 2 outputs of build scripts`.
+
   With `--dry-run`, it prints the same warning.
 - **Each entry is first renamed into `tmp/`, and then deleted**, together with
-  the files that record its use. Leftovers in `tmp/` are always removed.
+  the files that record its use. Leftovers in `tmp/` are always removed. A
+  source entry is read-only, so its directories get write permission back
+  first (see [the central cache](central-cache.md#making-an-entry)).
 - **It removes the files in `locks/`**, also with `--unused-days`. No other
   process can hold or wait for one while it holds the exclusive lock (see
   [the central cache](central-cache.md#using-the-cache-at-the-same-time)).

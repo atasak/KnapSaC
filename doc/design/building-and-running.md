@@ -213,7 +213,8 @@ target/
 - **A module or executable in `target/` is up to date** only if its
   fingerprint matches and its output exists: the module's tree, or
   `bin/<executable>`. A removed output is built again, without
-  `knapsac clean`.
+  `knapsac clean`. The same holds for a [build script](#build-scripts): its
+  output directory, `script/<package>/`, must exist, or the script runs again.
 - **To build several targets at the same time,** one command is given all of
   them, rather than one command per target, because two commands in one
   project wait for each other (see [the project lock](#the-project-lock)).
@@ -410,8 +411,9 @@ the environment variable `KNAPSAC_SAC2C`, else the one that `PATH` gives.
 `.` is in `sac2c`'s search paths, and is the first place where it looks for
 objects of `linkobj` (see
 [the SaC compiler](sac-compiler-integration.md#what-this-means-for-knapsac)).
-So every call of `sac2c` that compiles, also with `-M`, and every
-[build script](#build-scripts) without `build-in`, runs in a new **empty directory**,
+So every call of `sac2c` that compiles, also with `-M` and with `-cc ccmod` or
+`-cc ccprog`, and every [build script](#build-scripts) without `build-in`, runs
+in a new **empty directory**,
 which KnapSaC creates before the call and removes after it:
 
 - `tmp/<entry>.cwd/` in the cache, for the entry that the call makes. A leftover
@@ -513,21 +515,34 @@ A package does not declare its C files. KnapSaC finds them from the objects of
   `External object … picked from current directory`.
 - **A C file that several modules name** is compiled once for each of them,
   because each module library contains its own copy of the object.
-- **The include directories `<inc1>`, `<inc2>`, …** are the directories of
-  the C files that KnapSaC compiles for the module or executable itself and for
-  every module that it uses, directly or indirectly, and the output directories
-  of their packages' build scripts that hold
-  [headers](#what-a-build-script-makes): those of each module in
-  the order of the module's name, as for `-T` and `-L`, and within a module the
-  output directory first and then the directories of the C files in the order
-  of their paths, each directory once. They are passed with
+- **The include directories `<inc1>`, `<inc2>`, …** are those of the module
+  or executable itself and of every module that it uses, directly or
+  indirectly. A module's include directories are:
+    1. the output directory of its package's build script, if it holds
+       [headers](#what-a-build-script-makes);
+    2. the directories of the C files that KnapSaC compiles for it, and of the
+       objects with a relative path that are left to `sac2c` (see the errors
+       below), in the order of their paths;
+    3. the directory of its SaC file, if the `-M` result has an object or a
+       library of `linkwith`, so that a header in the repository next to a
+       checked-in `.o` or for a library is found.
+
+  They come in the order of the modules' names, as for `-T` and `-L`, each
+  directory once. They are passed with
   `-Xp -I<dir>` to the C files and to the module's or executable's own call,
   after the [options](#options-for-sac2c), because `sac2c` copies a module's
   `#pragma header` into everything that uses it
   ([what happens to the pragmas](sac-compiler-integration.md#what-happens-to-the-pragmas)).
-  The file of a `#pragma header` written with quotes is therefore found if it
-  is next to one of the C files. `sac2c -M` does not list headers, so this is
-  the only place where KnapSaC can look for them.
+  The file of a `#pragma header` is therefore found if it is next to one of
+  the C files, objects or SaC files above. `sac2c -M` does not list headers, so
+  this is the only place where KnapSaC can look for them.
+- **`-I` comes before `sac2c`'s own include directory.** `sac2c` puts the
+  flags of `-Xp` before those of the setting `SACINCLUDES`
+  (`ReturnCppFlags` in `modules/cctools.c`), so a package's header with the
+  name of one of `sac2c`'s would be included instead of it. This is an error
+  (see below). A package's header with the name of one of the system's, such
+  as `time.h`, also hides it, also for `#include <time.h>`. KnapSaC does not
+  know the C compiler's own directories, so it does not check this.
 - **The build key and the fingerprint need nothing new.** The C files and
   their headers are part of the commit in the cache, and of the
   [other files of the package](#fingerprints-what-changed-in-target) in
@@ -555,18 +570,42 @@ call, and an error fails that module (see
 - **An object whose path contains `..` and whose C file exists,** because the
   object would be outside the working directory. The C file must be next to the
   SaC file or in a directory below it.
-- **Two include directories of one module or executable that contain a file
-  with the same name ending in `.h`.** Which one the C compiler includes would
-  depend on the order, so the wrong header could be used without a message:
+- **Two include directories of one package that contain a file with the same
+  name ending in `.h`,** when both are include directories of one module or
+  executable. Which one the C compiler includes would depend on the order, so
+  the wrong header could be used without a message:
 
   ```text
   error: module Solve in package matrix gets two headers twiddle.h
-    <cache>/src/fft-8c21d07e95a3b146/a4e17c3b…/src/twiddle.h (fft)
-    /home/me/matrix/src/linalg/twiddle.h (matrix)
+    /home/me/matrix/src/twiddle.h
+    /home/me/matrix/src/linalg/twiddle.h
     Rename one of them.
   ```
 
-  Only the files directly in each directory count.
+  If the two directories belong to two packages, this is a warning instead,
+  printed before the call, because the user may own neither package. The C
+  compiler takes the one that comes first:
+
+  ```text
+  warning: module Solve in package matrix gets two headers twiddle.h, and uses the first
+    <cache>/src/fft-8c21d07e95a3b146/a4e17c3b…/src/twiddle.h (fft)
+    /home/me/matrix/src/linalg/twiddle.h (matrix)
+  ```
+
+- **An include directory that contains a file with the name of one directly
+  in `sac2c`'s include directories,** the directories of the `-I` flags in
+  `SACINCLUDES` of `sac2c -prsc`, such as `sac.h`, which the generated C
+  includes:
+
+  ```text
+  error: module Twiddle in package fft has a header sac.h, which hides that of sac2c
+    <cache>/src/fft-8c21d07e95a3b146/a4e17c3b…/src/sac.h
+    /usr/local/include/sac2c/sac.h
+    Rename src/sac.h.
+  ```
+
+Only the files directly in each directory count, for these two checks. A file
+counts if it is a regular file or a symbolic link to one.
 
 A C file that fails to compile fails the module, as a failed call of `sac2c`
 does (see [output and failures](#output-and-failures)). C flags of the package
@@ -635,15 +674,38 @@ set -e
     build.sh must write only in KNAPSAC_OUT_DIR.
   ```
 
-  In the cache, KnapSaC does not check this.
+  In the cache, the source entry is [read-only](central-cache.md#layout), so a
+  script that writes into it fails at once, with the error of the system in
+  its output, as a [failed script](#what-a-build-script-prints-and-its-failures). Without this, a
+  script could race with the same script of another target, which uses the
+  same source entry at the same time.
+
+#### Limits
+
+- **A build script cannot make a SaC file, or a header that SaC code
+  includes.** It runs after `sac2c -M`, which reads the SaC files and the
+  headers that they include, because KnapSaC learns from `-M` which packages
+  are needed. Generated SaC code is in
+  [unplanned work](../dev/unplanned-work.md).
+- **Its C files do not get the headers of dependencies.** The key of a script
+  entry holds no versions of dependencies, so the script gets no include
+  directories of other packages. A header that its C files need comes from the
+  package itself or from the system.
 
 #### When it runs
 
-- **Once per package and build identity,** before the first module or
-  executable of the package that the build needs. A package of which nothing
-  is needed does not run its script. Each module and executable of the package
-  waits for the script, and the script counts as one call for
-  [`--jobs`](#in-parallel).
+- **A package's script output is needed** when a module or executable that
+  the build needs is in the package, or uses one of its modules, directly or
+  indirectly. This also holds when all of them are up to date, because their
+  calls and those of everything that uses them get the output's
+  [headers](#what-a-build-script-makes) and [libraries](#libraries). A package
+  of which nothing is needed does not run its script.
+- **The script runs only when its output is missing:** a script entry that
+  does not exist, or in `target/` an output directory whose fingerprint does
+  not match or that does not exist. It runs once per package and build
+  identity, before the first module or executable of the package that the
+  build compiles. Each module and executable of the package waits for the
+  script, and the script counts as one call for [`--jobs`](#in-parallel).
 - **For a package from the index or from Git**, the output is an entry of its
   own in the cache, a **script entry**,
   `script/<package-key>/<commit>/<identity>/`, made like every other entry:
@@ -653,7 +715,10 @@ set -e
   the package's modules are built in `target/`, because they use a path
   dependency: the script does not see the dependencies. The build keys of the
   package's modules need nothing new, because they already contain the
-  package key, the commit and the build identity.
+  package key, the commit and the build identity. A process that needs a
+  script entry that another one is making waits for it, and prints once
+  `Waiting for another KnapSaC process that runs the build script of fft a4e17c3b…`,
+  with the package's name and the first 8 digits of the commit.
 - **For the project and its path dependencies**, the output is
   `target/<target>/<profile>/script/<package>/`, which KnapSaC empties before
   each run. Its fingerprint, in `fingerprints/script/<package>.toml`, is the
@@ -672,6 +737,23 @@ and [libraries](#libraries) for `linkwith`. In the cache it is `tmp/<entry>`
 while the script runs, so the script must not write its own path into what it
 makes.
 
+- **The output is checked after the script has run,** before its entry is
+  renamed or its fingerprint written. It may hold only regular files,
+  directories and symbolic links with a relative path that stay inside the
+  output and point to something. An absolute link, a link that leaves the
+  output or points to nothing, and anything else, such as a FIFO or a socket,
+  fail the script as a [failed script](#what-a-build-script-prints-and-its-failures)
+  does, without its command line:
+
+  ```text
+  error: the build script of fft made a symbolic link that leaves its output
+    lib/libfftw.so -> /usr/lib/libfftw3.so
+    build.sh must make only regular files, directories and links inside KNAPSAC_OUT_DIR.
+  ```
+
+  A link may stay, because it points to the same place in `tmp/<entry>` and in
+  the script entry. The checks below follow links: a link to a regular file
+  counts as that file, and a link to a directory as that directory.
 - **An object of `linkobj`, `<path>.o`,** of a module or executable whose
   package has a build script is found in the first of these that exists:
   1. `<out>/<path>.o` in the output directory. KnapSaC copies it into the
@@ -687,7 +769,9 @@ makes.
   that of the source file
   ([how `sac2c` finds objects](sac-compiler-integration.md#how-sac2c-finds-objects)),
   so KnapSaC copies the object into the only one of these that it controls. The
-  copy goes with the working directory, and the output stays as it is. An
+  copy goes with the working directory, and the output stays as it is. If
+  `<out>/<path>.o` is a link, the copy is a regular file with the contents of
+  the file that it points to. An
   object whose path contains `..` and that the output holds is an error, as for
   a C file.
 - **If none exists**, the module fails just before its call, with the error for
@@ -700,7 +784,7 @@ makes.
   ```
 
 - **Headers:** if the output directory holds a file ending in `.h` directly in
-  it, it is an [include directory](#c-files) of every module and executable of
+  it, a regular file or a link to one, it is an [include directory](#c-files) of every module and executable of
   the package, and so of everything that uses them. The check for two headers
   with the same name counts it.
 
@@ -708,7 +792,8 @@ makes.
 
 A package's own C library, for a `#pragma linkwith "<name>"`, is made only by
 its build script, as `lib<name>.a`, `lib<name>.so` or `lib<name>.dylib`
-directly in `KNAPSAC_OUT_DIR`. KnapSaC does not compile a library from C
+directly in `KNAPSAC_OUT_DIR`, a regular file or a link to one, such as
+`libfftw.so -> libfftw.so.3`. KnapSaC does not compile a library from C
 files itself: `linkwith` mostly names a library of the system, such as `m`,
 which KnapSaC cannot tell from one of the package, and a library from one C
 file is what `linkobj` already does.
@@ -764,20 +849,26 @@ file is what `linkobj` already does.
   is that of a failed call. Neither is a library of a package that hides one of
   the system with the same name, such as `libm.a`.
 
-#### Output and failures
+#### What a build script prints, and its failures
 
-KnapSaC prints a line before the script runs, with the path of `build`, in the
-same form as the `Compiling` lines (see [output and failures](#output-and-failures)):
+KnapSaC prints a line before the script runs, with the package and the path of
+`build`, in the same form as the `Compiling` lines (see
+[output and failures](#output-and-failures)):
 
 ```text
-Running build.sh (fft 0.3.2)
+Building fft 0.3.2 (build.sh)
 ```
+
+With `--verbose`, it also prints the script's command line and the variables
+of the table, as it prints `Running <command line>` for each call of `sac2c`.
 
 Its standard output and standard error are collected and shown as one block,
 for the project and its path dependencies only, as the output of `sac2c`. If
 the script exits with a code other than 0, or a signal stops it, it fails as a
 failed call of `sac2c` does: KnapSaC prints its command line, its working
-directory, the variables of the table and its output, makes no entry and
+directory, the variables of the table and its output, and stops with the error
+`` `<command line>` failed with exit code <n> `` or
+`` `<command line>` was killed by signal <n> (<NAME>) ``. It makes no entry and
 writes no fingerprint. Every module of the package then fails with it.
 
 #### Running code of dependencies
@@ -1066,9 +1157,11 @@ Makes one call of `sac2c` on one module or program, with any option that
     To pass it only to the call on the unit, use `knapsac debug <unit> -d …`.
   ```
 - **Then KnapSaC calls `sac2c` on `<unit>`'s file** with `-t <target>`, the
-  `-T` and `-L` of the modules that it uses, the `-Xp -I` of its
-  [C files](#c-files), the `-E` of its [libraries](#libraries), the profile's options, and then the options on the
-  command line. Its C files are compiled first, and the objects of its
+  `-T` and `-L` of the modules that it uses, the profile's options, the
+  options on the command line, and then, as in the [call of a
+  build](#one-call-per-module), the `-Xp -I` of the
+  [include directories](#c-files) and the `-E` of its
+  [libraries](#libraries). Its C files are compiled first, and the objects of its
   build script copied, with the profile's options, into
   the directory where the call runs, where `sac2c` finds them whatever `-o` is. Every option of the table is allowed except
   `-install` and `-I` (see [the classes](sac2c-options.md#classes-of-options)),
@@ -1086,7 +1179,8 @@ Makes one call of `sac2c` on one module or program, with any option that
 - **`--command-only`** builds what `<unit>` uses and `<unit>`'s objects, and
   prints the command line and the directory, without calling `sac2c` on
   `<unit>`, so that it can be run by hand, for example in a debugger. The
-  directory then holds only these objects. The call
+  directory then holds only these objects, with the `.i` files and the
+  subdirectories of their paths that `ccmod` and `ccprog` leave. The call
   by hand holds no [lock](#the-project-lock).
 - **The result is never used.** It gets no fingerprint and no build entry, and
   `knapsac build` ignores `debug/`. KnapSaC exits with `sac2c`'s exit code, and
@@ -1158,6 +1252,13 @@ target = "mt_pth"
   and in `target/` every file that the script writes there changes the
   fingerprints. `build-in` gives a script a directory to run in when it needs
   one.
+- **Passing the include directories with `-Xp -iquote<dir>`** instead of
+  `-Xp -I<dir>`, so that a package's `time.h` does not hide the system's
+  `<time.h>`. It does not protect `sac2c`'s own headers, because the generated
+  C includes `"sac.h"` with quotes, which `-iquote` directories serve first.
+  For target `cuda`, `sac2c` passes `-Xp` to `nvcc`, whose documentation
+  names `-I` and `-isystem` but not `-iquote`. It may come back for the other
+  targets (see [unplanned work](../dev/unplanned-work.md)).
 - **Passing the objects of a build script to `sac2c` where they are.** `sac2c`
   has no option for a directory of objects, and a `linkobj` with an absolute
   path would tie the package to one machine.

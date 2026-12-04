@@ -98,6 +98,16 @@ phases, and in what order:
   SaC project. The commands `add`, `remove`, `tree`, `fetch` and `search`, and
   `--offline`, are planned in [phase 18](plan/phase-18.md) and
   [phase 19](plan/phase-19.md).
+- **Generated SaC code**, such as a SaC file or a header that SaC code
+  includes, made by a step before `sac2c -M`. A
+  [build script](../design/building-and-running.md#limits) runs after `-M`,
+  so it cannot make them.
+- **`-Xp -iquote<dir>` for the include directories** of the targets that do
+  not use `nvcc`, so that a package's `time.h` does not hide the system's
+  `<time.h>` (see
+  [not chosen](../design/building-and-running.md#not-chosen)). First check
+  with `nvcc` whether it accepts `-iquote` for target `cuda`; the user checks
+  this when they have it.
 - **Submodules and Git LFS** in packages. The
   [cache](../design/central-cache.md#downloading-a-version) downloads neither.
 - **Parallel Git work while choosing versions.** `pubgrub` asks for the

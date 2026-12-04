@@ -109,6 +109,10 @@ only reads there, and these are the only exceptions to the checks:
   the directories that `sac2c -C` gives and those of `SAC_TREE_PATH`, with
   their subdirectories `tree/<TARGET_ENV>/<SBI>/`, and reads the name, size and
   time of change of each tree, not its contents.
+- **Listing `sac2c`'s include directories.** For the check of
+  [headers that hide `sac2c`'s](building-and-running.md#c-files), KnapSaC
+  lists the names of the files directly in the directories of the `-I` flags
+  in `SACINCLUDES` of `sac2c -prsc`, not their contents.
 
 Nothing else outside is read, and nothing there is written, created or
 removed. The exceptions have their own functions, which cannot write, so no
@@ -149,7 +153,10 @@ programs that `knapsac run` starts use files without these checks. KnapSaC
 does not restrict them, but:
 
 - **checks every path that it gives `sac2c`**: the source file, the working
-  directory, `-o`, `-T` and `-L`. For
+  directory, `-o`, `-T`, `-L`, the directories of `-Xp -I` and `-E`, and the C
+  file and the `-o` of each call with `-cc ccmod` or `-cc ccprog`. It also
+  checks the source and the destination of each object that it
+  [copies from a build script's output](building-and-running.md#what-a-build-script-makes). For
   [`knapsac debug`](building-and-running.md#knapsac-debug), which passes the
   user's options, it checks the paths of `-o` and `-olib`. `-install` is
   [never accepted](sac2c-options.md#classes-of-options), also with the

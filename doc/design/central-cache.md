@@ -97,6 +97,16 @@ directory, and hide the mistake that every other command reports.
   an existing entry. A package's source code is
   `src/<repo-key>/<commit>/<dir>/`, where `<dir>` is the package's directory
   at that commit (see [the configuration file](configuration-file.md#packages)).
+  **A source entry is read-only:** KnapSaC removes the write permission of
+  every file and directory in it, for the owner, the group and others, when it
+  makes the entry (see [making an entry](#making-an-entry)). A
+  [build script](building-and-running.md#build-scripts) that writes into its
+  package then fails at once, instead of racing with the same script of
+  another target. Removing the entry therefore needs write permission on its
+  directories first, which KnapSaC gives back when it
+  [removes entries](#removing-entries). A plain `rm -rf` of the cache fails
+  on them, as for Go's module cache: use `knapsac cache clean --all`, or
+  `chmod -R u+w` first.
 - **A manifest entry**, `manifest/<repo-key>/<commit>/`, holds only the
   `KnapSaC.toml` files of a repository at one commit, which
   [choosing versions](versions-and-lock-file.md#choosing-versions) needs (see
@@ -141,8 +151,12 @@ directory, and hide the mistake that every other command reports.
   A program that is run directly, without `knapsac run`, does not tell KnapSaC.
   For these, the commands that remove entries also read the **time of last
   access of the module libraries** in a build entry, and of the shared
-  libraries directly in a script entry, which the system's loader
-  reads when a program starts. On Linux, the default `relatime` updates it at
+  libraries of a script entry, which the system's loader reads when a program
+  starts. These are the regular files named `lib*.so*` or `lib*.dylib` that
+  the top level of the script entry reaches: directly in it, or through a
+  symbolic link directly in it, such as `libfftw.so -> libfftw.so.3`, because
+  the loader reads the file that the link points to, and a link has no time
+  of last access of its own. On Linux, the default `relatime` updates it at
   most once a day, and `noatime` not at all. On macOS, APFS updates it each
   time a program loads the library, also when it was updated a moment before.
   This was checked on macOS 15.7.9 (build 24G830, APFS, the volume that holds
@@ -255,11 +269,25 @@ An entry is only visible when it is complete:
 5. Download or build into `tmp/<entry>`, with the help of `tmp/<entry>.git`
    for a download, and `tmp/<entry>.cwd` as the
    [working directory of `sac2c`](building-and-running.md#the-working-directory).
-6. Remove `tmp/<entry>.git` and `tmp/<entry>.cwd`. Rename `tmp/<entry>` to the
-   entry, and release the lock.
+6. Remove `tmp/<entry>.git` and `tmp/<entry>.cwd`. For a source entry, remove
+   the write permission of everything in `tmp/<entry>` except the directory
+   itself. Rename `tmp/<entry>` to the entry. For a source entry, then remove
+   the write permission of its directory too. Release the lock.
 
 `tmp/` is inside the cache, so the rename is on one file system and is atomic.
 `tmp/<entry>` is a directory, except for a scan entry, which is a file.
+
+- **The directory of a source entry stays writable until the rename,**
+  because on Linux, moving a directory into another one needs write
+  permission on the directory that moves, to change its `..`. A process that
+  finds the entry in step 1 in that moment could still write directly in its
+  directory. This is accepted: the read-only entry catches a build script's
+  mistake, and is not a protection against attacks, and such a script fails
+  on every later build.
+- **Removing a path in `tmp/`,** in step 4, after a failure and in
+  [`knapsac cache clean`](#removing-entries), first gives the owner write
+  permission on each directory in it, without following symbolic links, and
+  then deletes it, because a leftover may be a read-only source entry.
 
 - **If a download or build fails**, KnapSaC removes the three paths of step 4,
   releases the lock and reports the error. No entry is left behind.
@@ -469,10 +497,14 @@ does not contact the remote, so a build also works without the network.
 
 ## Everything that is missing is made again
 
-`knapsac build` and `knapsac run` make sure that every source entry and build
-entry that the project needs exists, and download or build what is missing (see
-[building and running](building-and-running.md)). So removing entries, or the
-whole cache, is always safe for KnapSaC.
+`knapsac build` and `knapsac run` make sure that every source entry, build
+entry and script entry that the project needs exists, and download, build or
+run what is missing (see [building and running](building-and-running.md)). A
+script entry is needed whenever a module or executable that the build needs
+uses its package's modules, also when they are all built (see
+[when a build script runs](building-and-running.md#when-it-runs)), so a
+removed script entry is made again even when the package's build entries are
+kept. So removing entries, or the whole cache, is always safe for KnapSaC.
 
 A program that was built earlier finds its module libraries in build entries
 through the `rpath` (see
@@ -498,9 +530,12 @@ them. They:
   [recorded use](#layout), or all entries. A build entry's last use is the
   latest of `.compiled`, `.ran` and the last access of its module libraries,
   and a script entry's the latest of `.compiled`, `.ran` and the last access
-  of the shared libraries directly in it;
+  of its shared libraries;
 - first rename an entry into `tmp/`, and only then delete it. An interrupted
-  removal therefore never leaves an entry that looks complete;
+  removal therefore never leaves an entry that looks complete. For a source
+  entry, they first give its directory write permission back, which the
+  rename needs, and before deleting, all its directories (see
+  [making an entry](#making-an-entry));
 - remove everything in `tmp/` and the files in `locks/`, which no other process
   can use while they hold the exclusive lock (see
   [using the cache at the same time](#using-the-cache-at-the-same-time)).

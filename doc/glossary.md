@@ -173,8 +173,16 @@ brings it.
   ([building](design/building-and-running.md#c-files)).
 - **Build script**: a program in a package, named by `build` in
   `[package]`, that KnapSaC runs before it builds the package's modules, and
-  that can make objects and headers for them
+  that can make objects and headers for them, and libraries for `linkwith`
   ([building](design/building-and-running.md#build-scripts)).
+- **Output directory**: the directory in which a build script writes what it
+  makes, given by `KNAPSAC_OUT_DIR`: a script entry in the central cache, or
+  `script/<package>/` in `target/`
+  ([building](design/building-and-running.md#what-a-build-script-makes)).
+- **Include directories**: the directories that KnapSaC passes with
+  `-Xp -I<dir>` to a module or executable and to its C files, so that the
+  C compiler finds the headers of its package and of the modules that it uses
+  ([building](design/building-and-running.md#c-files)).
 - **Fingerprint**: the hash of everything that a module or executable in
   `target/` was built from. A module is built again when it changes
   ([building](design/building-and-running.md#fingerprints-what-changed-in-target)).

@@ -114,7 +114,7 @@ it, and describes what a package needs from KnapSaC for it.
     location that does not touch `<cache>/index/`.
   *Done when:* the design says all of this, and 16I1 matches it.
 
-- [ ] 16D3: **C code and build scripts, from the design check** (20D4; after
+- [x] 16D3: **C code and build scripts, from the design check** (20D4; after
   15I12). Change the design pages as the design check decided, and revise 20I1
   to 20I5 to match:
   - *When a script entry is needed:* whenever a needed module or executable is
@@ -231,47 +231,79 @@ it, and describes what a package needs from KnapSaC for it.
   commit; that it gives the moved-tag error when the tag does not; and that
   `--locked` fails on a new URL with the design's error, which suggests
   `knapsac update <name>`, and that this command then writes the new URL.
+- [ ] 16I3: **Read-only source entries** (16D3). Remove the write permission
+  of every file and directory of a source entry when it is made, of its
+  directory just after the rename, as *Making an entry* in
+  `central-cache.md` says. Give the owner write permission on the directories
+  back, without following links, wherever KnapSaC removes a path in `tmp/` or
+  an entry: step 4 of making an entry, after a failure, and in
+  `knapsac cache clean`. *Done when:* tests show that no file or directory of
+  a new source entry can be written; that `knapsac cache clean --all` and
+  `--unused-days` remove a source entry; that a leftover read-only
+  `tmp/<entry>` is removed before the entry is made again; that a failed
+  download leaves nothing in `tmp/`; and that giving write permission back
+  does not follow a symbolic link out of the entry.
 
 - [ ] 20I1: **Finding C files** (20D2; after 15I5). Keep the objects of
   `linkobj` from `sac2c -M`, as `objects` in scan entries and in the
   fingerprint files, and make the format of the builds `2`. Find the C file of
   each object of a needed module or executable, and the include directories of
-  each one. Add the three errors of the design to the checks of the graph.
-  *Done when:* tests show the objects of a module with `linkobj` in a scan
-  entry and in a fingerprint file; an object in a subdirectory; an object
-  inside `#ifdef SAC_TARGET_cuda` that counts only for that target; the
-  include directories of a module that uses a module with a C file
-  indirectly, in the order of the design; the error for an object with neither
-  a C file nor the object; no error for an object that exists without a C file,
-  or for an absolute path; the error for `..` with a C file; and the error for
-  two headers with the same name, which does not count a header in a
-  subdirectory.
+  each one: those of the C files, of the objects left to `sac2c`, and of the
+  SaC files whose `-M` result has an object or a library. Add the errors of the
+  design to the checks of the graph, the warning for two headers with the same
+  name in two packages, and the error for a header with the name of one in
+  `sac2c`'s include directories, from `SACINCLUDES` of `sac2c -prsc`, with the
+  listing that `file-access.md` allows. *Done when:* tests show the objects of
+  a module with `linkobj` in a scan entry and in a fingerprint file; an object
+  in a subdirectory; an object inside `#ifdef SAC_TARGET_cuda` that counts only
+  for that target; the include directories of a module that uses a module with
+  a C file indirectly, in the order of the design; the directory of a
+  checked-in `.o` and `.h` next to the SaC file as an include directory, and
+  that of a SaC file with only `linkwith`; the error for an object with
+  neither a C file nor the object; no error for an object that exists without
+  a C file, or for an absolute path; the error for `..` with a C file; the
+  error for two headers with the same name in one package, which does not
+  count a header in a subdirectory, and the warning for two in two packages;
+  and the error for a header `sac.h` when the stand-in's `SACINCLUDES` names
+  a directory with one.
 
-- [ ] 20I2: **Compiling C files** (20D2; after 20I1, 15I8). Compile the C files
-  of each module and executable in its working directory before its own call,
-  with `ccmod` or `ccprog`, and pass the include directories with `-Xp -I` to
-  these calls and to the calls of the module, of the executable and of
-  `knapsac debug`. *Done when:* tests show the calls of the design's example for
+- [ ] 20I2: **Compiling C files** (20D2; after 20I1, 15I13). Compile the C
+  files of each module and executable in its working directory before its own
+  call, with `ccmod` or `ccprog`, and pass the include directories with
+  `-Xp -I` to these calls and to the calls of the module, of the executable
+  and of `knapsac debug`, after the options, through the helper for the
+  arguments of 15I13 (`sac2c/arguments.rs`), which 20I4 and 20I5 extend too.
+  Check the C file and the `-o` of each call, and the `-Xp -I` directories, as
+  `file-access.md` says. *Done when:* tests show the calls of the design's example for
   `Twiddle`, `Fft` and `bench`; that the build entry of `Twiddle` holds no
   object and no `.i`; that a C file that two modules name is compiled for each;
   that an executable with `linkobj` is built with `ccprog`; that a C file that
   does not compile fails the build as a failed call does, and leaves no entry;
   that changing a C file of a path dependency builds its module again; and that
-  `knapsac debug --command-only` leaves the objects in its directory. A test with
+  `knapsac debug --command-only` leaves the objects in its directory, and
+  `knapsac debug` passes `-Xp -I` after the options of the command line; and
+  that a call that compiles a C file with a path outside the test directory
+  is refused before `sac2c` runs. A test with
   the installed `sac2c` builds a program that calls a C function through a
   module with a `#pragma header`.
 
-- [ ] 20I3: **Running build scripts** (20D3; after 20I2). Read `build` and
-  `build-in` in `[package]`, with their checks. Run the build script of each
-  package of which a module or executable is needed, once per build identity,
-  before them and as one job of `--jobs`: with the program of its `#!` line or
-  `sh`, the command that compiles C as its arguments, the four variables, and
-  its working directory. Make script entries in the cache with their
-  `.compiled`, and in `target/` the output directory and its fingerprint,
-  with the check that the script changed no file of the package. Print the
-  `Running` line, the output and the failures of the design, and have
-  `knapsac cache list` and `knapsac cache clean` treat script entries as the
-  design says. *Done when:* tests show the arguments, the variables and the
+- [ ] 20I3: **Running build scripts** (20D3, 16D3; after 20I2, 16I3). Read
+  `build` and `build-in` in `[package]`, with their checks. A package's script
+  output is needed when a needed module or executable is in the package or
+  uses one of its modules, directly or indirectly, also when all are up to
+  date. Run the script when its output is missing, once per build identity,
+  before the package's modules and as one job of `--jobs`: with the program of
+  its `#!` line or `sh`, the command that compiles C as its arguments, the four
+  variables, and its working directory. Make script entries in the cache with
+  their `.compiled` and the design's waiting message, and in `target/` the
+  output directory and its fingerprint, which counts only while the directory
+  exists, with the check that the script changed no file of the package.
+  Check the output for links and other files as the design says. Print the
+  `Building` line, with `--verbose` the command line and variables, the output
+  and the failures of the design, and have `knapsac cache list` and
+  `knapsac cache clean` treat script entries as the design says, with
+  `--unused-days` and the warning. Check the paths that a script gets, as
+  `file-access.md` says. *Done when:* tests show the arguments, the variables and the
   working directory that a script gets, with and without `build-in`, and with
   a `#!` line, without one and without the executable bit; that a script runs
   once for two modules of its package, and not when nothing of the package is
@@ -279,22 +311,36 @@ it, and describes what a package needs from KnapSaC for it.
   package in the cache, and that a package in the cache whose modules are
   built in `target/` still uses the script entry; that changing a file of a
   path dependency runs its script again, but changing one of its SaC files
-  does not; that a script that writes into the package fails with the error of
-  the design; that a failed script, by exit code or by signal, prints its
-  command line, directory, variables and output, and leaves no entry and no
-  fingerprint; that its output is shown only for the project and its path
-  dependencies; the errors for a `build` or `build-in` that is missing, a
-  symbolic link or outside the package; and the last use of a script entry in
-  `knapsac cache list`, and its removal by `knapsac cache clean`.
+  does not; that a removed script entry is made again while the package's
+  build entries are kept, and a dependent that uses them is built again with
+  it; that a removed output directory in `target/` runs the script again;
+  that a script that writes into the package fails with the error of the
+  design in `target/`, and fails on the read-only source entry in the cache;
+  that two processes that need one script entry run the script once, and the
+  second prints the waiting message; that a build that compiles nothing sets
+  the script entry's `.compiled`; the `Building` line, and the command line
+  and variables with `--verbose`; that a failed script, by exit code or by
+  signal, prints its command line, directory, variables and output, with the
+  error worded as for a failed call, and leaves no entry and no fingerprint;
+  that an absolute link in the output fails the script and leaves no entry;
+  that its output is shown only for the project and its path dependencies;
+  the errors for a `build` or `build-in` that is missing, a symbolic link or
+  outside the package; and the last use of a script entry in
+  `knapsac cache list`, its removal by `knapsac cache clean --unused-days`,
+  and the warning that counts it.
 
 - [ ] 20I4: **What build scripts make** (20D3; after 20I3). Find each object
   of a module or executable of a package with a build script in the output
   directory, the C file or next to the SaC file, in that order, and copy one
-  from the output into the working directory. Check the objects and headers of
+  from the output into the working directory, following a link, with the
+  check of its source and destination. Check the objects and headers of
   such a package just before each call, and add the output directory to the
-  include directories when it holds a header. *Done when:* tests show that an
-  object from the output is copied into the working directory and its C file
-  not compiled; that an object only next to the SaC file is left to `sac2c`;
+  include directories when it holds a header, also through a link. *Done
+  when:* tests show that an object from the output is copied into the working
+  directory and its C file not compiled; that a copied object that is a link
+  in the output becomes a regular file; that `knapsac debug` and
+  `knapsac debug --command-only` copy the object into the unit's directory;
+  that a copy whose destination is outside the test directory is refused; that an object only next to the SaC file is left to `sac2c`;
   the error for an object that is nowhere, which names the script, and that it
   fails only that module; the error for `..` with an object in the output;
   that the output directory comes before the directories of the C files in the
@@ -307,7 +353,9 @@ it, and describes what a package needs from KnapSaC for it.
 - [ ] 20I5: **Libraries of build scripts** (20D4; after 20I4). Pass the output
   directory of each build script that holds a library with `-E` to the calls
   of the modules and executables that need it, and of `knapsac debug`, with
-  the check for two libraries with the same name just before each call.
+  the check for two libraries with the same name just before each call, which
+  counts a link to a regular file. Check the `-E` directories as
+  `file-access.md` says.
   Record the use of script entries in `.ran` from `knapsac run`, and have
   `knapsac cache list` and `knapsac cache clean` take the last access of
   their shared libraries into account. *Done when:* tests show the
@@ -316,7 +364,10 @@ it, and describes what a package needs from KnapSaC for it.
   for a package whose output holds no library or for a call that compiles a C
   file; the error for two libraries `libx.a` and `libx.so` of two packages in
   one call, which fails only that call; a script entry's `.ran` after
-  `knapsac run`, and its last use from the last access of a shared library.
+  `knapsac run`, and its last use from the last access of a shared library,
+  also of one that the top level reaches through a link such as
+  `libx.so -> libx.so.1`, which keeps the entry from
+  `knapsac cache clean --unused-days`.
   Tests with the installed `sac2c` build and run a program that calls a C
   function through a module with `#pragma linkwith`, once from a static and
   once from a shared library that a build script made, the second also from a
