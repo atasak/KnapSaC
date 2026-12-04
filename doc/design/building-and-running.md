@@ -713,6 +713,10 @@ target = "mt_pth"
 |---|---|
 | `jobs` | The default for `--jobs`. |
 | `target` | The default for `-t`. |
+| `index_connect_timeout` | The seconds to wait for a connection to the [package index](package-index.md#downloading-it), 10 by default. |
+| `index_timeout` | The seconds that the whole download of the package index may take, 60 by default. |
+
+- **The timeouts** are whole numbers greater than 0.
 
 - **The environment variable `KNAPSAC_SETTINGS`** gives another file. It must
   be an absolute path.

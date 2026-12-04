@@ -79,6 +79,12 @@ phases, and in what order:
   [phase 19](plan/phase-19.md).
 - **Submodules and Git LFS** in packages. The
   [cache](../design/central-cache.md#downloading-a-version) downloads neither.
+- **Parallel Git work while choosing versions.** `pubgrub` asks for the
+  versions of one package at a time, so the tags and manifests of a large tree
+  are fetched one after the other. KnapSaC could fetch ahead of it by running
+  several `git` processes at once, in threads. The
+  [HTTPS client](conventions.md#the-crate) is not involved, because Git
+  downloads through its own program.
 - **A lock held for a moment after it is closed, if KnapSaC gets threads**,
   such as for parallel builds. A child process that one thread starts (`git`,
   `sac2c`) holds a copy of every open file until it runs its program, also of

@@ -85,6 +85,33 @@ Reviews check new and changed code against this page.
     - **Two sources for one name are found after choosing**, by two packages
       with the same name in the result, as described in
       [where a package comes from](../design/versions-and-lock-file.md#where-a-package-comes-from).
+- **The [package index](../design/package-index.md#downloading-it) is
+  downloaded with `ureq` 3**, without its default features, with `rustls` and
+  `platform-verifier`. It is the only download over HTTP: Git downloads
+  through the `git` program. It is used like this:
+    - **One `ureq::Agent`** for the command, built with
+      `RootCerts::PlatformVerifier`, so that certificates are checked against
+      the system's store, as `git` and `curl` do. Networks that inspect TLS
+      with their own authority install it there. The roots of Mozilla built
+      into the program, `ureq`'s default, would fail on them.
+    - **The proxy comes from the environment**, which `ureq` reads by default:
+      `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY`.
+    - **`https_only` is on**, so a redirect to `http://` is an error. `ureq`
+      follows at most 10 redirects, and reads a body of at most 10 MB.
+    - **The timeouts** are `index_connect_timeout` for the connection and
+      `index_timeout` for the whole request, from the
+      [settings file](../design/building-and-running.md#the-settings-file). A
+      timeout means that the server could not be reached.
+    - **`If-None-Match` and `ETag`** are set and read as headers. A `304`
+      means that the file has not changed, another `2xx` that the body is the
+      new file. Every other answer, and every error of `ureq`, is the error
+      result of the trait, with the status or `ureq`'s message.
+  Not chosen: `reqwest`, whose blocking client brings in an async runtime for
+  one request; the crate `curl`, which needs the C library `libcurl`; and
+  running the `curl` program, whose errors and behaviour depend on the
+  installed version. A synchronous client is enough, because there is one
+  request per command. Many requests could still run in parallel in threads
+  that share the agent.
 - **`knapsac::testing` adds no dependencies.** `TestDir` makes its directory
   with `std`, and runs `git` with the same code as the rest of KnapSaC. A
   library that only tests use, such as `proptest`, is a development dependency.

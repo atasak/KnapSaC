@@ -7,7 +7,7 @@ network: they give the library a local file, or a fake of the download (10D14).
 
 - [x] **Design steps** (*Steps and phases* in doc/dev/claude.md).
 
-- [ ] 16D1: **The HTTPS client** (10D7, 3D8). Choose the crate that downloads
+- [x] 16D1: **The HTTPS client** (10D7, 3D8). Choose the crate that downloads
   the index, with the behaviour that the
   [design](../../design/package-index.md) asks for, such as conditional
   requests, proxies and TLS, and record the choice in the
@@ -23,11 +23,15 @@ network: they give the library a local file, or a fake of the download (10D14).
   to the copy with a warning, also when a download cannot be read.
   Ignore unknown fields. Put the download behind the trait that the
   [design](../../design/package-index.md#its-location) describes, with the real
-  HTTPS client of 16D1, which refuses to run without `real-directories`, and a
+  HTTPS client of 16D1 (`ureq` as the
+  [conventions](../conventions.md#the-crate) describe it), which refuses to
+  run without `real-directories`, and a
   fake in `knapsac::testing` that returns scripted responses and records each
   request. Define the URL in one place, and use `KNAPSAC_INDEX` in the program:
   without `real-directories` it must be a file, and a missing one or a URL is
-  an error when a command needs the index. *Done when:* tests, all without the
+  an error when a command needs the index. Add `index_connect_timeout` and
+  `index_timeout` to the settings file of 15I4, which the program passes to
+  the client. *Done when:* tests, all without the
   network, show the design's
   example being read, an unknown field being ignored, an entry called `exec`
   being invalid like any invalid name, an invalid index and one
@@ -38,7 +42,8 @@ network: they give the library a local file, or a fake of the download (10D14).
   index replacing the copy and then its `ETag`, a response without an `ETag`
   removing `etag`, an invalid download leaving the copy and its `ETag`
   unchanged and using the copy with a warning, the real client refusing to run
-  in a test, and the program without `KNAPSAC_INDEX`, or with a URL in it,
+  in a test, the timeouts' defaults, values from the settings file and a
+  timeout of 0 being refused, and the program without `KNAPSAC_INDEX`, or with a URL in it,
   giving its error only for a command that needs the index.
 - [ ] 16I2: **Dependencies from the index** (10D7; after 16I1, 14I3). Find a
   package's repository through the index, only when the command needs it.

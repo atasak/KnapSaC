@@ -109,8 +109,13 @@ never reads the index.
   uses the copy with the warning for a server that cannot be reached, which
   also names the reason. Without a copy, it stops with an error.
 - **KnapSaC downloads it over HTTPS with a library**, which uses the proxy in
-  `HTTPS_PROXY` as other programs do. The design of the code chooses the
-  crate.
+  `HTTPS_PROXY` as other programs do, and checks certificates against the
+  system's store. A redirect to `http://` is an error. The
+  [conventions](../dev/conventions.md#the-crate) name the crate.
+- **A download that takes too long** counts as a server that cannot be
+  reached. The limits are `index_connect_timeout` and `index_timeout` in the
+  [settings file](building-and-running.md#the-settings-file), and the library
+  takes them from its caller.
 
 ### A package that is not in the index
 
