@@ -1,6 +1,7 @@
 //! The project that a command works on: [finding it](find_project) (see
-//! "Finding the project" in `doc/design/command-line-interface.md`), its
-//! [project lock](ProjectLock), its path dependencies ([`dependency`]), and
+//! "Finding the project" in `doc/design/command-line-interface.md`),
+//! [reading it](read_project), its [project lock](ProjectLock), its path
+//! dependencies ([`dependency`]), and
 //! finding the modules of its packages ([`library`]).
 
 pub mod dependency;
@@ -17,7 +18,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::file_access::{self, FileAccessError};
-use crate::manifest::configuration::FILE_NAME;
+use crate::manifest::configuration::{Configuration, ConfigurationError, FILE_NAME, Package};
 use crate::output::Output;
 
 /// An error of finding the project.
@@ -38,6 +39,16 @@ pub enum ProjectError {
         #[source]
         source: io::Error,
     },
+    /// The project's `KnapSaC.toml` has no `[package]`, only `[packages]`
+    /// (see "`[packages]`" in `doc/design/configuration-file.md`).
+    #[error("`{}` has no [package], so it describes no package to build", file.display())]
+    NoPackage {
+        /// The project's `KnapSaC.toml`.
+        file: PathBuf,
+    },
+    /// The project's `KnapSaC.toml` cannot be read, or is not valid.
+    #[error(transparent)]
+    Configuration(#[from] ConfigurationError),
     /// A file cannot be checked.
     #[error(transparent)]
     FileAccess(#[from] FileAccessError),
@@ -51,7 +62,10 @@ impl ProjectError {
             ProjectError::NotFound { .. } => {
                 vec!["To make this directory into a new project, run `knapsac init`."]
             }
-            ProjectError::Lock { .. } | ProjectError::FileAccess(_) => Vec::new(),
+            ProjectError::Lock { .. }
+            | ProjectError::NoPackage { .. }
+            | ProjectError::Configuration(_)
+            | ProjectError::FileAccess(_) => Vec::new(),
         }
     }
 }
@@ -144,4 +158,23 @@ pub fn find_project(current_dir: &Path) -> Result<PathBuf, ProjectError> {
     Err(ProjectError::NotFound {
         dir: current_dir.to_path_buf(),
     })
+}
+
+/// Reads the `[package]` of the project in `project_dir` from its
+/// `KnapSaC.toml`. A file with only `[packages]` describes no package, and
+/// is [`ProjectError::NoPackage`].
+///
+/// ```
+/// use knapsac::project::read_project;
+/// use knapsac::testing::TestDir;
+///
+/// let dir = TestDir::new();
+/// dir.file("KnapSaC.toml", "[package]\nname = \"matrix\"\n\n[library]\ndirs = \"src\"\n");
+/// assert_eq!(read_project(dir.path()).unwrap().name.as_str(), "matrix");
+/// ```
+pub fn read_project(project_dir: &Path) -> Result<Package, ProjectError> {
+    let file = project_dir.join(FILE_NAME);
+    Configuration::read(&file)?
+        .package
+        .ok_or(ProjectError::NoPackage { file })
 }

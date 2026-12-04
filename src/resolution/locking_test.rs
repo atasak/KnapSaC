@@ -2,15 +2,16 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
 use crate::cache::Cache;
+use crate::cache::CacheError;
 use crate::file_access::git::git_command;
 use crate::git::{Git, run_git};
-use crate::manifest::configuration::Configuration;
+use crate::manifest::configuration::{Configuration, Package};
 use crate::manifest::identifiers::PackageName;
 use crate::manifest::lock_file::{LockFile, PackageKind, Reference, Repository};
 use crate::output::{Output, Verbosity};
 use crate::project::ProjectLock;
 use crate::resolution::ResolutionError;
-use crate::resolution::locking::lock_versions;
+use crate::resolution::locking::{lock_versions, update_versions};
 use crate::testing::{OutputBuffer, TestDir};
 
 fn name(name: &str) -> PackageName {
@@ -93,14 +94,39 @@ impl Setup {
     /// Writes the project `matrix` with `dependencies`, and gives the
     /// versions of its build, with `--locked` if `locked`.
     fn lock(&self, dependencies: &[String], locked: bool) -> Result<LockFile, ResolutionError> {
-        let file = self.project_dir().join("KnapSaC.toml");
-        let text = toml("matrix", dependencies);
-        std::fs::write(&file, &text).unwrap();
-        let project = Configuration::parse(&text, &file).unwrap().package.unwrap();
+        let project = self.project(dependencies);
         let project_lock = ProjectLock::take(&self.project_dir(), &self.output).unwrap();
         let git = Git::new(&self.output);
         let cache = Cache::open(&self.dir.path().join("cache"), &self.output).unwrap();
         lock_versions(&project_lock, &project, locked, &git, &cache, &self.output)
+    }
+
+    /// Writes the project `matrix` with `dependencies`, and runs
+    /// `knapsac update` with `names`.
+    fn update(&self, dependencies: &[String], names: &[&str]) -> Result<LockFile, ResolutionError> {
+        let project = self.project(dependencies);
+        let names: Vec<PackageName> = names.iter().map(|n| name(n)).collect();
+        let project_lock = ProjectLock::take(&self.project_dir(), &self.output).unwrap();
+        let git = Git::new(&self.output);
+        let cache = Cache::open(&self.dir.path().join("cache"), &self.output).unwrap();
+        update_versions(
+            &project_lock,
+            &project,
+            &names,
+            false,
+            &git,
+            &cache,
+            &self.output,
+        )
+    }
+
+    /// Writes the `KnapSaC.toml` of the project `matrix` with
+    /// `dependencies`, and returns its `[package]`.
+    fn project(&self, dependencies: &[String]) -> Package {
+        let file = self.project_dir().join("KnapSaC.toml");
+        let text = toml("matrix", dependencies);
+        std::fs::write(&file, &text).unwrap();
+        Configuration::parse(&text, &file).unwrap().package.unwrap()
     }
 
     /// The text of `KnapSaC.lock`.
@@ -400,4 +426,292 @@ fn checking_with_every_locked_version_in_the_cache_does_not_contact_the_remote()
     assert_eq!(setup.lock(&project, false).unwrap(), first);
     assert_eq!(setup.lock(&project, true).unwrap(), first);
     assert_eq!(setup.messages(), "");
+}
+
+/// Removes the tag `tag` from the bare repository `remote`.
+fn remove_tag(remote: &Path, tag: &str) {
+    run_git(
+        git_command()
+            .arg("--git-dir")
+            .arg(remote)
+            .args(["tag", "--delete", tag]),
+    )
+    .unwrap();
+}
+
+/// The first 8 characters of the locked commit of `name`.
+fn short_commit(lock: &LockFile, package: &str) -> String {
+    repository(lock, package).commit.as_str()[..8].to_string()
+}
+
+#[test]
+fn a_moved_tag_is_noticed_when_choosing_again_and_accepted_only_by_updating_its_package() {
+    let setup = Setup::new();
+    let (blas, fft, window) = (
+        remote(&setup.dir, "blas"),
+        remote(&setup.dir, "fft"),
+        remote(&setup.dir, "window"),
+    );
+    release(&setup.dir, &blas, "blas", "1.0.0", &[]);
+    release(&setup.dir, &fft, "fft", "1.0.0", &[]);
+    release(&setup.dir, &window, "window", "1.0.0", &[]);
+    let two = [requires("blas", &blas, "1"), requires("fft", &fft, "1")];
+    let first = setup.lock(&two, false).unwrap();
+    let text = setup.lock_text();
+    setup.messages();
+
+    // The tag moves to a new commit with the same files.
+    setup
+        .dir
+        .new_commit(&fft, &[("KnapSaC.toml", &toml("fft", &[]))]);
+    remove_tag(&fft, "v1.0.0");
+    setup.dir.tag(&fft, "v1.0.0", false);
+
+    // While the lock file fits, the locked commit is used.
+    assert_eq!(setup.lock(&two, false).unwrap(), first);
+
+    let three = [
+        requires("blas", &blas, "1"),
+        requires("fft", &fft, "1"),
+        requires("window", &window, "1"),
+    ];
+    let moved = |result: Result<LockFile, ResolutionError>| {
+        let error = result.unwrap_err();
+        let ResolutionError::Cache(CacheError::MovedTag { expected, found }) = &error else {
+            panic!("not a moved tag: {error:?}");
+        };
+        assert_eq!(expected.commit, repository(&first, "fft").commit);
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "the tag `v1.0.0` of {} points to {found} instead of {}; `knapsac update fft` accepts the new commit",
+                fft.display(),
+                expected.commit
+            )
+        );
+    };
+    moved(setup.lock(&three, false));
+    moved(setup.update(&three, &["blas"]));
+    assert_eq!(setup.lock_text(), text);
+    setup.messages();
+
+    let lock = setup.update(&three, &["fft"]).unwrap();
+    assert_ne!(
+        repository(&lock, "fft").commit,
+        repository(&first, "fft").commit
+    );
+    assert_eq!(locked_version(&lock, "fft"), "1.0.0");
+    assert_eq!(
+        setup.messages(),
+        format!(
+            "Updating fft v1.0.0 {} -> {}\nAdding window v1.0.0\n",
+            short_commit(&first, "fft"),
+            short_commit(&lock, "fft")
+        )
+    );
+    assert_eq!(LockFile::read(&setup.lock_path()).unwrap(), Some(lock));
+}
+
+#[test]
+fn a_gone_locked_tag_is_noticed_when_choosing_again_also_with_its_commit_in_the_cache() {
+    let setup = Setup::new();
+    let (blas, fft) = (remote(&setup.dir, "blas"), remote(&setup.dir, "fft"));
+    release(&setup.dir, &blas, "blas", "1.0.0", &[]);
+    release(&setup.dir, &fft, "fft", "1.0.0", &[]);
+    release(&setup.dir, &fft, "fft", "1.1.0", &[]);
+    let one = [requires("fft", &fft, "=1.0.0")];
+    let first = setup.lock(&one, false).unwrap();
+    setup.messages();
+    remove_tag(&fft, "v1.0.0");
+
+    // The manifest entry of the locked commit is in the cache, so a lock
+    // file that fits notices nothing.
+    assert_eq!(setup.lock(&one, false).unwrap(), first);
+
+    let two = [requires("blas", &blas, "1"), requires("fft", &fft, "1")];
+    let error = setup.lock(&two, false).unwrap_err();
+    assert!(
+        matches!(error, ResolutionError::Cache(CacheError::MissingTag { .. })),
+        "{error:?}"
+    );
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "the tag `v1.0.0` of {}, at {}, no longer exists; `knapsac update fft` chooses another version",
+            fft.display(),
+            repository(&first, "fft").commit
+        )
+    );
+    assert_eq!(LockFile::read(&setup.lock_path()).unwrap(), Some(first));
+    setup.messages();
+
+    let lock = setup.update(&two, &[]).unwrap();
+    assert_eq!(locked_version(&lock, "fft"), "1.1.0");
+    assert_eq!(
+        setup.messages(),
+        "Adding blas v1.0.0\nUpdating fft v1.0.0 -> v1.1.0\n"
+    );
+}
+
+#[test]
+fn update_with_names_keeps_every_other_locked_version() {
+    let setup = Setup::new();
+    let (blas, fft) = (remote(&setup.dir, "blas"), remote(&setup.dir, "fft"));
+    release(&setup.dir, &blas, "blas", "1.0.0", &[]);
+    release(&setup.dir, &fft, "fft", "1.0.0", &[]);
+    let project = [requires("blas", &blas, "1"), requires("fft", &fft, "1")];
+    setup.update(&project, &[]).unwrap();
+    assert_eq!(setup.messages(), "Adding blas v1.0.0\nAdding fft v1.0.0\n");
+    release(&setup.dir, &blas, "blas", "1.1.0", &[]);
+    release(&setup.dir, &fft, "fft", "1.1.0", &[]);
+
+    let lock = setup.update(&project, &["fft"]).unwrap();
+    assert_eq!(locked_version(&lock, "blas"), "1.0.0");
+    assert_eq!(locked_version(&lock, "fft"), "1.1.0");
+    assert_eq!(setup.messages(), "Updating fft v1.0.0 -> v1.1.0\n");
+
+    let lock = setup.update(&project, &[]).unwrap();
+    assert_eq!(locked_version(&lock, "blas"), "1.1.0");
+    assert_eq!(setup.messages(), "Updating blas v1.0.0 -> v1.1.0\n");
+    assert_eq!(LockFile::read(&setup.lock_path()).unwrap(), Some(lock));
+}
+
+#[test]
+fn update_with_names_gives_the_conflict_with_the_command_that_changes_the_locked_packages() {
+    let setup = Setup::new();
+    let (blas, fft) = (remote(&setup.dir, "blas"), remote(&setup.dir, "fft"));
+    release(&setup.dir, &fft, "fft", "0.3.0", &[]);
+    release(&setup.dir, &fft, "fft", "0.4.0", &[]);
+    release(
+        &setup.dir,
+        &blas,
+        "blas",
+        "1.4.0",
+        &[requires("fft", &fft, "^0.3")],
+    );
+    release(
+        &setup.dir,
+        &blas,
+        "blas",
+        "1.5.0",
+        &[requires("fft", &fft, "^0.4")],
+    );
+    let before = [requires("blas", &blas, "1"), requires("fft", &fft, "0.4")];
+    setup.update(&before, &[]).unwrap();
+    let text = setup.lock_text();
+
+    let after = [requires("blas", &blas, "1"), requires("fft", &fft, "0.3")];
+    let error = setup.update(&after, &["fft"]).unwrap_err();
+    assert!(
+        matches!(error, ResolutionError::Conflict { .. }),
+        "{error:?}"
+    );
+    assert_eq!(error.to_string(), "no version of fft fits all requirements");
+    assert_eq!(
+        error.details(),
+        [
+            "matrix depends on fft ^0.3",
+            "blas 1.5.0 depends on fft ^0.4",
+            "So matrix cannot use blas 1.5.0 together with fft ^0.3.",
+            "To change these too, run `knapsac update blas fft`.",
+        ]
+    );
+    assert_eq!(setup.lock_text(), text);
+    setup.messages();
+
+    let lock = setup.update(&after, &["blas", "fft"]).unwrap();
+    assert_eq!(locked_version(&lock, "blas"), "1.4.0");
+    assert_eq!(locked_version(&lock, "fft"), "0.3.0");
+    assert_eq!(
+        setup.messages(),
+        "Updating blas v1.5.0 -> v1.4.0\nUpdating fft v0.4.0 -> v0.3.0\n"
+    );
+}
+
+#[test]
+fn update_of_a_name_that_is_not_in_the_build_is_an_error() {
+    let setup = Setup::new();
+    let fft = remote(&setup.dir, "fft");
+    release(&setup.dir, &fft, "fft", "1.0.0", &[]);
+    let project = [requires("fft", &fft, "1")];
+    let check = |result: Result<LockFile, ResolutionError>| {
+        let error = result.unwrap_err();
+        assert!(
+            matches!(error, ResolutionError::NotInBuild { .. }),
+            "{error:?}"
+        );
+        assert_eq!(
+            error.to_string(),
+            "fftw is not a package in the build of matrix"
+        );
+    };
+    // Without a lock file, in the result.
+    check(setup.update(&project, &["fftw"]));
+    assert!(!setup.lock_path().exists());
+    // With one, in the lock file.
+    setup.update(&project, &[]).unwrap();
+    let text = setup.lock_text();
+    check(setup.update(&project, &["fft", "fftw"]));
+    assert_eq!(setup.lock_text(), text);
+}
+
+#[test]
+fn update_of_the_project_or_a_path_dependency_changes_nothing() {
+    let setup = Setup::new();
+    let fft = remote(&setup.dir, "fft");
+    release(&setup.dir, &fft, "fft", "1.0.0", &[]);
+    let utils = setup.dir.dir("utils");
+    std::fs::write(utils.join("KnapSaC.toml"), toml("utils", &[])).unwrap();
+    let project = [
+        requires("fft", &fft, "1"),
+        "utils = { relative-path = \"../utils\" }".to_string(),
+    ];
+    let first = setup.update(&project, &[]).unwrap();
+    let text = setup.lock_text();
+    setup.messages();
+    release(&setup.dir, &fft, "fft", "1.1.0", &[]);
+
+    assert_eq!(setup.update(&project, &["matrix", "utils"]).unwrap(), first);
+    assert_eq!(setup.lock_text(), text);
+    assert_eq!(setup.messages(), "");
+}
+
+#[test]
+fn a_branch_only_moves_with_update() {
+    let setup = Setup::new();
+    let (blas, plot) = (remote(&setup.dir, "blas"), remote(&setup.dir, "plot"));
+    release(&setup.dir, &blas, "blas", "1.0.0", &[]);
+    setup
+        .dir
+        .new_commit(&plot, &[("KnapSaC.toml", &toml("plot", &[]))]);
+    let branch = format!(
+        "plot = {{ git = \"{}\", branch = \"main\" }}",
+        plot.display()
+    );
+    let first = setup.lock(std::slice::from_ref(&branch), false).unwrap();
+    setup.messages();
+    setup
+        .dir
+        .new_commit(&plot, &[("KnapSaC.toml", &toml("plot", &[]))]);
+
+    // Choosing again keeps the locked commit of the branch.
+    let project = [branch.clone(), requires("blas", &blas, "1")];
+    let lock = setup.lock(&project, false).unwrap();
+    assert_eq!(repository(&lock, "plot"), repository(&first, "plot"));
+    assert_eq!(setup.messages(), "Adding blas v1.0.0\n");
+    assert_eq!(setup.update(&project, &["blas"]).unwrap(), lock);
+
+    let lock = setup.update(&project, &["plot"]).unwrap();
+    assert_ne!(
+        repository(&lock, "plot").commit,
+        repository(&first, "plot").commit
+    );
+    assert_eq!(
+        setup.messages(),
+        format!(
+            "Updating plot main {} -> {}\n",
+            short_commit(&first, "plot"),
+            short_commit(&lock, "plot")
+        )
+    );
 }

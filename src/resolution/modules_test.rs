@@ -12,7 +12,7 @@ use crate::manifest::identifiers::PackageName;
 use crate::manifest::lock_file::{LockFile, PackageKind};
 use crate::output::Output;
 use crate::resolution::ResolutionError;
-use crate::resolution::choice::choose_versions;
+use crate::resolution::choice::{Keep, choose_versions};
 use crate::resolution::modules::{BuildPackage, check_found_modules, check_modules};
 use crate::sac2c::{FoundModules, Sac2c, Target};
 use crate::testing::{TestDir, no_output};
@@ -96,7 +96,7 @@ impl Setup {
         choose_versions(
             &self.project_dir,
             project,
-            None,
+            Keep::Nothing,
             &git,
             &self.cache(),
             &self.output,

@@ -175,6 +175,15 @@ pub enum ResolutionError {
         /// suggestion.
         details: Vec<String>,
     },
+    /// A name given to `knapsac update` is not a package in the build (see
+    /// "`knapsac update`" in `doc/design/versions-and-lock-file.md`).
+    #[error("{name} is not a package in the build of {project}")]
+    NotInBuild {
+        /// The name.
+        name: PackageName,
+        /// The project.
+        project: PackageName,
+    },
     /// `KnapSaC.lock` cannot be read or written.
     #[error(transparent)]
     LockFile(Box<LockFileError>),
@@ -217,6 +226,7 @@ impl ResolutionError {
             ResolutionError::IndexNotSupported { .. }
             | ResolutionError::Requirement { .. }
             | ResolutionError::NotInCommit { .. }
+            | ResolutionError::NotInBuild { .. }
             | ResolutionError::Library(_)
             | ResolutionError::Dependency(_) => Vec::new(),
         }

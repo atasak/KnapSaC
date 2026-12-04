@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use crate::file_access::{self, FileAccessError};
 use crate::output::{Output, Verbosity};
-use crate::project::{ProjectError, ProjectLock, find_project};
+use crate::project::{ProjectError, ProjectLock, find_project, read_project};
 use crate::testing::{OutputBuffer, TestDir, no_output};
 
 #[test]
@@ -91,6 +91,24 @@ fn without_a_project_the_error_suggests_knapsac_init() {
     assert_eq!(
         error.details(),
         ["To make this directory into a new project, run `knapsac init`."]
+    );
+}
+
+#[test]
+fn a_project_with_only_packages_describes_no_package() {
+    let dir = TestDir::new();
+    let file = dir.file("KnapSaC.toml", "[packages]\nblas = \"libs/blas\"\n");
+    let error = read_project(dir.path()).unwrap_err();
+    assert!(
+        matches!(&error, ProjectError::NoPackage { .. }),
+        "{error:?}"
+    );
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "`{}` has no [package], so it describes no package to build",
+            file.display()
+        )
     );
 }
 

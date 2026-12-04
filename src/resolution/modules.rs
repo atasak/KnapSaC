@@ -56,7 +56,7 @@ pub struct BuildPackage {
 /// use knapsac::git::Git;
 /// use knapsac::manifest::configuration::Configuration;
 /// use knapsac::manifest::identifiers::PackageName;
-/// use knapsac::resolution::choice::choose_versions;
+/// use knapsac::resolution::choice::{Keep, choose_versions};
 /// use knapsac::resolution::modules::check_modules;
 /// use knapsac::testing::{TestDir, no_output};
 ///
@@ -75,7 +75,7 @@ pub struct BuildPackage {
 /// let output = no_output();
 /// let git = Git::new(&output);
 /// let cache = Cache::open(&dir.path().join("cache"), &output).unwrap();
-/// let lock = choose_versions(dir.path(), &project, None, &git, &cache, &output).unwrap();
+/// let lock = choose_versions(dir.path(), &project, Keep::Nothing, &git, &cache, &output).unwrap();
 /// let packages = check_modules(dir.path(), &project, &lock, &git, &cache, &output).unwrap();
 /// let fft = &packages[&PackageName::new("fft").unwrap()];
 /// assert_eq!(fft.modules[&"Fft".parse().unwrap()].as_str(), "src/Fft.sac");

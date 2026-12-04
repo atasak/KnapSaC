@@ -46,6 +46,7 @@ use crate::git::GitError;
 use crate::manifest::configuration::PackagePath;
 use crate::manifest::identifiers::{Commit, ModuleName, PackageName, RefName};
 use crate::output::Output;
+pub(crate) use download::check_tag;
 use keys::{PackageKey, RepoKey, ShortHash};
 
 /// The format of the cache's layout, which the file `version` holds.

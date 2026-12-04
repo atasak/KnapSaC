@@ -15,7 +15,7 @@ use crate::manifest::identifiers::{Commit, PackageName, RefName};
 use crate::manifest::lock_file::{LockFile, PackageKind, Reference, Repository};
 use crate::output::{Output, Verbosity};
 use crate::resolution::ResolutionError;
-use crate::resolution::choice::{Repositories, choose_versions, choose_with};
+use crate::resolution::choice::{Keep, Repositories, choose_versions, choose_with};
 use crate::testing::{OutputBuffer, TestDir, no_output};
 
 fn name(name: &str) -> PackageName {
@@ -102,7 +102,8 @@ impl Setup {
             .unwrap();
         let git = Git::new(&self.output);
         let cache = Cache::open(&self.dir.path().join("cache"), &self.output).unwrap();
-        choose_versions(&project_dir, &project, locked, &git, &cache, &self.output)
+        let keep = locked.map_or(Keep::Nothing, Keep::Fitting);
+        choose_versions(&project_dir, &project, keep, &git, &cache, &self.output)
     }
 
     /// Writes the package `name` with `dependencies` in the directory
@@ -774,6 +775,17 @@ impl Repositories for Universe {
         self.skipped.contains(&(name.to_string(), version.clone()))
     }
 
+    fn check_locked_tag(
+        &self,
+        _: &GitUrl,
+        _: &PackageName,
+        _: &Version,
+        _: &RefName,
+        _: &Commit,
+    ) -> Result<(), ResolutionError> {
+        unreachable!("a universe is chosen without a lock file")
+    }
+
     fn branch_commit(&self, _: &GitUrl, _: &RefName) -> Result<Commit, ResolutionError> {
         unreachable!("a universe has no branches")
     }
@@ -916,7 +928,7 @@ proptest! {
             .unwrap()
             .package
             .unwrap();
-        let result = choose_with(&universe, Path::new("/matrix"), &project, None, &no_output());
+        let result = choose_with(&universe, Path::new("/matrix"), &project, Keep::Nothing, &no_output());
         match result {
             Ok(lock) => {                let chosen: BTreeMap<String, Version> = lock
                     .packages

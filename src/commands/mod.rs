@@ -7,3 +7,4 @@ mod cache_test;
 pub mod init;
 #[cfg(test)]
 mod init_test;
+pub mod update;

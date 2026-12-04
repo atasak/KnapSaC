@@ -5,7 +5,9 @@
 //! whether it still fits the `KnapSaC.toml` files of the project, its path
 //! dependencies and its locked packages, and chooses again only if it does
 //! not, keeping every locked package that still fits. It prints each change
-//! and writes the file, or fails with `--locked`.
+//! and writes the file, or fails with `--locked`. [`update_versions`] is
+//! `knapsac update`, which chooses every package again, or only the named
+//! ones.
 
 use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -13,7 +15,7 @@ use std::path::{Path, PathBuf};
 use semver::VersionReq;
 
 use super::ResolutionError;
-use super::choice::{choose_versions, normalize, requirement_text};
+use super::choice::{Keep, choose_versions, normalize, requirement_text};
 use super::modules::describe;
 use crate::cache::keys::normalized_url;
 use crate::cache::package::Lookup;
@@ -48,7 +50,9 @@ use crate::project::dependency::path_package;
 /// If it fits, it is returned unchanged, and the network is only used for
 /// manifest entries that are not in the cache. If it does not, or if there
 /// is none, the versions are chosen again with [`choose_versions`], which
-/// keeps every locked version that still fits. Each change is printed, as
+/// keeps every locked version that still fits, and fails if the tag of a
+/// locked version that it keeps moved or is gone, which only
+/// [`update_versions`] accepts. Each change is printed, as
 /// `Updating fft v0.3.2 -> v0.3.4`, `Adding window v0.1.0` or
 /// `Removing oldfft v0.2.9`, and the new lock file is written.
 ///
@@ -112,12 +116,100 @@ pub fn lock_versions(
     } else if locked {
         return Err(ResolutionError::NoLockFile);
     }
-    // Until 14I9, a locked tag that moved or is gone is not noticed here,
-    // when choosing again.
-    let new = choose_versions(project_dir, project, old.as_ref(), git, cache, output)?;
-    print_changes(old.as_ref(), &new, output);
-    if old.as_ref() != Some(&new) {
-        new.write(&path)
+    let keep = old.as_ref().map_or(Keep::Nothing, Keep::Fitting);
+    let new = choose_versions(project_dir, project, keep, git, cache, output)?;
+    finish(&path, old.as_ref(), new, false, output)
+}
+
+/// `knapsac update [<name>...] [--dry-run]` (see "`knapsac update`" in
+/// `doc/design/versions-and-lock-file.md`): chooses the versions of the
+/// build of the project whose `[package]` is `project` again, prints each
+/// change, as [`lock_versions`] does, and writes `KnapSaC.lock`, unless
+/// `dry_run`.
+///
+/// `project_lock` is the project lock, as for [`lock_versions`], which the
+/// command holds also with `dry_run`. Without `names`, every version is
+/// chosen again, as if there were no lock file. With `names`, only these
+/// packages are chosen again, with the packages that they now need, and
+/// every other locked package is offered only its locked version. A
+/// conflict then ends with the command that also chooses the locked
+/// packages in it again. A locked tag that moved or is gone is accepted
+/// only for the packages that are chosen again.
+///
+/// Each name must be a package in the build: in the lock file, or, without
+/// one, in the result. Otherwise it is [`ResolutionError::NotInBuild`], and
+/// nothing is written. Naming the project or a path dependency changes
+/// nothing.
+///
+/// ```
+/// use knapsac::cache::Cache;
+/// use knapsac::git::Git;
+/// use knapsac::manifest::configuration::Configuration;
+/// use knapsac::project::ProjectLock;
+/// use knapsac::resolution::locking::update_versions;
+/// use knapsac::testing::{TestDir, no_output};
+///
+/// let dir = TestDir::new();
+/// let toml = "[package]\nname = \"matrix\"\n\n[library]\ndirs = \"src\"\n";
+/// let file = dir.file("KnapSaC.toml", toml);
+/// let project = Configuration::parse(toml, &file).unwrap().package.unwrap();
+/// let output = no_output();
+/// let project_lock = ProjectLock::take(dir.path(), &output).unwrap();
+/// let git = Git::new(&output);
+/// let cache = Cache::open(&dir.path().join("cache"), &output).unwrap();
+/// update_versions(&project_lock, &project, &[], true, &git, &cache, &output).unwrap();
+/// assert!(!dir.path().join("KnapSaC.lock").exists());
+/// ```
+pub fn update_versions(
+    project_lock: &ProjectLock,
+    project: &Package,
+    names: &[PackageName],
+    dry_run: bool,
+    git: &Git,
+    cache: &Cache,
+    output: &Output,
+) -> Result<LockFile, ResolutionError> {
+    let project_dir = project_lock.project_dir();
+    let path = project_dir.join(lock_file::FILE_NAME);
+    let old = LockFile::read(&path).map_err(|error| ResolutionError::LockFile(Box::new(error)))?;
+    let not_in_build = |lock: &LockFile| {
+        names
+            .iter()
+            .find(|name| !lock.packages.contains_key(*name))
+            .map(|name| ResolutionError::NotInBuild {
+                name: name.clone(),
+                project: project.name.clone(),
+            })
+    };
+    if let Some(error) = old.as_ref().and_then(not_in_build) {
+        return Err(error);
+    }
+    let again: BTreeSet<PackageName> = names.iter().cloned().collect();
+    let keep = match &old {
+        Some(old) if !names.is_empty() => Keep::AllBut(old, &again),
+        _ => Keep::Nothing,
+    };
+    let new = choose_versions(project_dir, project, keep, git, cache, output)?;
+    if old.is_none()
+        && let Some(error) = not_in_build(&new)
+    {
+        return Err(error);
+    }
+    finish(&path, old.as_ref(), new, dry_run, output)
+}
+
+/// Prints each change from `old` to `new`, and writes `new` to `path` if it
+/// differs from `old`, unless `dry_run`.
+fn finish(
+    path: &Path,
+    old: Option<&LockFile>,
+    new: LockFile,
+    dry_run: bool,
+    output: &Output,
+) -> Result<LockFile, ResolutionError> {
+    print_changes(old, &new, output);
+    if !dry_run && old != Some(&new) {
+        new.write(path)
             .map_err(|error| ResolutionError::LockFile(Box::new(error)))?;
     }
     Ok(new)
@@ -421,15 +513,26 @@ fn short(repository: &Repository) -> String {
     }
 }
 
-/// The change of a locked package from Git, such as `v0.3.2 -> v0.3.4` or
-/// `main 5d2b8f1e -> 0a9c7e5b`.
+/// The change of a locked package from Git, such as `v0.3.2 -> v0.3.4`,
+/// `main 5d2b8f1e -> 0a9c7e5b`, or `v0.3.2 5d2b8f1e -> 0a9c7e5b` for a
+/// moved tag.
 fn change(before: &Repository, after: &Repository) -> String {
-    match (&before.reference, &after.reference) {
-        (Reference::Branch(old), Reference::Branch(new)) if old == new => format!(
-            "{old} {} -> {}",
+    let commits = || {
+        format!(
+            "{} -> {}",
             &before.commit.as_str()[..8],
             &after.commit.as_str()[..8]
-        ),
+        )
+    };
+    match (&before.reference, &after.reference) {
+        (Reference::Branch(old), Reference::Branch(new)) if old == new => {
+            format!("{old} {}", commits())
+        }
+        (Reference::Version { version: old, .. }, Reference::Version { version: new, .. })
+            if old == new && before.git == after.git && before.commit != after.commit =>
+        {
+            format!("v{old} {}", commits())
+        }
         _ if short(before) == short(after) => format!("{} -> {}", before.git, after.git),
         _ => format!("{} -> {}", short(before), short(after)),
     }

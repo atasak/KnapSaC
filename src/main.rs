@@ -54,6 +54,8 @@ enum Color {
 enum Command {
     /// Make a directory into a new project
     Init(InitArgs),
+    /// Choose versions again and change the lock file
+    Update(UpdateArgs),
     /// Show or remove the entries of the central cache
     #[command(subcommand)]
     Cache(CacheCommand),
@@ -115,6 +117,19 @@ struct InitArgs {
     /// Add the project to a directory that is not empty, without asking
     #[arg(long)]
     existing_project: bool,
+}
+
+/// The options of `knapsac update` (see
+/// `doc/design/versions-and-lock-file.md`).
+#[derive(Args)]
+struct UpdateArgs {
+    /// Choose only these packages again, and keep every other locked
+    /// version [default: choose every version again]
+    #[arg(value_name = "NAME")]
+    names: Vec<PackageName>,
+    /// Show the changes, but do not write the lock file
+    #[arg(long)]
+    dry_run: bool,
 }
 
 /// The test directory from `KNAPSAC_TEST_DIR`, resolved, without the feature
@@ -206,11 +221,7 @@ impl Context {
     }
 
     /// The project that a command works on.
-    #[expect(
-        dead_code,
-        reason = "`update`, `build`, `run`, `debug` and `clean` use it, which come in phases 14 and 15"
-    )]
-    fn project(&self) -> Result<PathBuf, knapsac::Error> {
+    fn project() -> Result<PathBuf, knapsac::Error> {
         Ok(knapsac::project::find_project(&Self::current_dir()?)?)
     }
 
@@ -266,6 +277,18 @@ fn run(command: Command, context: &Context) -> Result<(), knapsac::Error> {
             let mut ask = ask_on_terminal;
             let ask: Option<Ask<'_>> = std::io::stdin().is_terminal().then_some(&mut ask);
             init(&options, ask, &context.output)?;
+            Ok(())
+        }
+        Command::Update(args) => {
+            let project_dir = Context::project()?;
+            let root = Context::cache()?;
+            knapsac::commands::update::update(
+                &project_dir,
+                &args.names,
+                args.dry_run,
+                &root,
+                &context.output,
+            )?;
             Ok(())
         }
         Command::Cache(CacheCommand::List(args)) => {

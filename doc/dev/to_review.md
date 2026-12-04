@@ -372,6 +372,79 @@ of 14I8's *Done when*, and the two new tests in
 `src/project/project_test.rs` (only `build.lock` in a new `target/`, and the
 waiting message). No tests were changed or removed.
 
+### 14I9: `knapsac update` (and 14I3 ticked)
+
+The last part of 14I3, so 14I3 is ticked too.
+
+What it did:
+
+- `choice::choose_versions` (and `choose_with`) take a `Keep` instead of
+  `Option<&LockFile>`: `Keep::Nothing` (no lock file, or `knapsac update`),
+  `Keep::Fitting(lock)` (a build: every locked package preferred while it
+  fits) and `Keep::AllBut(lock, names)` (`knapsac update <name>...`: the
+  named packages chosen again, every other locked package offered only its
+  locked version, as the conventions say, and a branch keeping its commit).
+- A kept locked version is known even when its tag is gone, and before it is
+  tried, `choose_version` checks its locked tag against the listed tags
+  (new `Repositories::check_locked_tag`, which reuses the cache's
+  `check_tag`, now `pub(crate)`). So choosing again gives the existing
+  `CacheError::MovedTag` or `MissingTag`, also when the locked commit is in
+  the cache; only packages chosen again (all with `knapsac update`, or the
+  named ones) accept the new commit or choose another version. The comment
+  in `lock_versions` about 14I9 is gone.
+- With `Keep::AllBut`, a conflict report leaves out the lines of the
+  requirements on kept packages, names a kept package with its locked
+  version in the conclusion, leaves kept packages out of the "no known
+  version" check, and ends with
+  ``To change these too, run `knapsac update <names>`.``, with the given
+  names and the kept packages in the report, sorted. This gives the design's example exactly.
+- `locking::update_versions(project_lock, project, names, dry_run, …)`:
+  refuses a name that is not in the lock file (or, without one, in the
+  result) with the new `ResolutionError::NotInBuild` (the design's text)
+  before anything is written, chooses with `Keep::Nothing` or
+  `Keep::AllBut`, prints the changes as `lock_versions` does, and writes the
+  file unless `dry_run`.
+- `project::read_project(project_dir)` reads the project's `[package]`, with
+  the new `ProjectError::NoPackage` and `ProjectError::Configuration`.
+- `commands::update::update(project_dir, names, dry_run, cache_root,
+  output)` takes the project lock (also with `--dry-run`), reads the
+  project, opens the cache and calls `update_versions`. The program has the
+  command `knapsac update [NAME]... [--dry-run]`; `Context::project` is no
+  longer marked as unused.
+
+Small decisions:
+
+- The names `Keep` (`Nothing`, `Fitting`, `AllBut`), `check_locked_tag`,
+  `update_versions`, `NotInBuild`, `read_project`, `NoPackage`,
+  `commands::update`.
+- A moved tag accepted by `knapsac update` prints
+  `Updating fft v1.0.0 5d2b8f1e -> 0a9c7e5b`, like a branch; before, it
+  would have printed the URL twice. The design does not give this form.
+- A project whose `KnapSaC.toml` has only `[packages]` is the error
+  `` `<path>` has no [package], so it describes no package to build ``. The
+  design only says that such a file cannot be built.
+- The project lock is taken before `KnapSaC.toml` is read, so an invalid
+  `KnapSaC.toml` still creates `target/build.lock`.
+- A kept package whose locked version no longer fits its requirement gets an
+  empty set with `knapsac update <name>`, which becomes a conflict with the
+  suggestion, rather than the error for a requirement that no known version
+  fits.
+
+What to check: the new tests in `src/resolution/locking_test.rs` (a moved
+tag noticed when choosing again and accepted only by updating its package; a
+gone tag with its commit in the cache; update with names keeping the other
+versions; the conflict with the command; a name not in the build, with and
+without a lock file; naming the project or a path dependency; a branch that
+only moves with `knapsac update`), the program's tests in `tests/update.rs`
+(moving to newer versions with the printed changes, `--dry-run`, the error
+for a name, the conflict on standard error, `target/` with only
+`build.lock`, and waiting for another process), and the `NoPackage` test in
+`src/project/project_test.rs`. Changed tests: the callers of
+`choose_versions` and `choose_with` in `choice_test.rs` and
+`modules_test.rs` pass a `Keep` instead of an `Option`; the `Universe` of
+the property tests implements `check_locked_tag` as unreachable. No tests
+were removed.
+
 ## Review findings
 
 Findings from the current design check or full review.

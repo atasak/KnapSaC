@@ -105,8 +105,10 @@ impl Cache {
 }
 
 /// Checks the commit that the tag `tag` of `url` points to, `found`, or
-/// `None` if the remote has no such tag, against the expected `commit`.
-pub(super) fn check_tag(
+/// `None` if the remote has no such tag, against the expected `commit`:
+/// [`CacheError::MovedTag`] or [`CacheError::MissingTag`], which name
+/// `package` in the command that they suggest.
+pub(crate) fn check_tag(
     url: &GitUrl,
     tag: &RefName,
     commit: &Commit,

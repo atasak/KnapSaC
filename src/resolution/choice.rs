@@ -32,7 +32,7 @@ use super::ResolutionError;
 use super::tags::Releases;
 use crate::cache::keys::normalized_url;
 use crate::cache::package::{GitPackage, Lookup};
-use crate::cache::{Cache, Revision};
+use crate::cache::{Cache, Revision, check_tag};
 use crate::git::Git;
 use crate::manifest::configuration::{Dependency, GitReference, Package};
 use crate::manifest::git_url::GitUrl;
@@ -105,6 +105,42 @@ impl PackageId {
 /// A set of versions in `pubgrub`.
 pub type VersionSet = Ranges<Version>;
 
+/// What [`choose_versions`] keeps of a lock file.
+#[derive(Debug, Clone, Copy)]
+pub enum Keep<'a> {
+    /// Nothing: every version is chosen again, as without a lock file or
+    /// with `knapsac update`.
+    Nothing,
+    /// Every locked package while it fits: its version is tried first, and
+    /// a branch keeps its locked commit, as when the lock file no longer
+    /// fits.
+    Fitting(&'a LockFile),
+    /// `knapsac update <name>...`: the packages with these names are chosen
+    /// again, and every other locked package is offered only its locked
+    /// version, or keeps its locked commit.
+    AllBut(&'a LockFile, &'a BTreeSet<PackageName>),
+}
+
+impl<'a> Keep<'a> {
+    /// The lock file whose packages are kept, if any.
+    fn lock_file(self) -> Option<&'a LockFile> {
+        match self {
+            Keep::Nothing => None,
+            Keep::Fitting(lock) | Keep::AllBut(lock, _) => Some(lock),
+        }
+    }
+
+    /// Whether the locked package `name` is kept, if it is in the lock
+    /// file.
+    fn keeps(self, name: &PackageName) -> bool {
+        match self {
+            Keep::Nothing => false,
+            Keep::Fitting(_) => true,
+            Keep::AllBut(_, again) => !again.contains(name),
+        }
+    }
+}
+
 /// The one version of a package without versions, which is never printed.
 fn no_version() -> Version {
     Version::new(0, 0, 0)
@@ -127,6 +163,20 @@ pub(crate) trait Repositories {
     /// Whether a version was tried and skipped, as
     /// [`Releases::is_skipped`] tells.
     fn is_skipped(&self, url: &GitUrl, name: &PackageName, version: &Version) -> bool;
+    /// Checks that the locked tag `tag` of the version `version` of the
+    /// package `name` still points to the locked `commit`:
+    /// [`CacheError::MovedTag`](crate::cache::CacheError::MovedTag) if it
+    /// points to another commit, and
+    /// [`CacheError::MissingTag`](crate::cache::CacheError::MissingTag) if it
+    /// is gone. Both suggest `knapsac update <name>`.
+    fn check_locked_tag(
+        &self,
+        url: &GitUrl,
+        name: &PackageName,
+        version: &Version,
+        tag: &RefName,
+        commit: &Commit,
+    ) -> Result<(), ResolutionError>;
     /// The newest commit of the branch `branch`.
     fn branch_commit(&self, url: &GitUrl, branch: &RefName) -> Result<Commit, ResolutionError>;
     /// The package `name` at the commit `commit`, for a dependency on a
@@ -165,6 +215,27 @@ impl Repositories for GitRepositories<'_> {
         self.releases.is_skipped(url, name, version)
     }
 
+    fn check_locked_tag(
+        &self,
+        url: &GitUrl,
+        name: &PackageName,
+        version: &Version,
+        tag: &RefName,
+        commit: &Commit,
+    ) -> Result<(), ResolutionError> {
+        let tags = self
+            .releases
+            .versions(url, name)?
+            .remove(version)
+            .unwrap_or_default();
+        let found = [tags.named, tags.root]
+            .into_iter()
+            .flatten()
+            .find(|found| found.name == *tag)
+            .map(|found| found.commit);
+        Ok(check_tag(url, tag, commit, name, found)?)
+    }
+
     fn branch_commit(&self, url: &GitUrl, branch: &RefName) -> Result<Commit, ResolutionError> {
         Ok(self.git.branch_commit(url, branch)?)
     }
@@ -197,8 +268,13 @@ impl Repositories for GitRepositories<'_> {
 ///
 /// The versions of a Git package are its tags (see [`Releases`]). The
 /// highest version that fits all requirements is chosen, with
-/// backtracking, and a version in `locked` is preferred while it fits. A
-/// branch in `locked` keeps its locked commit. The project decides the
+/// backtracking. `keep` says which locked packages are kept: a kept
+/// version is preferred while it fits, or with [`Keep::AllBut`] is the only
+/// one offered, and a kept branch keeps its locked commit. Before a kept
+/// version is tried, the tags are listed, and a locked tag that moved or is
+/// gone is [`CacheError::MovedTag`](crate::cache::CacheError::MovedTag) or
+/// [`CacheError::MissingTag`](crate::cache::CacheError::MissingTag), also
+/// when its commit is in the cache. The project decides the
 /// source of every name that it declares (see "Where a package comes from"
 /// in `doc/design/versions-and-lock-file.md`). After a successful choice, it
 /// warns about each requirement that is not checked, of a package in the
@@ -206,7 +282,9 @@ impl Repositories for GitRepositories<'_> {
 ///
 /// No choice is [`ResolutionError::Conflict`], with the report of the
 /// design, or [`ResolutionError::NoKnownVersion`] if a requirement has no
-/// known version that was not skipped. Two sources for one name
+/// known version that was not skipped. With [`Keep::AllBut`], a conflict
+/// leaves out the requirements on kept packages, and ends with the command
+/// that also chooses the kept packages in it again. Two sources for one name
 /// in the result [`ResolutionError::TwoSources`]. A dependency from the
 /// package index is [`ResolutionError::IndexNotSupported`].
 ///
@@ -216,7 +294,7 @@ impl Repositories for GitRepositories<'_> {
 /// use knapsac::manifest::configuration::Configuration;
 /// use knapsac::manifest::identifiers::PackageName;
 /// use knapsac::manifest::lock_file::{PackageKind, Reference};
-/// use knapsac::resolution::choice::choose_versions;
+/// use knapsac::resolution::choice::{Keep, choose_versions};
 /// use knapsac::testing::{TestDir, no_output};
 ///
 /// let dir = TestDir::new();
@@ -233,7 +311,7 @@ impl Repositories for GitRepositories<'_> {
 /// let git = Git::new(&output);
 /// let cache = Cache::open(&dir.path().join("cache"), &output).unwrap();
 /// let project = project.package.unwrap();
-/// let lock = choose_versions(dir.path(), &project, None, &git, &cache, &output).unwrap();
+/// let lock = choose_versions(dir.path(), &project, Keep::Nothing, &git, &cache, &output).unwrap();
 /// let fft = &lock.packages[&PackageName::new("fft").unwrap()];
 /// let PackageKind::Repository(repository) = &fft.kind else { panic!("fft is from Git") };
 /// let Reference::Version { version, .. } = &repository.reference else { panic!("a version") };
@@ -242,7 +320,7 @@ impl Repositories for GitRepositories<'_> {
 pub fn choose_versions(
     project_dir: &Path,
     project: &Package,
-    locked: Option<&LockFile>,
+    keep: Keep,
     git: &Git,
     cache: &Cache,
     output: &Output,
@@ -253,7 +331,7 @@ pub fn choose_versions(
         cache,
         output,
     };
-    choose_with(&repositories, project_dir, project, locked, output)
+    choose_with(&repositories, project_dir, project, keep, output)
 }
 
 /// [`choose_versions`] with the Git packages from `repositories`.
@@ -261,14 +339,14 @@ pub(crate) fn choose_with<R: Repositories>(
     repositories: &R,
     project_dir: &Path,
     project: &Package,
-    locked: Option<&LockFile>,
+    keep: Keep,
     output: &Output,
 ) -> Result<LockFile, ResolutionError> {
     let provider = Provider {
         repositories,
         project_dir: normalize(project_dir),
         project,
-        locked,
+        keep,
         urls: RefCell::default(),
         versions: RefCell::default(),
         found: RefCell::default(),
@@ -301,7 +379,7 @@ struct Provider<'a, R: Repositories> {
     /// The project's directory, without `.` and `..`.
     project_dir: PathBuf,
     project: &'a Package,
-    locked: Option<&'a LockFile>,
+    keep: Keep<'a>,
     /// The URL of each repository, by normalized URL, as first declared.
     urls: RefCell<HashMap<String, GitUrl>>,
     /// The known versions of each package with versions, from low to high.
@@ -348,8 +426,10 @@ impl<R: Repositories> DependencyProvider for Provider<'_, R> {
         Reverse(count)
     }
 
-    /// The locked version first, if it is in `range`, then the others from
-    /// the highest down, skipping the versions that are not valid.
+    /// The kept locked version first, if it is in `range`, then the others
+    /// from the highest down, skipping the versions that are not valid. The
+    /// locked tag of the kept version must still point to its locked
+    /// commit.
     fn choose_version(
         &self,
         package: &PackageId,
@@ -365,6 +445,18 @@ impl<R: Repositories> DependencyProvider for Provider<'_, R> {
             .rev()
             .filter(|v| range.contains(v) && Some(*v) != locked.as_ref());
         let url = self.url(package);
+        if let Some(version) = &locked
+            && let Some(repository) = self.kept_repository(package)
+            && let lock_file::Reference::Version { tag, .. } = &repository.reference
+        {
+            self.repositories.check_locked_tag(
+                &url,
+                &package.name,
+                version,
+                tag,
+                &repository.commit,
+            )?;
+        }
         for version in locked.iter().chain(others) {
             if let Some(found) = self
                 .repositories
@@ -531,7 +623,7 @@ impl<R: Repositories> Provider<'_, R> {
                 requirement.to_string(),
             );
         }
-        let set = match requirement {
+        let mut set = match requirement {
             Some(requirement) => versions
                 .iter()
                 .filter(|v| requirement.matches(v))
@@ -540,6 +632,9 @@ impl<R: Repositories> Provider<'_, R> {
                 }),
             None => Ranges::full(),
         };
+        if let Some(pinned) = self.pinned(&target) {
+            set = set.intersection(&Ranges::singleton(pinned));
+        }
         Ok((target, set))
     }
 
@@ -596,15 +691,22 @@ impl<R: Repositories> Provider<'_, R> {
         })
     }
 
-    /// The known versions of `package`, listed once.
+    /// The known versions of `package`, listed once. A kept locked version
+    /// is known even if its tag is gone, so that trying it gives the error
+    /// of a missing tag.
     fn known_versions(&self, package: &PackageId) -> Result<Rc<[Version]>, ResolutionError> {
         if let Some(versions) = self.versions.borrow().get(package) {
             return Ok(versions.clone());
         }
-        let versions: Rc<[Version]> = self
+        let mut versions = self
             .repositories
-            .versions(&self.url(package), &package.name)?
-            .into();
+            .versions(&self.url(package), &package.name)?;
+        if let Some(locked) = self.locked_version(package)
+            && let Err(index) = versions.binary_search(&locked)
+        {
+            versions.insert(index, locked);
+        }
+        let versions: Rc<[Version]> = versions.into();
         self.versions
             .borrow_mut()
             .insert(package.clone(), versions.clone());
@@ -619,10 +721,13 @@ impl<R: Repositories> Provider<'_, R> {
         self.urls.borrow()[key].clone()
     }
 
-    /// The locked package called `name` from the repository with the
+    /// The kept locked package called `name` from the repository with the
     /// normalized URL `key`, if any.
     fn locked_repository(&self, name: &PackageName, key: &str) -> Option<&Repository> {
-        let locked = self.locked?.packages.get(name)?;
+        if !self.keep.keeps(name) {
+            return None;
+        }
+        let locked = self.keep.lock_file()?.packages.get(name)?;
         match &locked.kind {
             PackageKind::Repository(repository) if normalized_url(&repository.git) == key => {
                 Some(repository)
@@ -631,19 +736,36 @@ impl<R: Repositories> Provider<'_, R> {
         }
     }
 
-    /// The locked version of a package with versions, if any.
-    fn locked_version(&self, package: &PackageId) -> Option<Version> {
+    /// The kept locked package of a Git package, if any.
+    fn kept_repository(&self, package: &PackageId) -> Option<&Repository> {
         let PackageSource::Git { key, .. } = &package.source else {
             return None;
         };
-        match &self.locked_repository(&package.name, key)?.reference {
+        self.locked_repository(&package.name, key)
+    }
+
+    /// The kept locked version of a package with versions, if any.
+    fn locked_version(&self, package: &PackageId) -> Option<Version> {
+        if !package.has_versions() {
+            return None;
+        }
+        match &self.kept_repository(package)?.reference {
             lock_file::Reference::Version { version, .. } => Some(version.clone()),
             _ => None,
         }
     }
 
-    /// The locked commit of the branch `branch` of the package `name`, if
-    /// any.
+    /// The only version that `package` is offered with [`Keep::AllBut`]:
+    /// its kept locked version, if any.
+    fn pinned(&self, package: &PackageId) -> Option<Version> {
+        match self.keep {
+            Keep::AllBut(..) => self.locked_version(package),
+            Keep::Nothing | Keep::Fitting(_) => None,
+        }
+    }
+
+    /// The kept locked commit of the branch `branch` of the package `name`,
+    /// if any.
     fn locked_branch(&self, name: &PackageName, key: &str, branch: &RefName) -> Option<Commit> {
         let repository = self.locked_repository(name, key)?;
         match &repository.reference {
@@ -804,6 +926,7 @@ impl<R: Repositories> Provider<'_, R> {
         });
         let unknown = requirements.iter().find(|requirement| {
             requirement.target.has_versions()
+                && self.pinned(&requirement.target).is_none()
                 && self
                     .unskipped(&requirement.target, &requirement.target_set)
                     .is_empty()
@@ -816,7 +939,12 @@ impl<R: Repositories> Provider<'_, R> {
             .or(requirements.first().map(|requirement| &requirement.target))
             .map_or_else(|| root.name.clone(), |package| package.name.clone());
         let mut details: Vec<String> = Vec::new();
-        for requirement in &requirements {
+        // A kept package's only version is no requirement, so it is only
+        // named in the conclusion.
+        for requirement in requirements
+            .iter()
+            .filter(|r| self.pinned(&r.target).is_none())
+        {
             let (depender, plural) = self.depender_text(requirement);
             let verb = if plural { "depend" } else { "depends" };
             let line = format!("{depender} {verb} on {}", self.target_text(requirement));
@@ -848,6 +976,22 @@ impl<R: Repositories> Provider<'_, R> {
                 )
             };
             details.push(line);
+        }
+        if let Keep::AllBut(_, again) = self.keep {
+            let kept: BTreeSet<&PackageName> = requirements
+                .iter()
+                .flat_map(|r| [&r.depender, &r.target])
+                .filter(|package| self.kept_repository(package).is_some())
+                .map(|package| &package.name)
+                .collect();
+            if !kept.is_empty() {
+                let names: BTreeSet<&PackageName> = again.iter().chain(kept).collect();
+                let names: Vec<String> = names.iter().map(ToString::to_string).collect();
+                details.push(format!(
+                    "To change these too, run `knapsac update {}`.",
+                    names.join(" ")
+                ));
+            }
         }
         ResolutionError::Conflict {
             name,
@@ -1022,6 +1166,9 @@ impl<R: Repositories> Provider<'_, R> {
     /// `fft ^0.3`, or only the name for every version.
     fn target_text(&self, requirement: &Requirement) -> String {
         let target = &requirement.target;
+        if let Some(pinned) = self.pinned(target) {
+            return format!("{} {pinned}", target.name);
+        }
         if requirement.target_set == Ranges::full() || !target.has_versions() {
             return target.name.to_string();
         }

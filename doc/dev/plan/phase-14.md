@@ -134,7 +134,7 @@ for PubGrub, which 14D1 makes.
   empty directory that is removed afterwards;
   and a test that uses the real `sac2c` finds its own modules, or is skipped
   with a clear message if it is not installed.
-- [ ] 14I3: **The lock file in practice** (10D5, 10D12, 10D21, 14D2; after 14I1, 12I4). Check whether the
+- [x] 14I3: **The lock file in practice** (10D5, 10D12, 10D21, 14D2; after 14I1, 12I4). Check whether the
   lock file still fits, as described in *When the lock file changes*, with the
   `dir` of each package found again from its manifest entry, and its
   `dependencies` compared with its `KnapSaC.toml`, and choose
@@ -185,7 +185,7 @@ for PubGrub, which 14D1 makes.
     makes the lock file not fit, that checking the lock file with every locked
     version in the cache does not contact the remote, and that the project
     lock creates `target/` with only `build.lock` in a project without one.
-  - [ ] 14I9: **`knapsac update`** (10D5, 10D12, 10D21, 14D2; after 14I8,
+  - [x] 14I9: **`knapsac update`** (10D5, 10D12, 10D21, 14D2; after 14I8,
     12I4). The command with its forms and `--dry-run`, holding the project
     lock, which prints each change; with names, every other locked package
     offered only its locked version, the conflict error with the command that
