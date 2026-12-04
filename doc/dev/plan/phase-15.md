@@ -268,6 +268,14 @@ installed.
   touches has more than about 600 lines, and the tests pass unchanged, except
   for moved unit tests.
 
+- [ ] 15I14: **No description of `vendor/sac2c` without its repository**
+  (after 15I12). 15I12 made `build.rs` stop with an error if
+  `vendor/sac2c` is not its own repository, but R12 says it then gives no
+  description. Make it give no description, so that a source archive without
+  `.git` builds. *Done when:* a test of the function that decides this shows
+  no description for a directory without a repository, and `cargo build`
+  passes.
+
 - [ ] **All checks** (*Procedures* in doc/dev/claude.md).
 
 - [ ] **Wrap-up** (*Procedures* in doc/dev/claude.md).
