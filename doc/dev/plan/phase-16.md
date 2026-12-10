@@ -179,6 +179,16 @@ it, and describes what a package needs from KnapSaC for it.
     Put read-only source entries in the step that fits, or a new one.
   *Done when:* the design pages say all of this, and 20I1 to 20I5 match them.
 
+- [x] 16D4: **Libraries in the `-M` result** (16D3). The third include
+  directory of a module, the directory of its SaC file, counts "if the `-M`
+  result has an object or a library of `linkwith`" (*C files* in
+  `building-and-running.md`). But *The module graph* skips the `-l` lines, and
+  a scan entry and a fingerprint file keep only `uses` and `objects`, so a
+  module whose result comes from either cannot tell whether it has a library.
+  Decide how the stored result records it, and change *The module graph*,
+  *Fingerprints* and the scan entry in `central-cache.md` to match. *Done
+  when:* the design says it, and 20I1 matches it.
+
 - [x] **Design check** (*Procedures* in doc/dev/claude.md).
 
 - [x] 16I1: **Reading the index** (10D7, 3D11, 16D1; after 13I1). Read the index from the
@@ -244,9 +254,9 @@ it, and describes what a package needs from KnapSaC for it.
   download leaves nothing in `tmp/`; and that giving write permission back
   does not follow a symbolic link out of the entry.
 
-- [ ] 20I1: **Finding C files** (20D2; after 15I5). Keep the objects of
-  `linkobj` from `sac2c -M`, as `objects` in scan entries and in the
-  fingerprint files, and make the format of the builds `2`. Find the C file of
+- [ ] 20I1: **Finding C files** (20D2, 16D4; after 15I5). Keep the objects of
+  `linkobj` and the libraries of `linkwith` from `sac2c -M`, as `objects` and
+  `libraries` in scan entries and in the fingerprint files, and make the format of the builds `2`. Find the C file of
   each object of a needed module or executable, and the include directories of
   each one: those of the C files, of the objects left to `sac2c`, and of the
   SaC files whose `-M` result has an object or a library. Add the errors of the
@@ -254,12 +264,14 @@ it, and describes what a package needs from KnapSaC for it.
   name in two packages, and the error for a header with the name of one in
   `sac2c`'s include directories, from `SACINCLUDES` of `sac2c -prsc`, with the
   listing that `file-access.md` allows. *Done when:* tests show the objects of
-  a module with `linkobj` in a scan entry and in a fingerprint file; an object
+  a module with `linkobj` and the libraries of one with `linkwith` in a scan
+  entry and in a fingerprint file; an object
   in a subdirectory; an object inside `#ifdef SAC_TARGET_cuda` that counts only
   for that target; the include directories of a module that uses a module with
   a C file indirectly, in the order of the design; the directory of a
   checked-in `.o` and `.h` next to the SaC file as an include directory, and
-  that of a SaC file with only `linkwith`; the error for an object with
+  that of a SaC file with only `linkwith`, also when its `-M` result comes
+  from a scan entry or a fingerprint file; the error for an object with
   neither a C file nor the object; no error for an object that exists without
   a C file, or for an absolute path; the error for `..` with a C file; the
   error for two headers with the same name in one package, which does not

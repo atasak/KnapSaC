@@ -287,7 +287,8 @@ switching a Git branch back does not rebuild anything.
 `fingerprints/modules/<package>/<Module>.toml` holds the fingerprint, and the
 `-M` result of the file: `identity`, the hash of the build identity that
 names a scan entry, `source`, the SHA-256 of the file's contents, `uses`,
-the modules that the file uses, and `objects`, the objects that it links. If neither the file's contents nor the build
+the modules that the file uses, `objects`, the objects that it links, and
+`libraries`, the libraries of `linkwith`. If neither the file's contents nor the build
 identity changed, KnapSaC reuses that result without calling `sac2c -M`. The
 identity counts because the result depends on the options, such as `-D`, and
 the options on the command line have no directory of their own.
@@ -309,10 +310,13 @@ sac2c -t <target> <options> -M <file>
 cannot add lines to the output that KnapSaC reads. From its output, it takes
 `lib<X>Tree<variant><ext>` as a use of module `X`.
 `use` and `import` both count, because both need the module's tree.
-`lib<X>Mod<variant><ext>` and the lines that start with `-l`, the libraries of
-`linkwith`, are skipped. Every other line is the string of a `linkobj`, which
+`lib<X>Mod<variant><ext>` is skipped. A line `-l<name>` is a `linkwith`,
+which KnapSaC keeps as one of the file's **libraries**, `<name>` without the
+`-l`, such as `m`. Every other line is the string of a `linkobj`, which
 KnapSaC keeps as one of the file's **objects**, to find its
-[C files](#c-files).
+[C files](#c-files). Both keep the order of the `-M` result. The libraries
+only decide the third [include directory](#c-files) of the module: the
+linker gets `-l<name>` from `sac2c` itself.
 
 - **For a package in the cache**, the results go in a **scan entry**,
   `scan/<package-key>/<commit>/<identity>.toml`, a file with the modules that
@@ -320,7 +324,8 @@ KnapSaC keeps as one of the file's **objects**, to find its
   [build identity](#build-keys), because the result depends on the target, the
   options and `sac2c` (see [the central cache](central-cache.md#layout)). It
   has a table for each module, named after it, with `uses`, the modules that
-  it uses, and `objects`, the objects that it links. It is made for all modules of the package at
+  it uses, `objects`, the objects that it links, and `libraries`, the
+  libraries of `linkwith`, such as `libraries = ["m"]`. It is made for all modules of the package at
   once, through `tmp/` like every other entry, and is needed to compute build
   keys even when every module is already built. `sac2c -M` reads the files in
   the package's source entry, which never changes, but runs in an
@@ -328,7 +333,8 @@ KnapSaC keeps as one of the file's **objects**, to find its
 - **If `sac2c -M` fails for a module in a scan entry,** for example because the
   preprocessor finds an `#error` for this target, the scan entry is still made.
   It records for that module that `-M` failed, with `sac2c`'s exit code and
-  output, as `exit-code` and `output` instead of `uses`. Only when a build uses that module does KnapSaC stop with an error,
+  output, as `exit-code` and `output` instead of `uses`, `objects` and
+  `libraries`. Only when a build uses that module does KnapSaC stop with an error,
   which shows the recorded output. A later command gives the same error without
   calling `sac2c` again, which is right, because the identity covers
   everything that the result depends on. A module that nothing uses never
