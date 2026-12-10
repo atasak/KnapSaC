@@ -818,8 +818,7 @@ What changed:
   tests with the real `sac2c` until 16I9, and 16I9's *Done when* asks for these
   tests to pass in all checks, instead of you running them outside the sandbox.
 
-To check: the script, and whether the check belongs in all checks when it
-needs your local builds. The step changed no tests. No command was refused.
+To check: the script. Decided: the check stays in all checks. The step changed no tests. No command was refused.
 GitHub could not be reached from the sandbox to clone the standard library.
 
 ### 16I7: `ureq` 3.6.0
