@@ -187,8 +187,8 @@ struct CacheListArgs {
 #[derive(Args)]
 #[command(group(ArgGroup::new("which").required(true).args(["unused_days", "all"])))]
 struct CacheCleanArgs {
-    /// Remove the source entries and build entries whose last use is more
-    /// than N days ago
+    /// Remove the source entries, build entries and script entries whose
+    /// last use is more than N days ago
     #[arg(long, value_name = "N")]
     unused_days: Option<u64>,
     /// Remove every entry, including manifest entries, scan entries and the

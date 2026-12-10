@@ -32,6 +32,19 @@ fn help_goes_to_standard_output() {
 }
 
 #[test]
+fn unused_days_of_cache_clean_names_every_kind_of_entry_that_it_removes() {
+    let dir = TestDir::new();
+    let output = knapsac(&dir, &["cache", "clean", "--help"]);
+    assert_eq!(output.status.code(), Some(0));
+    let help = String::from_utf8(output.stdout).unwrap();
+    // `clap` joins the lines of the doc comment.
+    assert!(
+        help.contains("Remove the source entries, build entries and script entries whose last use is more than N days ago"),
+        "{help}"
+    );
+}
+
+#[test]
 fn there_is_no_help_command() {
     let dir = TestDir::new();
     for args in [&["help", "build"][..], &["cache", "help", "list"]] {

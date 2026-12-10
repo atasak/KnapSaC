@@ -98,7 +98,7 @@ pub fn script_variables(
 /// Checks the output directory `out` of the build script `build` of
 /// `package`, after it has run: it may hold only regular files,
 /// directories, and symbolic links with a relative path that stay inside
-/// `out` and point to something. Anything else is
+/// `out` and point to something, not to a loop of links. Anything else is
 /// [`BuildError::ScriptOutput`], with the path in the output.
 pub fn check_output(
     out: &Path,
@@ -108,6 +108,13 @@ pub fn check_output(
     let real_out = file_access::canonicalize(out)?;
     check_dir(out, Path::new(""), &real_out, package, build)
 }
+
+/// The problem of a symbolic link in a script's output that points to
+/// nothing, also through a loop of links.
+const NOTHING: &str = "a symbolic link that points to nothing";
+
+/// The problem of a symbolic link in a script's output that leaves it.
+const LEAVES: &str = "a symbolic link that leaves its output";
 
 /// Checks the directory `relative` in the output directory `out`, whose
 /// path without links is `real_out`, as [`check_output`] describes.
@@ -123,29 +130,26 @@ fn check_dir(
             path.file_name()
                 .expect("an entry of a directory has a name"),
         );
-        let file_type = file_access::symlink_metadata(&path)?.file_type();
-        let problem = if file_type.is_symlink() {
-            let target = file_access::read_link(&path)?;
-            let shown = format!("{} -> {}", relative.display(), target.display());
-            if target.is_absolute() || leaves(&relative, &target) {
-                Some(("a symbolic link that leaves its output", shown))
-            } else if !file_access::exists(&path)? {
-                Some(("a symbolic link that points to nothing", shown))
-            } else if !file_access::canonicalize(&path)?.starts_with(real_out) {
-                Some(("a symbolic link that leaves its output", shown))
-            } else {
-                None
+        let problem = match file_access::symlink_metadata(&path) {
+            // A link in a loop, which the check of the path cannot follow,
+            // so without `real-directories` its target cannot be read either.
+            Err(error) if file_access::is_link_loop(&error) => {
+                let shown = match file_access::read_link(&path) {
+                    Ok(target) => format!("{} -> {}", relative.display(), target.display()),
+                    Err(_) => relative.display().to_string(),
+                };
+                Some((NOTHING, shown))
             }
-        } else if file_type.is_dir() {
-            check_dir(out, &relative, real_out, package, build)?;
-            None
-        } else if file_type.is_file() {
-            None
-        } else {
-            Some((
-                "a file that is not a regular file, a directory or a symbolic link",
-                relative.display().to_string(),
-            ))
+            Err(error) => return Err(error.into()),
+            Ok(metadata) => check_entry(
+                out,
+                &path,
+                &relative,
+                metadata.file_type(),
+                real_out,
+                package,
+                build,
+            )?,
         };
         if let Some((problem, shown)) = problem {
             return Err(BuildError::ScriptOutput {
@@ -161,6 +165,48 @@ fn check_dir(
         }
     }
     Ok(())
+}
+
+/// Checks `path`, `relative` in the output directory `out`, whose type is
+/// `file_type`, as [`check_dir`] does, and returns its problem and how it is
+/// shown, if it has one.
+fn check_entry(
+    out: &Path,
+    path: &Path,
+    relative: &Path,
+    file_type: std::fs::FileType,
+    real_out: &Path,
+    package: &PackageName,
+    build: &PackagePath,
+) -> Result<Option<(&'static str, String)>, BuildError> {
+    let problem = if file_type.is_symlink() {
+        let target = file_access::read_link(path)?;
+        let shown = format!("{} -> {}", relative.display(), target.display());
+        if target.is_absolute() || leaves(relative, &target) {
+            Some((LEAVES, shown))
+        } else {
+            match file_access::exists(path) {
+                Ok(true) if !file_access::canonicalize(path)?.starts_with(real_out) => {
+                    Some((LEAVES, shown))
+                }
+                Ok(true) => None,
+                Ok(false) => Some((NOTHING, shown)),
+                Err(error) if file_access::is_link_loop(&error) => Some((NOTHING, shown)),
+                Err(error) => return Err(error.into()),
+            }
+        }
+    } else if file_type.is_dir() {
+        check_dir(out, relative, real_out, package, build)?;
+        None
+    } else if file_type.is_file() {
+        None
+    } else {
+        Some((
+            "a file that is not a regular file, a directory or a symbolic link",
+            relative.display().to_string(),
+        ))
+    };
+    Ok(problem)
 }
 
 /// Whether the relative path `target` of the symbolic link `link`, a path
@@ -298,17 +344,17 @@ pub(super) fn run_in_target(
         file_access::remove_file(&fingerprint_file)?;
     }
     let out = script_dir(target_script.build_dir, name);
-    new_work_dir(&out)?;
+    new_script_dir(&out)?;
     let run_dir = match &package.package.build_in {
         Some(dir) => package.dir.join(dir.as_str()),
         None => {
-            new_work_dir(work_dir)?;
+            new_script_dir(work_dir)?;
             work_dir.to_path_buf()
         }
     };
     let result = run(script, &out, &run_dir, true, output);
     if package.package.build_in.is_none() {
-        let removed = file_access::remove_dir_all(work_dir);
+        let removed = remove_script_dir(work_dir);
         result?;
         removed?;
     } else {
@@ -335,6 +381,25 @@ pub(super) fn run_in_target(
         ),
     )?;
     Ok(())
+}
+
+/// Makes the empty directory `dir` for a build script in `target/`, its
+/// working or output directory, and first [removes](remove_script_dir) what
+/// is there.
+fn new_script_dir(dir: &Path) -> Result<(), BuildError> {
+    if file_access::symlink_metadata(dir).is_ok() {
+        remove_script_dir(dir)?;
+    }
+    new_work_dir(dir)?;
+    Ok(())
+}
+
+/// Removes the directory `dir` of a build script in `target/` with what is
+/// in it. The owner first gets write permission on each directory in it,
+/// because the script may have left one without it.
+fn remove_script_dir(dir: &Path) -> Result<(), BuildError> {
+    file_access::add_owner_write_permission_to_dirs(dir)?;
+    Ok(file_access::remove_dir_all(dir)?)
 }
 
 /// Makes the script entry `entry` of `script`, of a package from the index

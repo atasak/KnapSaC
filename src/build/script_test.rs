@@ -153,6 +153,17 @@ fn a_link_that_points_to_nothing_is_an_error() {
 }
 
 #[test]
+fn a_loop_of_links_points_to_nothing() {
+    let (_dir, out) = output_dir();
+    symlink("b.h", out.join("a.h")).unwrap();
+    symlink("a.h", out.join("b.h")).unwrap();
+    let (problem, details) = output_error(&out);
+    assert_eq!(problem, "a symbolic link that points to nothing");
+    // The check of the path cannot follow the link, so its target is not read.
+    assert_eq!(details[0], "a.h");
+}
+
+#[test]
 fn a_fifo_in_the_output_is_an_error() {
     let (_dir, out) = output_dir();
     file_access::create_dir(&out.join("sub")).unwrap();

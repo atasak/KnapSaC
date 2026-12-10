@@ -76,16 +76,20 @@ struct Own {
 }
 
 /// Finds the C files and the include directories of every unit of `graph`,
-/// and checks them, before anything is compiled, except for the units that
-/// [need the output of a build script](needs_script_output), which
-/// [`unit_c_files`] finds just before their calls.
+/// and checks them, before anything is compiled. For a unit that
+/// [needs the output of a build script](needs_script_output), the result
+/// holds the warnings found before the build, and [`unit_c_files`] finds
+/// the rest just before its call.
 ///
 /// An object `<path>.o` of a unit is made from `<path>.c`, both relative to
 /// the directory of its SaC file, if that C file exists. An object whose C
 /// file does not exist, but which exists itself next to the SaC file, is
 /// left to `sac2c`, and so is an absolute path. Otherwise it is
 /// [`BuildError::NoObject`]. An object whose path contains `..` and whose C
-/// file exists is [`BuildError::ObjectOutside`].
+/// file exists is [`BuildError::ObjectOutside`]. These two errors wait for
+/// [`unit_c_files`] when the unit's own package has a build script, which
+/// may make the object; its other objects still give their include
+/// directories.
 ///
 /// A unit's own include directories are the directories of its C files and
 /// of the objects with a relative path that are left to `sac2c`, in the
@@ -109,8 +113,7 @@ pub fn c_files(
 ) -> Result<BTreeMap<Unit, CFiles>, BuildError> {
     let mut units: Vec<Unit> = graph.modules.keys().cloned().map(Unit::Module).collect();
     units.extend(graph.executables.keys().cloned().map(Unit::Executable));
-    units.retain(|unit| !needs_script_output(inputs, graph, unit));
-    collect(inputs, graph, &units, sac2c_headers, &BTreeMap::new())
+    collect(inputs, graph, &units, sac2c_headers, None)
 }
 
 /// Finds the C files and the include directories of `unit` of `graph`, as
@@ -127,6 +130,10 @@ pub fn c_files(
 /// directory comes first among the unit's own include directories if a file
 /// directly in it ends in `.h` and is a regular file or a symbolic link to
 /// one.
+///
+/// The checks of the headers are made again, but give only the errors and
+/// warnings that involve a header in an output directory: the others were
+/// found by [`c_files`] before the build.
 ///
 /// The output directory of each package of the unit and of the modules that
 /// it uses, directly or indirectly, that holds a library, a file directly in
@@ -147,7 +154,7 @@ pub fn unit_c_files(
         graph,
         std::slice::from_ref(unit),
         sac2c_headers,
-        outputs,
+        Some(outputs),
     )?;
     Ok(all.remove(unit).unwrap_or_default())
 }
@@ -184,15 +191,24 @@ fn order(graph: &ModuleGraph, unit: &Unit) -> Vec<Unit> {
     order
 }
 
-/// The C files of each of `units`, with the output directories `outputs`
-/// of the build scripts, as [`unit_c_files`] describes.
+/// The C files of each of `units`: before the build, as [`c_files`]
+/// describes, when `outputs` is `None`, or else with the output directories
+/// `outputs` of the build scripts, as [`unit_c_files`] describes.
 fn collect(
     inputs: &GraphInputs<'_>,
     graph: &ModuleGraph,
     units: &[Unit],
     sac2c_headers: &BTreeMap<OsString, PathBuf>,
-    outputs: &BTreeMap<PackageName, PathBuf>,
+    outputs: Option<&BTreeMap<PackageName, PathBuf>>,
 ) -> Result<BTreeMap<Unit, CFiles>, BuildError> {
+    let no_outputs = BTreeMap::new();
+    let (outputs, output_dirs) = match outputs {
+        Some(outputs) => {
+            let dirs: BTreeSet<PathBuf> = outputs.values().map(|out| normal(out)).collect();
+            (outputs, Some(dirs))
+        }
+        None => (&no_outputs, None),
+    };
     let none = Links::default();
     let mut listed: BTreeMap<PathBuf, Vec<OsString>> = BTreeMap::new();
     let mut own: BTreeMap<Unit, Own> = BTreeMap::new();
@@ -215,8 +231,15 @@ fn collect(
             }
             if !own.contains_key(dependency) {
                 let links = graph.links.get(dependency).unwrap_or(&none);
-                let found = own_files(inputs, dependency, links, outputs, &mut listed)?;
-                check_sac2c_headers(inputs, dependency, &found.dirs, sac2c_headers, &mut listed)?;
+                let before = output_dirs.is_none();
+                let found = own_files(inputs, dependency, links, outputs, before, &mut listed)?;
+                let checked: Vec<PathBuf> = found
+                    .dirs
+                    .iter()
+                    .filter(|dir| involved(output_dirs.as_ref(), dir))
+                    .cloned()
+                    .collect();
+                check_sac2c_headers(inputs, dependency, &checked, sac2c_headers, &mut listed)?;
                 own.insert(dependency.clone(), found);
             }
             let package = match dependency {
@@ -230,7 +253,14 @@ fn collect(
                 }
             }
         }
-        let warnings = check_two_headers(inputs, unit, &include_dirs, &packages, &mut listed)?;
+        let warnings = check_two_headers(
+            inputs,
+            unit,
+            &include_dirs,
+            &packages,
+            output_dirs.as_ref(),
+            &mut listed,
+        )?;
         check_two_libraries(inputs, unit, &library_dirs, &mut listed)?;
         all.insert(
             unit.clone(),
@@ -248,15 +278,18 @@ fn collect(
 
 /// The C files of `unit`, which links `links`, the objects that it copies
 /// from the output directory in `outputs` of its package's build script,
-/// and its own include directories.
+/// and its own include directories. `before` means before the build, when
+/// the errors for the objects of a package with a build script wait.
 fn own_files(
     inputs: &GraphInputs<'_>,
     unit: &Unit,
     links: &Links,
     outputs: &BTreeMap<PackageName, PathBuf>,
+    before: bool,
     listed: &mut BTreeMap<PathBuf, Vec<OsString>>,
 ) -> Result<Own, BuildError> {
     let (package, file) = unit_file(inputs, unit);
+    let deferred = before && package.package.build.is_some();
     let sac_file = Path::new(file.as_str());
     let relative_dir = sac_file.parent().unwrap_or(Path::new(""));
     let src_dir = package.dir.join(relative_dir);
@@ -303,6 +336,9 @@ fn own_files(
         };
         if let (Some(c_file), true) = (&c_file, c_exists) {
             if has_parent_dir(object_path) {
+                if deferred {
+                    continue;
+                }
                 return Err(BuildError::ObjectOutside {
                     unit: describe_unit(inputs, unit),
                     object: object.clone(),
@@ -326,7 +362,7 @@ fn own_files(
             });
         } else if file_access::exists(&src_dir.join(object_path))? {
             dirs.insert(parent(&normal(&src_dir.join(object_path))));
-        } else {
+        } else if !deferred {
             let shown_object = relative_dir.join(object_path);
             let (mut missing, add) = match &c_file {
                 Some(c_file) => {
@@ -413,7 +449,11 @@ fn files_in<'a>(
             let is_file = match file_access::metadata(&path) {
                 Ok(metadata) => metadata.is_file(),
                 // A link whose target is missing.
-                Err(FileAccessError::Io { .. }) => false,
+                Err(FileAccessError::Io { source, .. })
+                    if source.kind() == std::io::ErrorKind::NotFound =>
+                {
+                    false
+                }
                 Err(error) => return Err(error.into()),
             };
             if is_file && let Some(name) = path.file_name() {
@@ -505,15 +545,24 @@ fn check_sac2c_headers(
     Ok(())
 }
 
+/// Whether the checks of the headers in `dir` are made: always before the
+/// build, when `output_dirs` is `None`, and otherwise only if `dir` is one
+/// of the output directories `output_dirs`.
+fn involved(output_dirs: Option<&BTreeSet<PathBuf>>, dir: &Path) -> bool {
+    output_dirs.is_none_or(|output_dirs| output_dirs.contains(dir))
+}
+
 /// Checks the headers, files that end in `.h`, with the same name in the
 /// include directories `dirs` of `unit`, each of the package in `packages`
 /// at the same index: two of one package are an error, and two of two
-/// packages a warning.
+/// packages a warning. With `output_dirs`, only the headers with a name of
+/// one in those directories are checked.
 fn check_two_headers(
     inputs: &GraphInputs<'_>,
     unit: &Unit,
     dirs: &[PathBuf],
     packages: &[&PackageName],
+    output_dirs: Option<&BTreeSet<PathBuf>>,
     listed: &mut BTreeMap<PathBuf, Vec<OsString>>,
 ) -> Result<Vec<Warning>, BuildError> {
     let mut headers: BTreeMap<OsString, Vec<(PathBuf, &PackageName)>> = BTreeMap::new();
@@ -529,7 +578,11 @@ fn check_two_headers(
     }
     let mut warnings = Vec::new();
     for (name, found) in headers {
-        if found.len() < 2 {
+        if found.len() < 2
+            || !found
+                .iter()
+                .any(|(path, _)| involved(output_dirs, &parent(path)))
+        {
             continue;
         }
         let name = name.to_string_lossy().into_owned();

@@ -463,7 +463,7 @@ it, and describes what a package needs from KnapSaC for it.
   differs only by `.git` rewriting the lock file without `Moving`, and with
   `--locked` leaving it unchanged without an error.
 
-- [ ] 16I9: **Fixes to C files and build scripts** (16D5; after 20I5). Check
+- [x] 16I9: **Fixes to C files and build scripts** (16D5; after 20I5). Check
   a unit's own objects before the build, and only its headers before its
   call when a script's output adds headers (R9). Match only `NotFound` in
   `files_in`, and report a link loop in a script's output as `ScriptOutput`

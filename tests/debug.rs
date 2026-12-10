@@ -432,8 +432,10 @@ fn the_options_go_only_to_the_unit_s_call() {
     let builds: Vec<&String> = calls.iter().filter(|call| call.contains(" -o ")).collect();
     assert_eq!(builds.len(), 2, "{calls:#?}");
     for call in calls {
-        assert!(!call.contains("nocleanup"), "{call}");
-        assert!(!call.contains("-b"), "{call}");
+        let words: Vec<&str> = call.split(' ').collect();
+        for word in ["-d", "nocleanup", "-b"] {
+            assert!(!words.contains(&word), "{word}: {call}");
+        }
     }
     // `-install` is refused.
     let output = fixture.knapsac(&["debug", "solve", "-install"]);

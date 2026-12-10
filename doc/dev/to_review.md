@@ -949,6 +949,72 @@ be removed; the script no longer uses it. The step changed no tests.
 Refused: `ls /usr/local/share /usr/local/lib /usr/local/bin` (to see whether
 an installed `sac2c` exists); instead the build got its own install prefix.
 
+### 16I9: Fixes to C files and build scripts
+
+Findings R2, R5, R6, R7, R9, R10 and R13. All of the *Done when* is met; the
+seven tests with the real `sac2c` pass (run with your local builds, as
+`all_checks.py` does).
+
+What changed:
+
+- **R9** (`c_files.rs`, `compile.rs`): `c_files` now finds every unit before
+  the build. The errors for the objects (`NoObject`, `ObjectOutside`) of a
+  unit whose own package has a build script wait for the call; its other
+  objects still give their include directories. Just before the call of a
+  unit that needs a script's output, `unit_c_files` finds everything again,
+  but its header checks (`HidesSac2cHeader`, `TwoHeaders` and the warnings)
+  only report what involves a header in an output directory. `c_files_for`
+  prints the warnings from before the build first, without those found again
+  (same message, so the same header name), then the new ones.
+- **R5:** `files_in` treats only `NotFound` as a link to nothing. A loop of
+  links in a script's output is `ScriptOutput` with `a symbolic link that
+  points to nothing` (the design's message for a link to nothing). For this,
+  `file_access` has the new public `is_link_loop`, and the guard's own "too
+  many links" error is now `ELOOP` on Unix, as the system's. The check of the
+  output is split into `check_dir` and `check_entry`.
+- **R13** (`script.rs`): the new private `new_script_dir` and
+  `remove_script_dir` give the owner write permission on every directory
+  (`add_owner_write_permission_to_dirs` of 16I3) before removing a script's
+  output or working directory in `target/`.
+- **R6:** the help of `cache clean --unused-days` names script entries, as
+  the design's table does. **R7:** `-E <lib1> …` in the calls in the doc
+  comments of `build_all` and `debug`.
+- **R2:** `long twice(long x)` in `twice.h` and the three `twice.c`, `use
+  Array: {-};` in the four `bench.sac` of `tests/build.rs`; `use Array:
+  {+};` in `tests/run.rs`.
+
+Decisions to check:
+
+- **The details of a loop:** without `real-directories`, the guard cannot
+  resolve a link in a loop, so `symlink_metadata` and `read_link` fail on it.
+  The detail line is then only the link's path (`a.h`), and with
+  `real-directories` `a.h -> b.h` as for the other links. I did not change
+  the guard to read such a link, because the design says every path is
+  resolved first.
+- **Before the build, the include directories of a package with a script**
+  are those of its C files and objects next to the SaC file, and its SaC
+  file's directory, as the design's "with the include directories known
+  then". A header clash there is reported before the build, even if the
+  script's object would replace that C file.
+- `twice.c` also uses `long` in the two tests without a header, so that it
+  matches SaC's `int` everywhere.
+
+Tests: new in `build_test.rs`
+`a_missing_object_of_a_package_without_a_script_fails_before_the_build_also_when_it_uses_one_with_a_script`,
+`the_headers_of_a_script_s_output_are_checked_again_just_before_the_call_and_warn_once`
+and `a_build_script_that_leaves_read_only_directories_runs_again`; in
+`script_test.rs` `a_loop_of_links_points_to_nothing`; in `tests/help.rs`
+`unused_days_of_cache_clean_names_every_kind_of_entry_that_it_removes`.
+Changed: `a_header_in_the_output_with_the_name_of_one_next_to_a_c_file_is_an_error`
+also checks that `Compiling More` came first (the error is found just before
+the call); `the_options_go_only_to_the_unit_s_call` compares whole words, and
+also checks `-d`; the five tests with the real `sac2c` in `tests/build.rs`
+and the one in `tests/run.rs` (R2).
+
+Found, not fixed: `knapsac clean` removes `target/` without giving write
+permission back, so a read-only directory that a script left in its output
+makes it fail. No command was refused.
+
 ## Review findings
 
 Findings from the current design check or full review.

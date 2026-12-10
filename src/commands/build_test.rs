@@ -1455,6 +1455,27 @@ fn a_build_script_runs_again_only_when_another_file_of_its_package_changes_or_it
 }
 
 #[test]
+fn a_build_script_that_leaves_read_only_directories_runs_again() {
+    let setup = Setup::new();
+    // In its working directory and in its output.
+    setup.utils_script(
+        "",
+        "set -e\nfor dir in . \"$KNAPSAC_OUT_DIR\"; do\n  mkdir -p \"$dir/locked/sub\"\n  echo x > \"$dir/locked/sub/file\"\n  chmod a-w \"$dir/locked/sub\" \"$dir/locked\"\ndone\n",
+    );
+    setup.build(&[]);
+    let build_dir = setup.build_dir("seq", "default");
+    assert!(!file_access::exists(&build_dir.join("work/1/locked")).unwrap());
+    write(&setup.utils.join("src/more.h"), "int more;\n");
+    let (result, text) = setup.run(&Args::default());
+    result.unwrap_or_else(|error| panic!("{error}\n{text}"));
+    assert!(text.contains("Building utils"), "{text}");
+    let locked = build_dir.join("script/utils/locked");
+    assert!(file_access::exists(&locked.join("sub/file")).unwrap());
+    // The test directory can be removed.
+    file_access::add_owner_write_permission_to_dirs(&locked).unwrap();
+}
+
+#[test]
 fn the_build_script_of_a_package_that_nothing_needs_does_not_run() {
     let setup = Setup::new();
     let extra = setup.dir.dir("extra");
@@ -2087,7 +2108,7 @@ fn a_header_in_the_output_with_the_name_of_one_next_to_a_c_file_is_an_error() {
         "utils.o",
     );
     write(&setup.utils.join("src/more.h"), "int more;\n");
-    let (result, _) = setup.run(&Args::default());
+    let (result, text) = setup.run(&Args::default());
     let error = result.unwrap_err();
     let crate::Error::Build(build_error @ BuildError::TwoHeaders { .. }) = &error else {
         panic!("{error:?}");
@@ -2096,6 +2117,8 @@ fn a_header_in_the_output_with_the_name_of_one_next_to_a_c_file_is_an_error() {
         build_error.to_string(),
         "module More in package utils gets two headers more.h"
     );
+    // It is found just before the call, once the script has run.
+    assert!(text.contains("Compiling More (utils"), "{text}");
     let out = setup.build_dir("seq", "default").join("script/utils");
     assert_eq!(
         build_error.details(),
@@ -2106,6 +2129,62 @@ fn a_header_in_the_output_with_the_name_of_one_next_to_a_c_file_is_an_error() {
         ]
     );
     assert!(!setup.compiled().contains(&"More".to_string()));
+}
+
+#[test]
+fn a_missing_object_of_a_package_without_a_script_fails_before_the_build_also_when_it_uses_one_with_a_script()
+ {
+    let setup = Setup::new();
+    setup.utils_objects(OBJECT_SCRIPT, "utils.o");
+    write(
+        &setup.project_dir.join("src/linalg/Matrix.sac"),
+        "module Matrix;\nuse Fft: all;\nimport Utils: {f};\n#pragma linkobj \"matrix.o\"\n",
+    );
+    let (result, text) = setup.run(&Args::default());
+    let error = result.unwrap_err();
+    assert!(
+        matches!(&error, crate::Error::Build(BuildError::NoObject { object, .. }) if object == "matrix.o"),
+        "{error:?}\n{text}"
+    );
+    // Neither the script of `utils` nor anything else ran.
+    assert_eq!(setup.compiled(), Vec::<String>::new());
+    let out = setup.build_dir("seq", "default").join("script/utils");
+    assert!(!file_access::exists(&out).unwrap(), "{text}");
+}
+
+#[test]
+fn the_headers_of_a_script_s_output_are_checked_again_just_before_the_call_and_warn_once() {
+    let setup = Setup::new();
+    // Before the build, `Matrix` gets two headers `twiddle.h`; once the
+    // script has run, also two headers `out.h`.
+    setup.utils_objects(
+        &format!("{OBJECT_SCRIPT}echo 'int o;' > \"$KNAPSAC_OUT_DIR/out.h\"\n"),
+        "utils.o",
+    );
+    write(&setup.utils.join("src/twiddle.h"), "int twiddle;\n");
+    let linalg = setup.project_dir.join("src/linalg");
+    write(
+        &linalg.join("Matrix.sac"),
+        "module Matrix;\nuse Fft: all;\nimport Utils: {f};\n#pragma linkobj \"matrix.o\"\n",
+    );
+    write(&linalg.join("matrix.c"), "int matrix;\n");
+    write(&linalg.join("twiddle.h"), "int twiddle;\n");
+    write(&linalg.join("out.h"), "int out;\n");
+
+    let (result, text) = setup.run(&Args::default());
+    result.unwrap_or_else(|error| panic!("{error}\n{text}"));
+    let out = setup.build_dir("seq", "default").join("script/utils");
+    let warnings = format!(
+        "Compiling Matrix (matrix)\nwarning: module Matrix in package matrix gets two headers twiddle.h, and uses the first\n  {} (matrix)\n  {} (utils)\nwarning: module Matrix in package matrix gets two headers out.h, and uses the first\n  {} (matrix)\n  {} (utils)\n",
+        linalg.join("twiddle.h").display(),
+        setup.utils.join("src/twiddle.h").display(),
+        linalg.join("out.h").display(),
+        out.join("out.h").display(),
+    );
+    assert!(text.contains(&warnings), "{text}");
+    // Once for each of `Matrix`, `Solve` and `bench`.
+    assert_eq!(text.matches("two headers twiddle.h").count(), 3, "{text}");
+    assert_eq!(text.matches("two headers out.h").count(), 3, "{text}");
 }
 
 #[test]

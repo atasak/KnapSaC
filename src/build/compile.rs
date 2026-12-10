@@ -16,7 +16,7 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use super::BuildError;
-use super::c_files::{CFiles, needs_script_output, unit_c_files};
+use super::c_files::{CFiles, Warning, needs_script_output, unit_c_files};
 use super::fingerprint::{
     self, Fingerprint, fingerprint_path, fingerprint_text, stored_fingerprint,
 };
@@ -52,9 +52,8 @@ pub struct Build<'a> {
     /// Where each module of the graph is built, from
     /// [`locations`](super::location::locations).
     pub locations: &'a BTreeMap<ModuleId, Location>,
-    /// The C files and include directories of each unit of the graph that
-    /// needs no output of a build script, from
-    /// [`c_files`](super::c_files::c_files).
+    /// The C files and include directories of each unit of the graph, as
+    /// found before the build, from [`c_files`](super::c_files::c_files).
     pub c_files: &'a BTreeMap<Unit, CFiles>,
     /// The files in `sac2c`'s include directories, for the units whose C
     /// files are found just before their calls.
@@ -109,12 +108,12 @@ enum Job {
 ///
 /// ```text
 /// sac2c -t <target> <options> -Xp -I<inc1> … -cc ccmod -o <cwd>/<path>.o <srcdir>/<path>.c
-/// sac2c -t <target> <options> -Xp -I<inc1> … -o <cache>/tmp/<entry> -T <dir1> -L <dir1> … <file>
+/// sac2c -t <target> <options> -Xp -I<inc1> … -E <lib1> … -o <cache>/tmp/<entry> -T <dir1> -L <dir1> … <file>
 /// ```
 ///
 /// `<options>` are those of the build without the ones that only change the
-/// output, `<inc1>`, … the include directories of its C files, and
-/// `<dir1>`, … the build entries of every module that it uses, directly or
+/// output, `<inc1>`, … the include directories of its C files, `<lib1>`, …
+/// its library directories, and `<dir1>`, … the build entries of every module that it uses, directly or
 /// indirectly, sorted by name. The calls run in the empty directory
 /// `<cwd>`, `tmp/<entry>.cwd`, where the objects stay until the module's
 /// own call. An executable's C files get `ccprog` instead of `ccmod`. The C
@@ -131,7 +130,7 @@ enum Job {
 /// `target/<target>/<profile>/bin/<executable>` for an executable:
 ///
 /// ```text
-/// sac2c -t <target> <options> -Xp -I<inc1> … -o <out> -T <dir1> -L <dir1> … <file>
+/// sac2c -t <target> <options> -Xp -I<inc1> … -E <lib1> … -o <out> -T <dir1> -L <dir1> … <file>
 /// ```
 ///
 /// `<options>` include those that only change the output. The call runs,
@@ -164,7 +163,8 @@ enum Job {
 /// whose use is recorded in its `.compiled`. Every unit
 /// waits for the scripts of its own package and of the packages of every
 /// module that it uses. The C files of a unit that needs the output of a
-/// script are [found and checked](unit_c_files) just before its calls, and
+/// script are [found again](unit_c_files) just before its calls, with the
+/// checks that wait for the scripts' output, and
 /// the objects that its package's script made are copied into `<cwd>`
 /// instead of compiled. An error there fails that unit.
 ///
@@ -700,7 +700,8 @@ fn compiling(output: &Output, build: &Build<'_>, unit: &Unit, label: &str) {
 
 /// The C files of `unit` of `build`: those found before the build, or,
 /// for a unit that needs the output of a build script, those
-/// [found now](unit_c_files), once the scripts have run.
+/// [found now](unit_c_files), once the scripts have run, with the warnings
+/// found before the build that are not found again now.
 pub(crate) fn c_files_for<'a>(
     build: &Build<'a>,
     unit: &Unit,
@@ -712,19 +713,32 @@ pub(crate) fn c_files_for<'a>(
         library_dirs: Vec::new(),
         warnings: Vec::new(),
     };
-    if let Some(c_files) = build.c_files.get(unit) {
-        return Ok(Cow::Borrowed(c_files));
-    }
+    let found = build.c_files.get(unit).unwrap_or(&NONE);
     if !needs_script_output(&build.inputs, build.graph, unit) {
-        return Ok(Cow::Borrowed(&NONE));
+        return Ok(Cow::Borrowed(found));
     }
-    Ok(Cow::Owned(unit_c_files(
+    let mut now = unit_c_files(
         &build.inputs,
         build.graph,
         unit,
         build.headers,
         build.outputs,
-    )?))
+    )?;
+    // A warning found again now names the same header, with the one in the
+    // output among its details.
+    let mut warnings: Vec<Warning> = found
+        .warnings
+        .iter()
+        .filter(|warning| {
+            !now.warnings
+                .iter()
+                .any(|again| again.message == warning.message)
+        })
+        .cloned()
+        .collect();
+    warnings.append(&mut now.warnings);
+    now.warnings = warnings;
+    Ok(Cow::Owned(now))
 }
 
 /// Prints the warnings of `c_files`, before the call of their unit.

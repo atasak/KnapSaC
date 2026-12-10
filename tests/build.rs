@@ -467,19 +467,20 @@ fn with_the_real_sac2c_a_program_calls_a_c_function_through_a_module_with_a_head
     file_access::create_dir(&lib.join("c")).unwrap();
     file_access::write(
         &lib.join("c/twice.c"),
-        "#include \"twice.h\"\n\nint twice(int x)\n{\n    return TWICE(x);\n}\n",
+        "#include \"twice.h\"\n\nlong twice(long x)\n{\n    return TWICE(x);\n}\n",
     )
     .unwrap();
-    // The generated C of `Twice` and of `bench` includes the header too.
+    // The generated C of `Twice` and of `bench` includes the header too, and
+    // declares `twice` itself with SaC's `int`, which is C's `long`.
     file_access::write(
         &lib.join("c/twice.h"),
-        "#define TWICE(x) (2 * (x))\nint twice(int x);\n",
+        "#define TWICE(x) (2 * (x))\nlong twice(long x);\n",
     )
     .unwrap();
     file_access::create_dir(&project_dir.join("src")).unwrap();
     file_access::write(
         &project_dir.join("src/bench.sac"),
-        "use Twice: all;\n\nint main()\n{\n    return twice(21) - 42;\n}\n",
+        "use Array: {-};\nuse Twice: all;\n\nint main()\n{\n    return twice(21) - 42;\n}\n",
     )
     .unwrap();
 
@@ -533,13 +534,13 @@ fn with_the_real_sac2c_a_program_calls_a_c_function_that_a_build_script_compiled
     file_access::create_dir(&lib.join("c")).unwrap();
     file_access::write(
         &lib.join("c/twice.c"),
-        "int twice(int x)\n{\n    return FACTOR * x;\n}\n",
+        "long twice(long x)\n{\n    return FACTOR * x;\n}\n",
     )
     .unwrap();
     file_access::create_dir(&project_dir.join("src")).unwrap();
     file_access::write(
         &project_dir.join("src/bench.sac"),
-        "use Twice: all;\n\nint main()\n{\n    return twice(21) - 42;\n}\n",
+        "use Array: {-};\nuse Twice: all;\n\nint main()\n{\n    return twice(21) - 42;\n}\n",
     )
     .unwrap();
 
@@ -594,7 +595,7 @@ fn build_and_run_with_a_library_of_a_build_script(library: &str, from_git: bool)
             "lib/Twice.sac",
             "module Twice;\nexport all;\n\nexternal int twice(int x);\n    #pragma linkname \"twice\"\n    #pragma linkwith \"twice\"\n",
         ),
-        ("c/twice.c", "int twice(int x)\n{\n    return 2 * x;\n}\n"),
+        ("c/twice.c", "long twice(long x)\n{\n    return 2 * x;\n}\n"),
     ];
     let dependency = if from_git {
         let remote = dir.bare_remote("twice", &files);
@@ -626,7 +627,7 @@ fn build_and_run_with_a_library_of_a_build_script(library: &str, from_git: bool)
     file_access::create_dir(&project_dir.join("src")).unwrap();
     file_access::write(
         &project_dir.join("src/bench.sac"),
-        "use Twice: all;\n\nint main()\n{\n    return twice(21) - 42;\n}\n",
+        "use Array: {-};\nuse Twice: all;\n\nint main()\n{\n    return twice(21) - 42;\n}\n",
     )
     .unwrap();
 

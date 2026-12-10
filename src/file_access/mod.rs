@@ -220,6 +220,32 @@ pub(crate) fn is_test_dir(resolved: &Path) -> bool {
     test_dirs().iter().any(|dir| dir == resolved)
 }
 
+/// The error for more symbolic links in one path than the system follows,
+/// which a loop of links gives: `ELOOP`, as the system gives it.
+#[cfg(not(feature = "real-directories"))]
+fn too_many_links() -> io::Error {
+    #[cfg(unix)]
+    return io::Error::from_raw_os_error(libc::ELOOP);
+    #[cfg(not(unix))]
+    return io::Error::other(TOO_MANY_LINKS);
+}
+
+/// The message of [`too_many_links`] where the system has no `ELOOP`.
+#[cfg(not(unix))]
+const TOO_MANY_LINKS: &str = "too many levels of symbolic links";
+
+/// Whether `error` is about a loop of symbolic links, or more links in one
+/// path than the system follows.
+pub fn is_link_loop(error: &FileAccessError) -> bool {
+    let FileAccessError::Io { source, .. } = error else {
+        return false;
+    };
+    #[cfg(unix)]
+    return source.raw_os_error() == Some(libc::ELOOP);
+    #[cfg(not(unix))]
+    return source.kind() == io::ErrorKind::Other && source.to_string() == TOO_MANY_LINKS;
+}
+
 /// Resolves `path` as the file system would: relative to the current
 /// directory, with `..` and symbolic links followed. For a part that does not
 /// exist yet, the nearest existing parent is resolved.
@@ -254,7 +280,7 @@ fn resolve_counting(path: &Path, links: &mut u32) -> io::Result<PathBuf> {
                     Ok(metadata) if metadata.file_type().is_symlink() => {
                         *links += 1;
                         if *links > MAX_LINKS {
-                            return Err(io::Error::other("too many levels of symbolic links"));
+                            return Err(too_many_links());
                         }
                         let target = fs::read_link(&resolved)?;
                         resolved.pop();
