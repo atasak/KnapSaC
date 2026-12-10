@@ -21,7 +21,7 @@ it still runs the others. The output of each check goes to
 | Build | `cargo build` |
 | API documentation | `cargo doc --no-deps`, without warnings |
 | All tests, including documentation tests | `cargo test` |
-| The tests with the real `sac2c` | `dev/scripts/with_sac2c.sh cargo test --no-fail-fast with_the_real_sac2c`, with `sac2c` and its standard library built from `vendor/` in `target/sac/` (see [Tests](../claude.md#tests)). `cargo test` skips these tests when no `sac2c` is in `PATH`. When these builds are missing, for example on the first run or after `cargo clean`, the script builds them first, which takes a long time |
+| The tests with the real `sac2c` | `dev/scripts/with_sac2c.sh cargo test --no-fail-fast with_the_real_sac2c`, with `sac2c` and its standard library built from `vendor/` in `target/sac/` (see [Tests](../claude.md#tests)). `cargo test` skips these tests when no `sac2c` is in `PATH`. When these builds are missing, for example on the first run or after `cargo clean`, the script builds them first, which takes a long time. Until step 16I12 is done, `all_checks.py` uses the user's local builds instead |
 | Minimum Rust version | `rustup run <toolchain> cargo test --locked --target-dir target/rust-version`, with a toolchain whose rustc has the `rust-version` from `Cargo.toml`: the toolchain named after that version, or else `stable`. A version without a patch number accepts any patch release, such as 1.100.1 for 1.100. Its own target directory keeps the other checks' files. Install the toolchain with `rustup toolchain install <version> --profile minimal` |
 | The link check's formatting, Clippy and tests | The same commands as above, with `--manifest-path dev/link_check/Cargo.toml` after `fmt`, `clippy` or `test` |
 

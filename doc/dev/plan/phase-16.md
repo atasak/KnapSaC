@@ -486,13 +486,16 @@ it, and describes what a package needs from KnapSaC for it.
   `sac2c` in `target/sac/sac2c` was built inside the sandbox, with the files
   for `~/.sac2crc` in `target/sac/home/.sac2crc`; the standard library in
   `target/sac/stdlib` was still building, with the tests after it, in
-  `target/claude/implement/16I12-run2.log`. The user asked to go on with
-  other steps meanwhile. When the log ends, check that it has only the six
-  known failures, and tick the step; if the build failed, run
+  `target/claude/implement/16I12-run2.log`. The user stopped it at 72%: the
+  first build is not needed yet, and runs later, overnight, probably in
+  phase 22, where this step moves. Until then, `all_checks.py` gives the
+  real `sac2c` tests the user's local builds through `KNAPSAC_SAC2C_BUILD`
+  and `KNAPSAC_STDLIB_BUILD`; this step removes that. Left: run
   `dev/scripts/with_sac2c.sh cargo test --no-fail-fast with_the_real_sac2c`
-  again in the background, and fix the script. No decisions are open.
+  in the background, check that it has only the known failures, fix the
+  script if the build fails, and tick the step. No decisions are open.
 
-- [ ] 16I9: **Fixes to C files and build scripts** (16D5; after 20I5, 16I12). Check
+- [ ] 16I9: **Fixes to C files and build scripts** (16D5; after 20I5). Check
   a unit's own objects before the build, and only its headers before its
   call when a script's output adds headers (R9). Match only `NotFound` in
   `files_in`, and report a link loop in a script's output as `ScriptOutput`

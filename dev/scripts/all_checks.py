@@ -132,6 +132,16 @@ def checks():
                 "dev/scripts/with_sac2c.sh",
                 "cargo", "test", "--no-fail-fast", "with_the_real_sac2c",
             ],
+            # Until 16I12 has run the first build from `vendor/`, overnight in
+            # phase 22: the user's local builds. 16I12 removes this.
+            env={
+                "KNAPSAC_SAC2C_BUILD": os.environ.get(
+                    "KNAPSAC_SAC2C_BUILD", "/home/niek/sac/sac2c/build_p"
+                ),
+                "KNAPSAC_STDLIB_BUILD": os.environ.get(
+                    "KNAPSAC_STDLIB_BUILD", str(ROOT / "target" / "stdlib" / "build")
+                ),
+            },
         ),
         Check(
             "rust version",
