@@ -766,6 +766,93 @@ fn paths_that_leave_the_package_are_errors() {
 }
 
 #[test]
+fn build_and_build_in_are_read() {
+    let with = package(
+        "[package]\nname = \"fft\"\nbuild = \"build.sh\"\nbuild-in = \"./c/\"\n\n[library]\ndirs = \"src\"\n",
+    );
+    assert_eq!(
+        with.build.as_ref().map(PackagePath::as_str),
+        Some("build.sh")
+    );
+    assert_eq!(with.build_in.as_ref().map(PackagePath::as_str), Some("c"));
+    let only_build = package(&format!(
+        "[package]\nname = \"fft\"\nbuild = \"scripts/build.py\"\n\n{}",
+        "[library]\ndirs = \"src\"\n"
+    ));
+    assert_eq!(
+        only_build.build.as_ref().map(PackagePath::as_str),
+        Some("scripts/build.py")
+    );
+    assert_eq!(only_build.build_in, None);
+    let without = package(&with_executable(""));
+    assert_eq!((without.build, without.build_in), (None, None));
+}
+
+#[test]
+fn build_and_build_in_must_stay_inside_the_package() {
+    let cases = [
+        (
+            "build = \"../build.sh\"",
+            "package.build",
+            "../build.sh",
+            PathProblem::Parent,
+        ),
+        (
+            "build = \"/build.sh\"",
+            "package.build",
+            "/build.sh",
+            PathProblem::Absolute,
+        ),
+        ("build = \"\"", "package.build", "", PathProblem::Empty),
+        (
+            "build = \"build.sh\"\nbuild-in = \"c/../..\"",
+            "package.build-in",
+            "c/../..",
+            PathProblem::Parent,
+        ),
+        (
+            "build = \"build.sh\"\nbuild-in = \"/tmp\"",
+            "package.build-in",
+            "/tmp",
+            PathProblem::Absolute,
+        ),
+    ];
+    for (fields, expected_field, path, expected) in cases {
+        let (_, field, problem) = invalid(&format!(
+            "[package]\nname = \"p\"\n{fields}\n\n[library]\ndirs = \"src\"\n"
+        ));
+        assert_eq!(
+            (field.as_str(), problem),
+            (expected_field, path_problem(path, expected)),
+            "{fields}"
+        );
+    }
+}
+
+#[test]
+fn build_in_without_build_is_an_error() {
+    let (line, field, problem) =
+        invalid("[package]\nname = \"p\"\nbuild-in = \"c\"\n\n[library]\ndirs = \"src\"\n");
+    assert_eq!(
+        (line, field.as_str(), problem),
+        (3, "package.build-in", Problem::BuildInWithoutBuild)
+    );
+}
+
+#[test]
+fn build_and_build_in_must_be_strings() {
+    let (_, field, problem) =
+        invalid("[package]\nname = \"p\"\nbuild = true\n\n[library]\ndirs = \"src\"\n");
+    assert_eq!(field, "package.build");
+    assert!(matches!(problem, Problem::WrongType { .. }), "{problem:?}");
+    let (_, field, problem) = invalid(
+        "[package]\nname = \"p\"\nbuild = \"b.sh\"\nbuild-in = [\"c\"]\n\n[library]\ndirs = \"src\"\n",
+    );
+    assert_eq!(field, "package.build-in");
+    assert!(matches!(problem, Problem::WrongType { .. }), "{problem:?}");
+}
+
+#[test]
 fn a_directory_in_packages_must_be_inside_and_not_the_root() {
     let (line, field, problem) = invalid("[packages]\nfft = \"../fft\"\n");
     assert_eq!(

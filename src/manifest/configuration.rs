@@ -44,6 +44,12 @@ pub struct Configuration {
 pub struct Package {
     /// The package's name.
     pub name: PackageName,
+    /// `build`: the package's build script, a file in the package, which is
+    /// checked on disk by [`crate::project::library::find_modules`].
+    pub build: Option<PackagePath>,
+    /// `build-in`: the directory in the package where the build script runs,
+    /// only with `build`. Without it, the script runs in an empty directory.
+    pub build_in: Option<PackagePath>,
     /// The library, if the package has one.
     pub library: Option<Library>,
     /// The executables, in the order of the file.
@@ -299,6 +305,9 @@ pub enum Problem {
     /// Tables other than `[packages]` without `[package]`.
     #[error("it needs `[package]`; a file without `[package]` may only have `[packages]`")]
     WithoutPackage,
+    /// `build-in` without `build`.
+    #[error("it is only allowed with `build`, which names the build script")]
+    BuildInWithoutBuild,
     /// `[package]` without a library and without executables.
     #[error("the package has no `[library]` and no `[[executable]]`")]
     Empty,
@@ -356,7 +365,7 @@ const ROOT_FIELDS: &[&str] = &[
     "profile",
     "dependencies",
 ];
-const PACKAGE_FIELDS: &[&str] = &["name"];
+const PACKAGE_FIELDS: &[&str] = &["name", "build", "build-in"];
 const LIBRARY_FIELDS: &[&str] = &["dirs"];
 const EXECUTABLE_FIELDS: &[&str] = &["name", "main", "profile"];
 const PROFILE_FIELDS: &[&str] = &["sac2c"];
@@ -680,6 +689,20 @@ impl Reader<'_> {
         let name_field = self.required(&mut fields, "name")?;
         let name = PackageName::new(self.string(&name_field)?)
             .map_err(|error| self.field_error(&name_field, error))?;
+        let build = match fields.take("build") {
+            Some(field) => Some(self.package_path(&field)?),
+            None => None,
+        };
+        let build_in = match fields.take("build-in") {
+            Some(field) => {
+                let path = self.package_path(&field)?;
+                if build.is_none() {
+                    return Err(self.field_error(&field, Problem::BuildInWithoutBuild));
+                }
+                Some(path)
+            }
+            None => None,
+        };
         let library = match root.take("library") {
             Some(field) => Some(self.library(&field)?),
             None => None,
@@ -701,6 +724,8 @@ impl Reader<'_> {
         }
         Ok(Package {
             name,
+            build,
+            build_in,
             library,
             executables,
             profiles,

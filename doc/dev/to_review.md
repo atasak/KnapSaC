@@ -497,6 +497,40 @@ directory` (its `TMPDIR` from `sac2crc` cannot be written), before KnapSaC
 compiles anything. Please run them outside the sandbox with a `sac2c` in
 `PATH`. No command was refused.
 
+### 16I4: Reading build scripts (first part of 20I3)
+
+- **Split, a small decision:** 20I3 was too large for one session, so it is
+  split into 16I4 (this part), 16I5 (running build scripts in `target/`) and
+  16I6 (script entries in the cache, `knapsac cache list` and `clean`), each
+  with its part of 20I3's *Done when*. 16I3 is a dependency of 16I6 only,
+  which needs the read-only source entry.
+- **`manifest/configuration.rs`:** `Package` has `build` and `build_in`, both
+  `Option<PackagePath>`, so the rules for paths (no `..`, not absolute, not
+  empty) apply. `build-in` without `build` is the new
+  `Problem::BuildInWithoutBuild`, on the line of `build-in`: "it is only
+  allowed with `build`, which names the build script".
+- **`project/library.rs`:** `find_modules` checks them on disk after the
+  executables, as for `main`: a missing file is the error of file access, a
+  link on the way `SymbolicLink`, and the new `BuildNotAFile` ("the build
+  script of matrix, `src`, is not a regular file"), `BuildInNotADirectory`
+  and `BuildInReserved` ("the `build-in` of matrix, `target`, takes in the
+  package's `target`"). `check_reserved` became `reserved_in`, which the
+  library and `build-in` share; as for the library, `build-in = "."` counts
+  as containing `target/` or `.git` only when they exist.
+
+Decisions to check: the wording of the three new errors and of
+`BuildInWithoutBuild`, which the design does not give.
+
+Tests: in `configuration_test.rs`, new `build_and_build_in_are_read`,
+`build_and_build_in_must_stay_inside_the_package`,
+`build_in_without_build_is_an_error` and `build_and_build_in_must_be_strings`.
+In `library_test.rs`, new `a_build_script_and_its_directory_are_accepted`,
+`a_build_script_that_is_missing_or_not_a_file_is_an_error`,
+`a_build_script_that_is_a_symbolic_link_is_an_error`,
+`a_build_in_that_is_missing_a_link_or_not_a_directory_is_an_error` and
+`a_build_in_must_not_take_in_target_or_git`. No existing test was changed. No
+command was refused.
+
 ## Review findings
 
 Findings from the current design check or full review.

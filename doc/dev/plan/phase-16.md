@@ -340,6 +340,29 @@ it, and describes what a package needs from KnapSaC for it.
   outside the package; and the last use of a script entry in
   `knapsac cache list`, its removal by `knapsac cache clean --unused-days`,
   and the warning that counts it.
+  The step is split into three parts, because it is too large for one
+  session:
+  - [x] 16I4: **Reading build scripts** (20D3; after 20I2). Read `build` and
+    `build-in` in `[package]`, with their checks in `KnapSaC.toml` and on
+    disk. *Done when:* tests show both fields read, and the errors for a
+    `build` or `build-in` that is missing, a symbolic link or outside the
+    package, for a `build-in` without `build`, a `build` that is not a
+    regular file, and a `build-in` that is not a directory or takes in
+    `target/` or `.git/`.
+  - [ ] 16I5: **Running build scripts in `target/`** (20D3, 16D3; after
+    16I4). Everything of 20I3 except script entries in the cache: when a
+    script's output is needed and runs, as one job of `--jobs`, its program,
+    arguments, variables and working directory, the output directory in
+    `target/` and its fingerprint, the check that the script changed no file
+    of the package, the check of the output, the `Building` line,
+    `--verbose`, its output and failures, and the checked paths. *Done
+    when:* the tests of 20I3 pass that do not need a script entry.
+  - [ ] 16I6: **Script entries in the cache** (20D3, 16D3; after 16I5,
+    16I3). The rest of 20I3: script entries with their `.compiled` and
+    waiting message, also for a package in the cache whose modules are
+    built in `target/`, and script entries in `knapsac cache list` and
+    `knapsac cache clean`, with `--unused-days` and the warning. *Done
+    when:* the other tests of 20I3 pass.
 
 - [ ] 20I4: **What build scripts make** (20D3; after 20I3). Find each object
   of a module or executable of a package with a build script in the output

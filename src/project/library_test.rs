@@ -347,6 +347,168 @@ fn a_main_next_to_the_library_is_accepted() {
     assert_eq!(modules(&root, &package), pairs(&[("Foo", "src/Foo.sac")]));
 }
 
+/// The fields of `[package]` for a build script, then a library `src`.
+fn with_build(fields: &str) -> String {
+    format!("{fields}\n\n{}", library("\"src\""))
+}
+
+#[test]
+fn a_build_script_and_its_directory_are_accepted() {
+    let dir = TestDir::new();
+    let (root, package) = package_dir(
+        &dir,
+        &with_build("build = \"build.sh\"\nbuild-in = \"c\""),
+        &["src/Fft.sac", "build.sh", "c/twiddle.c"],
+    );
+    assert_eq!(modules(&root, &package), pairs(&[("Fft", "src/Fft.sac")]));
+}
+
+#[test]
+fn a_build_script_that_is_missing_or_not_a_file_is_an_error() {
+    let dir = TestDir::new();
+    let (root, package) = package_dir(&dir, &with_build("build = \"build.sh\""), &["src/Fft.sac"]);
+    let error = find_modules(&root, &package).unwrap_err();
+    assert!(
+        matches!(error, LibraryError::FileAccess(FileAccessError::Io { .. })),
+        "{error:?}"
+    );
+    for build in ["src", "."] {
+        let dir = TestDir::new();
+        let (root, package) = package_dir(
+            &dir,
+            &with_build(&format!("build = \"{build}\"")),
+            &["src/Fft.sac"],
+        );
+        let error = find_modules(&root, &package).unwrap_err();
+        assert!(
+            matches!(&error, LibraryError::BuildNotAFile { build: found, .. } if found.as_str() == build),
+            "{build}: {error:?}"
+        );
+    }
+    let dir = TestDir::new();
+    let (root, package) = package_dir(&dir, &with_build("build = \"src\""), &["src/Fft.sac"]);
+    assert_eq!(
+        find_modules(&root, &package).unwrap_err().to_string(),
+        "the build script of matrix, `src`, is not a regular file"
+    );
+}
+
+#[test]
+fn a_build_script_that_is_a_symbolic_link_is_an_error() {
+    let dir = TestDir::new();
+    let (root, package) = package_dir(
+        &dir,
+        &with_build("build = \"build.sh\""),
+        &["src/Fft.sac", "scripts/build.sh"],
+    );
+    symlink("scripts/build.sh", &root.join("build.sh"));
+    let error = find_modules(&root, &package).unwrap_err();
+    assert!(
+        matches!(&error, LibraryError::SymbolicLink { path, .. } if path.as_str() == "build.sh"),
+        "{error:?}"
+    );
+    // A link on the way counts too.
+    let dir = TestDir::new();
+    let (root, package) = package_dir(
+        &dir,
+        &with_build("build = \"tools/build.sh\""),
+        &["src/Fft.sac", "scripts/build.sh"],
+    );
+    symlink("scripts", &root.join("tools"));
+    let error = find_modules(&root, &package).unwrap_err();
+    assert!(
+        matches!(&error, LibraryError::SymbolicLink { path, .. } if path.as_str() == "tools"),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn a_build_in_that_is_missing_a_link_or_not_a_directory_is_an_error() {
+    let dir = TestDir::new();
+    let (root, package) = package_dir(
+        &dir,
+        &with_build("build = \"build.sh\"\nbuild-in = \"c\""),
+        &["src/Fft.sac", "build.sh"],
+    );
+    let error = find_modules(&root, &package).unwrap_err();
+    assert!(
+        matches!(error, LibraryError::FileAccess(FileAccessError::Io { .. })),
+        "{error:?}"
+    );
+    let dir = TestDir::new();
+    let (root, package) = package_dir(
+        &dir,
+        &with_build("build = \"build.sh\"\nbuild-in = \"build.sh\""),
+        &["src/Fft.sac", "build.sh"],
+    );
+    let error = find_modules(&root, &package).unwrap_err();
+    assert!(
+        matches!(&error, LibraryError::BuildInNotADirectory { dir, .. } if dir.as_str() == "build.sh"),
+        "{error:?}"
+    );
+    assert_eq!(
+        error.to_string(),
+        "the `build-in` of matrix, `build.sh`, is not a directory"
+    );
+    let dir = TestDir::new();
+    let (root, package) = package_dir(
+        &dir,
+        &with_build("build = \"build.sh\"\nbuild-in = \"c\""),
+        &["src/Fft.sac", "build.sh", "native/twiddle.c"],
+    );
+    symlink("native", &root.join("c"));
+    let error = find_modules(&root, &package).unwrap_err();
+    assert!(
+        matches!(&error, LibraryError::SymbolicLink { path, .. } if path.as_str() == "c"),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn a_build_in_must_not_take_in_target_or_git() {
+    for (build_in, existing, reserved) in [
+        (".", "target/x", "target"),
+        (".", ".git", ".git"),
+        ("target", "target/x", "target"),
+        ("target/c", "target/c/x", "target"),
+        (".git", ".git/HEAD", ".git"),
+    ] {
+        let dir = TestDir::new();
+        let (root, package) = package_dir(
+            &dir,
+            &with_build(&format!("build = \"build.sh\"\nbuild-in = \"{build_in}\"")),
+            &["src/Fft.sac", "build.sh", existing],
+        );
+        let error = find_modules(&root, &package).unwrap_err();
+        assert!(
+            matches!(
+                &error,
+                LibraryError::BuildInReserved { dir, reserved: found, .. }
+                    if dir.as_str() == build_in && *found == reserved
+            ),
+            "{build_in}: {error:?}"
+        );
+    }
+    let dir = TestDir::new();
+    let (root, package) = package_dir(
+        &dir,
+        &with_build("build = \"build.sh\"\nbuild-in = \"target\""),
+        &["src/Fft.sac", "build.sh", "target/x"],
+    );
+    assert_eq!(
+        find_modules(&root, &package).unwrap_err().to_string(),
+        "the `build-in` of matrix, `target`, takes in the package's `target`"
+    );
+    // The package's directory is accepted without `target/` and `.git`.
+    let dir = TestDir::new();
+    let (root, package) = package_dir(
+        &dir,
+        &with_build("build = \"build.sh\"\nbuild-in = \".\""),
+        &["src/Fft.sac", "build.sh"],
+    );
+    assert_eq!(modules(&root, &package), pairs(&[("Fft", "src/Fft.sac")]));
+}
+
 #[test]
 fn the_library_must_not_take_in_target_or_git() {
     for (dirs, existing, reserved) in [

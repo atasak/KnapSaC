@@ -4,7 +4,7 @@
 //! [`find_modules`] lists the `.sac` files of the library, and checks the
 //! rules that depend on the files on disk: no symbolic links, no other
 //! packages or built files in the library, and unique module names. It also
-//! checks each executable's `main`.
+//! checks each executable's `main`, and the files of the build script.
 
 use std::collections::BTreeMap;
 use std::fs::Metadata;
@@ -120,6 +120,33 @@ pub enum LibraryError {
         /// Its `main`.
         main: PackagePath,
     },
+    /// A `build` that is not a regular file.
+    #[error("the build script of {package}, `{build}`, is not a regular file")]
+    BuildNotAFile {
+        /// The package.
+        package: PackageName,
+        /// Its `build`.
+        build: PackagePath,
+    },
+    /// A `build-in` that is not a directory.
+    #[error("the `build-in` of {package}, `{dir}`, is not a directory")]
+    BuildInNotADirectory {
+        /// The package.
+        package: PackageName,
+        /// Its `build-in`.
+        dir: PackagePath,
+    },
+    /// A `build-in` that is, contains or is inside the package's `target/`
+    /// or `.git/`.
+    #[error("the `build-in` of {package}, `{dir}`, takes in the package's `{reserved}`")]
+    BuildInReserved {
+        /// The package.
+        package: PackageName,
+        /// Its `build-in`.
+        dir: PackagePath,
+        /// `target` or `.git`.
+        reserved: &'static str,
+    },
     /// An executable's `main` that is one of the library's modules.
     #[error(
         "the `main` of the executable {executable} of {package}, `{main}`, is one of the library's modules"
@@ -135,7 +162,10 @@ pub enum LibraryError {
 }
 
 /// Finds the modules of a package's library, in the package's directory
-/// `package_dir`, and checks the `main` of each executable.
+/// `package_dir`, and checks the `main` of each executable, and the `build`
+/// and `build-in` of a build script: `build` must be a regular file and
+/// `build-in` a directory, neither a symbolic link nor with one on its way,
+/// and `build-in` must not take in `target/` or `.git/`.
 ///
 /// The modules are one flat set: the `.sac` files of each directory in
 /// `dirs`, also in subdirectories, and the listed `.sac` files. Each is named
@@ -177,7 +207,13 @@ pub fn find_modules(
             }
             finder.add_module(entry)?;
         } else if metadata.is_dir() {
-            finder.check_reserved(entry)?;
+            if let Some(reserved) = finder.reserved_in(entry)? {
+                return Err(LibraryError::Reserved {
+                    package: package.name.clone(),
+                    dir: entry.clone(),
+                    reserved,
+                });
+            }
             finder.list(entry)?;
         } else {
             return Err(finder.not_a_file_or_directory(entry));
@@ -200,6 +236,29 @@ pub fn find_modules(
                 package: package.name.clone(),
                 executable: executable.name.clone(),
                 main: executable.main.clone(),
+            });
+        }
+    }
+    if let Some(build) = &package.build
+        && (build.is_package_dir() || !finder.metadata_without_links(build)?.is_file())
+    {
+        return Err(LibraryError::BuildNotAFile {
+            package: package.name.clone(),
+            build: build.clone(),
+        });
+    }
+    if let Some(dir) = &package.build_in {
+        if !finder.metadata_without_links(dir)?.is_dir() {
+            return Err(LibraryError::BuildInNotADirectory {
+                package: package.name.clone(),
+                dir: dir.clone(),
+            });
+        }
+        if let Some(reserved) = finder.reserved_in(dir)? {
+            return Err(LibraryError::BuildInReserved {
+                package: package.name.clone(),
+                dir: dir.clone(),
+                reserved,
             });
         }
     }
@@ -233,22 +292,18 @@ impl Finder<'_> {
         Ok(metadata)
     }
 
-    /// Checks that a directory in `dirs` does not take in the package's
-    /// `target/` or `.git/`.
-    fn check_reserved(&self, dir: &PackagePath) -> Result<(), LibraryError> {
+    /// The package's `target` or `.git` that the directory `dir` is,
+    /// contains or lies inside, if any.
+    fn reserved_in(&self, dir: &PackagePath) -> Result<Option<&'static str>, LibraryError> {
         for reserved in RESERVED_DIRS {
             let inside = dir.parts().next() == Some(reserved);
             let contains =
                 dir.is_package_dir() && file_access::exists(&self.package_dir.join(reserved))?;
             if inside || contains {
-                return Err(LibraryError::Reserved {
-                    package: self.package.clone(),
-                    dir: dir.clone(),
-                    reserved,
-                });
+                return Ok(Some(reserved));
             }
         }
-        Ok(())
+        Ok(None)
     }
 
     /// Adds the `.sac` files in a directory of the library, also in its
