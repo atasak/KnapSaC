@@ -364,7 +364,7 @@ it, and describes what a package needs from KnapSaC for it.
     `knapsac cache clean`, with `--unused-days` and the warning. *Done
     when:* the other tests of 20I3 pass.
 
-- [ ] 20I4: **What build scripts make** (20D3; after 20I3). Find each object
+- [x] 20I4: **What build scripts make** (20D3; after 20I3). Find each object
   of a module or executable of a package with a build script in the output
   directory, the C file or next to the SaC file, in that order, and copy one
   from the output into the working directory, following a link, with the

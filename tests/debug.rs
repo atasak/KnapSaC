@@ -560,6 +560,61 @@ fn command_only_leaves_the_objects_of_the_unit_in_its_directory() {
 }
 
 #[test]
+fn debug_copies_an_object_that_the_build_script_made_into_the_unit_s_directory() {
+    let fixture = Fixture::new();
+    let toml = fixture.project_dir.join("KnapSaC.toml");
+    let text = file_access::read_to_string(&toml).unwrap();
+    file_access::write(
+        &toml,
+        text.replace(
+            "name = \"matrix\"\n",
+            "name = \"matrix\"\nbuild = \"build.sh\"\n",
+        ),
+    )
+    .unwrap();
+    // The object in the output is a link, and its C file is not compiled.
+    file_access::write(
+        &fixture.project_dir.join("build.sh"),
+        "echo object > \"$KNAPSAC_OUT_DIR/real.o\"\nln -s real.o \"$KNAPSAC_OUT_DIR/matrix.o\"\n",
+    )
+    .unwrap();
+    let linalg = fixture.project_dir.join("src/linalg");
+    file_access::write(
+        &linalg.join("Matrix.sac"),
+        "module Matrix;\n#pragma linkobj \"matrix.o\"\n",
+    )
+    .unwrap();
+    file_access::write(&linalg.join("matrix.c"), "int matrix;\n").unwrap();
+    let dir = fixture.build_dir("default").join("debug/matrix/Matrix");
+    let copy = dir.join("matrix.o");
+
+    let output = fixture.knapsac(&["debug", "Matrix", "--command-only"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(file_access::read_dir(&dir).unwrap(), std::slice::from_ref(&copy));
+    assert!(file_access::symlink_metadata(&copy).unwrap().is_file());
+    assert_eq!(file_access::read_to_string(&copy).unwrap(), "object\n");
+    let calls = fixture.calls();
+    assert!(
+        !calls.iter().any(|call| call.contains(" -cc ")),
+        "{calls:#?}"
+    );
+
+    let output = fixture.knapsac(&["debug", "Matrix"]);
+    assert_called(
+        &fixture,
+        &output,
+        &dir,
+        &format!(
+            "-t default_sbi -Xp -I{} -o {} {}",
+            linalg.display(),
+            dir.display(),
+            linalg.join("Matrix.sac").display()
+        ),
+    );
+    assert!(file_access::symlink_metadata(&copy).unwrap().is_file());
+}
+
+#[test]
 fn debug_passes_the_include_directories_after_the_options_and_prints_the_header_warnings_first() {
     let fixture = Fixture::new();
     let include = matrix_with_a_c_file(&fixture);

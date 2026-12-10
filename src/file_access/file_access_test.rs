@@ -194,6 +194,8 @@ fn a_refused_operation_changes_nothing() {
         assert_outside(remove_dir_all(&sub), &sub);
         assert_outside(rename(&inside, &base.join("moved")), &base.join("moved"));
         assert_outside(rename(&file, &dir.join("moved")), &file);
+        assert_outside(copy(&inside, &base.join("copy")), &base.join("copy"));
+        assert_outside(copy(&file, &dir.join("copy")), &file);
         assert_outside(read_dir(&sub), &sub);
         assert_outside(metadata(&file), &file);
         assert_outside(exists(&file), &file);
@@ -216,6 +218,13 @@ fn operations_inside_work() {
         read_dir(&sub).unwrap(),
         vec![sub.join("a"), sub.join("moved")]
     );
+    // A copy through a link is a regular file.
+    symlink("moved", sub.join("link")).unwrap();
+    copy(&sub.join("link"), &sub.join("a/copy")).unwrap();
+    assert!(symlink_metadata(&sub.join("a/copy")).unwrap().is_file());
+    assert_eq!(read(&sub.join("a/copy")).unwrap(), b"text");
+    remove_file(&sub.join("link")).unwrap();
+    remove_file(&sub.join("a/copy")).unwrap();
     assert!(exists(&sub.join("moved")).unwrap());
     remove_file(&sub.join("moved")).unwrap();
     remove_dir(&sub.join("a/b")).unwrap();

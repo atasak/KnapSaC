@@ -11,13 +11,13 @@ use std::time::Instant;
 use super::debug::{UnitName, choose_unit};
 use super::run::choose_executable;
 use crate::build::c_files::{CFiles, c_files};
-use crate::build::compile::{Build, build_all, call_inputs};
+use crate::build::compile::{Build, build_all, c_files_for, call_inputs};
 use crate::build::graph::{
     GraphInputs, ModuleGraph, ModuleId, Unit, describe_unit, module_graph, project_units,
 };
 use crate::build::location::{Location, indirect_uses, locations};
-use crate::build::script::script_entry;
-use crate::build::{BuildIdentity, check_project_dir};
+use crate::build::script::{script_entry, script_outputs};
+use crate::build::{BuildError, BuildIdentity, check_project_dir};
 use crate::cache::{Cache, Entry};
 use crate::git::Git;
 use crate::index::PackageIndex;
@@ -189,10 +189,12 @@ pub(super) fn build_units(
     let mut graphs: Vec<ModuleGraph> = Vec::new();
     let mut all_locations: Vec<BTreeMap<ModuleId, Location>> = Vec::new();
     let mut all_c_files: Vec<BTreeMap<Unit, CFiles>> = Vec::new();
+    let mut all_outputs: Vec<BTreeMap<PackageName, PathBuf>> = Vec::new();
     for (planned, inputs) in plan.builds.iter().zip(&inputs) {
         let graph = module_graph(inputs, &planned.roots, request.sac2c, &plan.cache, output)?;
         all_locations.push(locations(inputs, &graph, &plan.cache));
         all_c_files.push(c_files(inputs, &graph, &plan.headers[planned.target])?);
+        all_outputs.push(script_outputs(inputs, &plan.cache));
         graphs.push(graph);
     }
     let builds: Vec<Build<'_>> = plan
@@ -204,6 +206,8 @@ pub(super) fn build_units(
             graph: &graphs[index],
             locations: &all_locations[index],
             c_files: &all_c_files[index],
+            headers: &plan.headers[planned.target],
+            outputs: &all_outputs[index],
             profile: planned.profile.as_ref(),
             skip: plan.skip.as_ref(),
         })
@@ -217,19 +221,23 @@ pub(super) fn build_units(
         start,
     )?;
 
-    let debug = plan.skip.as_ref().map(|unit| {
-        let (file, uses) = call_inputs(&builds[0], unit);
-        DebugUnit {
-            unit: unit.clone(),
-            file,
-            build_dir: plan.builds[0].build_dir.clone(),
-            target: request.targets[0].clone(),
-            options: plan.builds[0].options.clone(),
-            uses,
-            c_files: all_c_files[0].get(unit).cloned().unwrap_or_default(),
-            description: describe_unit(&inputs[0], unit),
-        }
-    });
+    let debug = plan
+        .skip
+        .as_ref()
+        .map(|unit| {
+            let (file, uses) = call_inputs(&builds[0], unit);
+            Ok::<_, BuildError>(DebugUnit {
+                unit: unit.clone(),
+                file,
+                build_dir: plan.builds[0].build_dir.clone(),
+                target: request.targets[0].clone(),
+                options: plan.builds[0].options.clone(),
+                uses,
+                c_files: c_files_for(&builds[0], unit)?.into_owned(),
+                description: describe_unit(&inputs[0], unit),
+            })
+        })
+        .transpose()?;
     let program = plan.program.as_ref().map(|name| {
         let index = plan
             .builds

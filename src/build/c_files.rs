@@ -2,13 +2,15 @@
 //! `doc/design/building-and-running.md`): which C files each module and
 //! executable compiles, found from the objects of its `#pragma linkobj`, and
 //! its include directories, with the checks of the objects and the headers.
+//! For a package with a build script, it also finds the objects and headers
+//! that the script made (see "What a build script makes").
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
 use super::BuildError;
-use super::graph::{GraphInputs, Links, ModuleGraph, Unit, describe_unit, unit_file};
+use super::graph::{GraphInputs, Links, ModuleGraph, Unit, Used, describe_unit, unit_file};
 use super::location::indirect_uses;
 use crate::file_access::{self, FileAccessError};
 use crate::manifest::identifiers::PackageName;
@@ -21,6 +23,17 @@ pub struct CFile {
     pub object: PathBuf,
     /// The C file, `<srcdir>/<path>.c`, where `<srcdir>` is the directory of
     /// the SaC file.
+    pub source: PathBuf,
+}
+
+/// An object that a module or executable copies from the output directory
+/// of its package's build script before its own call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CopiedObject {
+    /// The object, `<path>.o`, as `#pragma linkobj` gives it, relative to
+    /// the working directory of the call, where the copy goes.
+    pub object: PathBuf,
+    /// The object in the output directory, `<out>/<path>.o`.
     pub source: PathBuf,
 }
 
@@ -38,6 +51,9 @@ pub struct Warning {
 pub struct CFiles {
     /// The C files that it compiles, in the order of the `-M` result.
     pub compile: Vec<CFile>,
+    /// The objects that it copies from the output directory of its
+    /// package's build script, in the order of the `-M` result.
+    pub copy: Vec<CopiedObject>,
     /// Its include directories, and those of every module that it uses,
     /// directly or indirectly, in the order in which they are passed with
     /// `-Xp -I`.
@@ -46,14 +62,18 @@ pub struct CFiles {
     pub warnings: Vec<Warning>,
 }
 
-/// The include directories of a unit itself, with its C files.
+/// The include directories of a unit itself, with its C files and the
+/// objects that it copies.
 struct Own {
     compile: Vec<CFile>,
+    copy: Vec<CopiedObject>,
     dirs: Vec<PathBuf>,
 }
 
 /// Finds the C files and the include directories of every unit of `graph`,
-/// and checks them, before anything is compiled.
+/// and checks them, before anything is compiled, except for the units that
+/// [need the output of a build script](needs_script_output), which
+/// [`unit_c_files`] finds just before their calls.
 ///
 /// An object `<path>.o` of a unit is made from `<path>.c`, both relative to
 /// the directory of its SaC file, if that C file exists. An object whose C
@@ -82,34 +102,99 @@ pub fn c_files(
     graph: &ModuleGraph,
     sac2c_headers: &BTreeMap<OsString, PathBuf>,
 ) -> Result<BTreeMap<Unit, CFiles>, BuildError> {
-    let none = Links::default();
     let mut units: Vec<Unit> = graph.modules.keys().cloned().map(Unit::Module).collect();
     units.extend(graph.executables.keys().cloned().map(Unit::Executable));
+    units.retain(|unit| !needs_script_output(inputs, graph, unit));
+    collect(inputs, graph, &units, sac2c_headers, &BTreeMap::new())
+}
 
-    let mut listed: BTreeMap<PathBuf, Vec<OsString>> = BTreeMap::new();
-    let mut own: BTreeMap<&Unit, Own> = BTreeMap::new();
-    for unit in &units {
-        let found = own_files(inputs, unit, graph.links.get(unit).unwrap_or(&none))?;
-        check_sac2c_headers(inputs, unit, &found.dirs, sac2c_headers, &mut listed)?;
-        own.insert(unit, found);
+/// Finds the C files and the include directories of `unit` of `graph`, as
+/// [`c_files`] does, just before its call, once the build scripts that it
+/// needs have run. `outputs` holds the output directory of the build script
+/// of each package that has one, from
+/// [`script_outputs`](super::script::script_outputs).
+///
+/// An object `<path>.o` of a unit whose package has a build script is found
+/// first in the output directory `<out>`, then as `<path>.c` and then as
+/// `<path>.o` next to the SaC file. One in the output is a [`CopiedObject`],
+/// and is [`BuildError::CopiedObjectOutside`] if its path contains `..`. The
+/// error for an object that is nowhere also names the script. The output
+/// directory comes first among the unit's own include directories if a file
+/// directly in it ends in `.h` and is a regular file or a symbolic link to
+/// one.
+pub fn unit_c_files(
+    inputs: &GraphInputs<'_>,
+    graph: &ModuleGraph,
+    unit: &Unit,
+    sac2c_headers: &BTreeMap<OsString, PathBuf>,
+    outputs: &BTreeMap<PackageName, PathBuf>,
+) -> Result<CFiles, BuildError> {
+    let mut all = collect(
+        inputs,
+        graph,
+        std::slice::from_ref(unit),
+        sac2c_headers,
+        outputs,
+    )?;
+    Ok(all.remove(unit).unwrap_or_default())
+}
+
+/// Whether `unit` of `graph` needs the output of a build script: whether
+/// its package, or that of a module that it uses, directly or indirectly,
+/// has a build script. Its C files and include directories then depend on
+/// what the scripts make.
+pub fn needs_script_output(inputs: &GraphInputs<'_>, graph: &ModuleGraph, unit: &Unit) -> bool {
+    order(graph, unit).iter().any(|dependency| {
+        let (package, _) = unit_file(inputs, dependency);
+        package.package.build.is_some()
+    })
+}
+
+/// `unit` and every module that it uses, directly or indirectly, in the
+/// order of their include directories: an executable first, then the
+/// modules by their names.
+fn order(graph: &ModuleGraph, unit: &Unit) -> Vec<Unit> {
+    static NONE: BTreeSet<Used> = BTreeSet::new();
+    let (used, mut order) = match unit {
+        Unit::Module(id) => (graph.modules.get(id).unwrap_or(&NONE), Vec::new()),
+        Unit::Executable(name) => (
+            graph.executables.get(name).unwrap_or(&NONE),
+            vec![unit.clone()],
+        ),
+    };
+    let mut modules = indirect_uses(graph, used);
+    if let Unit::Module(id) = unit {
+        modules.push(id.clone());
+        modules.sort_by(|a, b| (&a.module, &a.package).cmp(&(&b.module, &b.package)));
     }
+    order.extend(modules.into_iter().map(Unit::Module));
+    order
+}
 
+/// The C files of each of `units`, with the output directories `outputs`
+/// of the build scripts, as [`unit_c_files`] describes.
+fn collect(
+    inputs: &GraphInputs<'_>,
+    graph: &ModuleGraph,
+    units: &[Unit],
+    sac2c_headers: &BTreeMap<OsString, PathBuf>,
+    outputs: &BTreeMap<PackageName, PathBuf>,
+) -> Result<BTreeMap<Unit, CFiles>, BuildError> {
+    let none = Links::default();
+    let mut listed: BTreeMap<PathBuf, Vec<OsString>> = BTreeMap::new();
+    let mut own: BTreeMap<Unit, Own> = BTreeMap::new();
     let mut all = BTreeMap::new();
-    for unit in &units {
-        let (used, mut order) = match unit {
-            Unit::Module(id) => (&graph.modules[id], Vec::new()),
-            Unit::Executable(name) => (&graph.executables[name], vec![unit.clone()]),
-        };
-        let mut modules = indirect_uses(graph, used);
-        if let Unit::Module(id) = unit {
-            modules.push(id.clone());
-            modules.sort_by(|a, b| (&a.module, &a.package).cmp(&(&b.module, &b.package)));
-        }
-        order.extend(modules.into_iter().map(Unit::Module));
-
+    for unit in units {
+        let order = order(graph, unit);
         let mut include_dirs: Vec<PathBuf> = Vec::new();
         let mut packages: Vec<&PackageName> = Vec::new();
         for dependency in &order {
+            if !own.contains_key(dependency) {
+                let links = graph.links.get(dependency).unwrap_or(&none);
+                let found = own_files(inputs, dependency, links, outputs, &mut listed)?;
+                check_sac2c_headers(inputs, dependency, &found.dirs, sac2c_headers, &mut listed)?;
+                own.insert(dependency.clone(), found);
+            }
             let package = match dependency {
                 Unit::Module(id) => &id.package,
                 Unit::Executable(_) => &inputs.project.name,
@@ -126,6 +211,7 @@ pub fn c_files(
             unit.clone(),
             CFiles {
                 compile: own[unit].compile.clone(),
+                copy: own[unit].copy.clone(),
                 include_dirs,
                 warnings,
             },
@@ -134,18 +220,54 @@ pub fn c_files(
     Ok(all)
 }
 
-/// The C files of `unit`, which links `links`, and its own include
-/// directories.
-fn own_files(inputs: &GraphInputs<'_>, unit: &Unit, links: &Links) -> Result<Own, BuildError> {
+/// The C files of `unit`, which links `links`, the objects that it copies
+/// from the output directory in `outputs` of its package's build script,
+/// and its own include directories.
+fn own_files(
+    inputs: &GraphInputs<'_>,
+    unit: &Unit,
+    links: &Links,
+    outputs: &BTreeMap<PackageName, PathBuf>,
+    listed: &mut BTreeMap<PathBuf, Vec<OsString>>,
+) -> Result<Own, BuildError> {
     let (package, file) = unit_file(inputs, unit);
     let sac_file = Path::new(file.as_str());
     let relative_dir = sac_file.parent().unwrap_or(Path::new(""));
     let src_dir = package.dir.join(relative_dir);
+    let script = match (&package.package.build, outputs.get(&package.package.name)) {
+        (Some(build), Some(out)) if file_access::exists(out)? => Some((build, out)),
+        _ => None,
+    };
     let mut compile = Vec::new();
+    let mut copy = Vec::new();
     let mut dirs: BTreeSet<PathBuf> = BTreeSet::new();
     for object in &links.objects {
         let object_path = Path::new(object);
         if object_path.is_absolute() {
+            continue;
+        }
+        if let Some((build, out)) = script
+            && file_access::exists(&out.join(object_path))?
+        {
+            if has_parent_dir(object_path) {
+                return Err(BuildError::CopiedObjectOutside {
+                    unit: describe_unit(inputs, unit),
+                    object: object.clone(),
+                    details: vec![
+                        format!(
+                            "{build} made {object}, whose copy in the working directory could be outside it."
+                        ),
+                        format!(
+                            "Correct the #pragma linkobj in {}, so that its path has no `..`.",
+                            sac_file.display()
+                        ),
+                    ],
+                });
+            }
+            copy.push(CopiedObject {
+                object: object_path.to_path_buf(),
+                source: normal(&out.join(object_path)),
+            });
             continue;
         }
         let c_file = object.strip_suffix(".o").map(|stem| format!("{stem}.c"));
@@ -154,10 +276,7 @@ fn own_files(inputs: &GraphInputs<'_>, unit: &Unit, links: &Links) -> Result<Own
             None => false,
         };
         if let (Some(c_file), true) = (&c_file, c_exists) {
-            if object_path
-                .components()
-                .any(|component| component == Component::ParentDir)
-            {
+            if has_parent_dir(object_path) {
                 return Err(BuildError::ObjectOutside {
                     unit: describe_unit(inputs, unit),
                     object: object.clone(),
@@ -183,12 +302,12 @@ fn own_files(inputs: &GraphInputs<'_>, unit: &Unit, links: &Links) -> Result<Own
             dirs.insert(parent(&normal(&src_dir.join(object_path))));
         } else {
             let shown_object = relative_dir.join(object_path);
-            let (missing, add) = match &c_file {
+            let (mut missing, add) = match &c_file {
                 Some(c_file) => {
                     let shown_c = relative_dir.join(c_file);
                     (
                         format!(
-                            "Neither {} nor {} exists.",
+                            "Neither {} nor {} exists",
                             shown_c.display(),
                             shown_object.display()
                         ),
@@ -196,10 +315,14 @@ fn own_files(inputs: &GraphInputs<'_>, unit: &Unit, links: &Links) -> Result<Own
                     )
                 }
                 None => (
-                    format!("{} does not exist.", shown_object.display()),
+                    format!("{} does not exist", shown_object.display()),
                     shown_object,
                 ),
             };
+            if let Some((build, _)) = script {
+                missing.push_str(&format!(", and {build} did not make {object}"));
+            }
+            missing.push('.');
             return Err(BuildError::NoObject {
                 unit: describe_unit(inputs, unit),
                 object: object.clone(),
@@ -215,16 +338,35 @@ fn own_files(inputs: &GraphInputs<'_>, unit: &Unit, links: &Links) -> Result<Own
         }
     }
     let mut dirs: Vec<PathBuf> = dirs.into_iter().collect();
+    if let Some((_, out)) = script {
+        let out = normal(out);
+        let has_header = files_in(&out, listed)?
+            .iter()
+            .any(|name| name.as_encoded_bytes().ends_with(b".h"));
+        if has_header && !dirs.contains(&out) {
+            dirs.insert(0, out);
+        }
+    }
     let src_dir = normal(&src_dir);
     if (!links.objects.is_empty() || !links.libraries.is_empty()) && !dirs.contains(&src_dir) {
         dirs.push(src_dir);
     }
-    Ok(Own { compile, dirs })
+    Ok(Own {
+        compile,
+        copy,
+        dirs,
+    })
 }
 
 /// `path` without the parts `.`.
 fn normal(path: &Path) -> PathBuf {
     path.components().collect()
+}
+
+/// Whether `path` has a part `..`.
+fn has_parent_dir(path: &Path) -> bool {
+    path.components()
+        .any(|component| component == Component::ParentDir)
 }
 
 /// The directory of the file `path`.

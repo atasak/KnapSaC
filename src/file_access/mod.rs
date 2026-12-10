@@ -533,6 +533,15 @@ pub fn rename(from: &Path, to: &Path) -> Result<(), FileAccessError> {
     })
 }
 
+/// Copies the contents of a file to a new or existing file, like
+/// [`std::fs::copy`], after checking both paths. A symbolic link at `from`
+/// is followed, so the copy is a regular file.
+pub fn copy(from: &Path, to: &Path) -> Result<(), FileAccessError> {
+    check_path(from)?;
+    check_path(to)?;
+    fs::copy(from, to).map(drop).map_err(io_error("copy", from))
+}
+
 /// The entries of a directory, sorted, after the check.
 pub fn read_dir(path: &Path) -> Result<Vec<PathBuf>, FileAccessError> {
     check_path(path)?;

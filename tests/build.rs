@@ -499,3 +499,63 @@ fn with_the_real_sac2c_a_program_calls_a_c_function_through_a_module_with_a_head
         .expect("the program starts");
     assert_eq!(ran.status.code(), Some(0), "{ran:?}");
 }
+
+#[test]
+fn with_the_real_sac2c_a_program_calls_a_c_function_that_a_build_script_compiled_with_its_own_flag()
+{
+    let Some(sac2c) = installed_sac2c() else {
+        return;
+    };
+    let dir = TestDir::new();
+    let project_dir = dir.dir("matrix");
+    file_access::write(
+        &project_dir.join("KnapSaC.toml"),
+        "[package]\nname = \"matrix\"\nbuild = \"build.sh\"\n\n[library]\ndirs = \"lib\"\n\n[[executable]]\nname = \"bench\"\nmain = \"src/bench.sac\"\n",
+    )
+    .unwrap();
+    file_access::write(
+        &project_dir.join("build.sh"),
+        "set -e\nmkdir -p \"$KNAPSAC_OUT_DIR/c\"\n\"$@\" -Xp -DFACTOR=2 -cc ccmod -o \"$KNAPSAC_OUT_DIR/c/twice.o\" \"$KNAPSAC_PACKAGE_DIR/lib/c/twice.c\"\n",
+    )
+    .unwrap();
+    let lib = project_dir.join("lib");
+    file_access::create_dir(&lib).unwrap();
+    file_access::write(
+        &lib.join("Twice.sac"),
+        "module Twice;\nexport all;\n\nexternal int twice(int x);\n    #pragma linkname \"twice\"\n    #pragma linkobj \"c/twice.o\"\n",
+    )
+    .unwrap();
+    // Without the flag of the build script, the C file does not compile, so
+    // KnapSaC must not compile it itself.
+    file_access::create_dir(&lib.join("c")).unwrap();
+    file_access::write(
+        &lib.join("c/twice.c"),
+        "int twice(int x)\n{\n    return FACTOR * x;\n}\n",
+    )
+    .unwrap();
+    file_access::create_dir(&project_dir.join("src")).unwrap();
+    file_access::write(
+        &project_dir.join("src/bench.sac"),
+        "use Twice: all;\n\nint main()\n{\n    return twice(21) - 42;\n}\n",
+    )
+    .unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_knapsac"))
+        .args(["build", "-t", "seq", "--sac2c"])
+        .arg(&sac2c)
+        .current_dir(&project_dir)
+        .env("KNAPSAC_TEST_DIR", dir.path())
+        .env("NO_COLOR", "1")
+        .env_remove("KNAPSAC_SETTINGS")
+        .env_remove("KNAPSAC_SAC2C")
+        .env_remove("SAC_TREE_PATH")
+        .output()
+        .expect("the program starts");
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let bench = project_dir.join("target/seq/default/bin/bench");
+    let ran = Command::new(&bench)
+        .current_dir(&project_dir)
+        .output()
+        .expect("the program starts");
+    assert_eq!(ran.status.code(), Some(0), "{ran:?}");
+}

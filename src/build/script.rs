@@ -8,6 +8,7 @@
 //! that of a package from the index or from Git in its
 //! [script entry](script_entry) in the cache.
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
@@ -221,6 +222,25 @@ pub fn script_entry(inputs: &GraphInputs<'_>, name: &PackageName) -> Option<Entr
         )),
         PackageKind::Project | PackageKind::RelativePath(_) | PackageKind::AbsolutePath(_) => None,
     }
+}
+
+/// The output directory of the build script of each package of a build with
+/// the inputs `inputs` that has one: its [script entry](script_entry) in
+/// `cache` for a package from the index or from Git, and otherwise
+/// `target/<target>/<profile>/script/<package>/`.
+pub fn script_outputs(inputs: &GraphInputs<'_>, cache: &Cache) -> BTreeMap<PackageName, PathBuf> {
+    inputs
+        .packages
+        .iter()
+        .filter(|(_, package)| package.package.build.is_some())
+        .map(|(name, _)| {
+            let out = match script_entry(inputs, name) {
+                Some(entry) => cache.entry_path(&entry),
+                None => script_dir(inputs.build_dir, name),
+            };
+            (name.clone(), out)
+        })
+        .collect()
 }
 
 /// A build script of one build.

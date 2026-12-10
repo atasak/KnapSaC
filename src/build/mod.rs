@@ -156,6 +156,18 @@ pub enum BuildError {
         /// The C file, and what to do.
         details: Vec<String>,
     },
+    /// A module or program links an object whose path contains `..` and
+    /// that the output directory of its package's build script holds, so
+    /// that its copy could be outside the working directory.
+    #[error("{unit} links {object}, which its build script made, but whose path contains `..`")]
+    CopiedObjectOutside {
+        /// The module or program.
+        unit: String,
+        /// The object, as `#pragma linkobj` gives it.
+        object: String,
+        /// The copy, and what to do.
+        details: Vec<String>,
+    },
     /// Two include directories of one package that a module or program
     /// gets contain a header with the same name.
     #[error("{unit} gets two headers {name}")]
@@ -261,6 +273,7 @@ impl BuildError {
             | BuildError::Cycle { details }
             | BuildError::NoObject { details, .. }
             | BuildError::ObjectOutside { details, .. }
+            | BuildError::CopiedObjectOutside { details, .. }
             | BuildError::TwoHeaders { details, .. }
             | BuildError::HidesSac2cHeader { details, .. }
             | BuildError::ScriptFailed { details, .. }

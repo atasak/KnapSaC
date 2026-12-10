@@ -101,6 +101,7 @@ fn the_c_files_and_include_directories_of_the_example() {
                 source: fft.join("twiddle.c"),
             }],
             include_dirs: vec![fft.clone()],
+            copy: Vec::new(),
             warnings: Vec::new(),
         }
     );
@@ -114,6 +115,7 @@ fn the_c_files_and_include_directories_of_the_example() {
                 source: fft.join("c/fft.c"),
             }],
             include_dirs: vec![fft.join("c"), fft.clone()],
+            copy: Vec::new(),
             warnings: Vec::new(),
         }
     );
@@ -124,6 +126,7 @@ fn the_c_files_and_include_directories_of_the_example() {
         CFiles {
             compile: Vec::new(),
             include_dirs: vec![fft.join("c"), fft.clone()],
+            copy: Vec::new(),
             warnings: Vec::new(),
         }
     );
@@ -167,6 +170,7 @@ fn an_object_inside_ifdef_counts_only_for_its_target() {
                 source: src.join("c/gpu.c"),
             }],
             include_dirs: vec![src.join("c"), src],
+            copy: Vec::new(),
             warnings: Vec::new(),
         }
     );
@@ -197,6 +201,7 @@ fn a_checked_in_object_and_an_absolute_path_are_left_to_sac2c() {
         CFiles {
             compile: Vec::new(),
             include_dirs: vec![src.join("../other"), src.join("lib"), src],
+            copy: Vec::new(),
             warnings: Vec::new(),
         }
     );

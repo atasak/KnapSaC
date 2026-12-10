@@ -301,8 +301,9 @@ pub enum Debugged {
 /// `<inc1>`, … are the include directories of its
 /// [C files](crate::build::c_files::CFiles), whose warnings are printed
 /// first. The C files are compiled before, in the directory, with the
-/// profile's options, as [`build_all`](crate::build::compile::build_all)
-/// compiles them, also with `request.command_only`. `-o` is passed only if the command line has none: `<out>` is the
+/// profile's options, and the objects of the build script copied there, as
+/// [`build_all`](crate::build::compile::build_all) does, also with
+/// `request.command_only`. `-o` is passed only if the command line has none: `<out>` is the
 /// directory for a module, and `<directory>/<name>` for an executable. The
 /// paths of `-o` and `-olib` on the command line, relative to the
 /// directory, are checked. The call has KnapSaC's standard input, output and

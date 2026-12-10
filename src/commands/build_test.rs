@@ -1908,3 +1908,231 @@ fn two_processes_that_need_one_script_entry_run_its_script_once() {
     );
     assert!(!text.contains("Building fft"), "{text}");
 }
+
+/// The call of `sac2c` among `calls` that compiles the file whose path ends
+/// in `file`.
+fn call_on<'a>(calls: &'a [String], file: &str) -> &'a str {
+    calls
+        .iter()
+        .find(|line| line.contains(" -o ") && !line.contains(" -cc ") && line.ends_with(file))
+        .unwrap_or_else(|| panic!("no call on {file}: {calls:#?}"))
+}
+
+/// A build script that makes the object `real.o` and the link
+/// `utils.o -> real.o`.
+const OBJECT_SCRIPT: &str =
+    "echo object > \"$KNAPSAC_OUT_DIR/real.o\"\nln -s real.o \"$KNAPSAC_OUT_DIR/utils.o\"\n";
+
+impl Setup {
+    /// Gives `utils` the build script `script` as in
+    /// [`utils_script`](Setup::utils_script), with `Utils` linking
+    /// `utils_object` and `More` linking `more.o`, from `src/more.c`.
+    fn utils_objects(&self, script: &str, utils_object: &str) {
+        self.utils_script("", script);
+        write(
+            &self.utils.join("src/Utils.sac"),
+            &format!(
+                "module Utils;\nuse StdIO: all;\nuse More: all;\n#pragma linkobj \"{utils_object}\"\n"
+            ),
+        );
+        write(
+            &self.utils.join("src/More.sac"),
+            "module More;\n#pragma linkobj \"more.o\"\n",
+        );
+        write(&self.utils.join("src/more.c"), "int more;\n");
+    }
+}
+
+#[test]
+fn an_object_that_a_build_script_made_is_copied_instead_of_compiling_its_c_file() {
+    let setup = Setup::new();
+    setup.utils_objects(OBJECT_SCRIPT, "utils.o");
+    write(&setup.utils.join("src/utils.c"), "int utils;\n");
+    // An object only next to the SaC file is left to `sac2c`.
+    write(
+        &setup.utils.join("src/More.sac"),
+        "module More;\n#pragma linkobj \"more.o\"\n#pragma linkobj \"vendor.o\"\n",
+    );
+    write(&setup.utils.join("src/vendor.o"), "object");
+    let (result, text) = setup.run(&Args::default());
+    result.unwrap_or_else(|error| panic!("{error}\n{text}"));
+    let calls = setup.calls();
+    let src = setup.utils.join("src");
+    let build_dir = setup.build_dir("seq", "default");
+    let work = build_dir.join("work/1");
+    let (s, w) = (src.display(), work.display());
+    // Only the C file of `More`, whose object the script did not make.
+    let c_calls: Vec<&str> = calls
+        .iter()
+        .map(String::as_str)
+        .filter(|line| line.contains(" -cc "))
+        .collect();
+    assert_eq!(
+        c_calls,
+        [format!(
+            "-t seq -Xp -I{s} -cc ccmod -o {w}/more.o {s}/more.c"
+        )]
+    );
+    // `Utils` found the copy in its working directory. The output holds no
+    // header, so it is not an include directory.
+    let log = file_access::read_to_string(&setup.dir.join("sac2c.log")).unwrap();
+    assert!(
+        log.contains(&format!("{w}\nutils.o\nSAC_TREE_PATH unset\n")),
+        "{log}"
+    );
+    assert!(
+        log.contains(&format!("{w}\nmore.i\nmore.o\nSAC_TREE_PATH unset\n")),
+        "{log}"
+    );
+    assert!(
+        call_on(&calls, "/src/Utils.sac").starts_with(&format!("-t seq -Xp -I{s} -o ")),
+        "{calls:#?}"
+    );
+    assert!(
+        call_on(&calls, "/src/bench.sac").starts_with(&format!("-t seq -Xp -I{s} -o ")),
+        "{calls:#?}"
+    );
+
+    // A header in the output, also through a link, makes the output an
+    // include directory, before the directories of the C files, of the
+    // package's modules and of everything that uses them.
+    write(
+        &setup.utils.join("build.sh"),
+        &format!(
+            "{OBJECT_SCRIPT}mkdir \"$KNAPSAC_OUT_DIR/inc\"\necho 'int u;' > \"$KNAPSAC_OUT_DIR/inc/u.h\"\nln -s inc/u.h \"$KNAPSAC_OUT_DIR/utils.h\"\n"
+        ),
+    );
+    let (result, text) = setup.run(&Args::default());
+    result.unwrap_or_else(|error| panic!("{error}\n{text}"));
+    let calls = setup.calls();
+    let out = build_dir.join("script/utils");
+    let both = format!("-Xp -I{} -Xp -I{s}", out.display());
+    assert!(
+        calls.contains(&format!("-t seq {both} -cc ccmod -o {w}/more.o {s}/more.c")),
+        "{calls:#?}"
+    );
+    for file in ["/src/More.sac", "/src/Utils.sac", "/src/bench.sac"] {
+        assert!(
+            call_on(&calls, file).starts_with(&format!("-t seq {both} -o ")),
+            "{file}: {calls:#?}"
+        );
+    }
+}
+
+#[test]
+fn an_object_that_a_build_script_did_not_make_fails_only_its_module() {
+    let setup = Setup::new();
+    setup.utils_objects("true\n", "utils.o");
+    let (result, text) = setup.run(&Args::default());
+    let error = result.unwrap_err();
+    let crate::Error::Build(build_error @ BuildError::NoObject { .. }) = &error else {
+        panic!("{error:?}\n{text}");
+    };
+    assert_eq!(
+        build_error.to_string(),
+        "module Utils in package utils links utils.o, which is not there"
+    );
+    assert_eq!(
+        build_error.details(),
+        [
+            "Neither src/utils.c nor src/utils.o exists, and build.sh did not make utils.o.",
+            "Add src/utils.c, or correct the #pragma linkobj in src/Utils.sac.",
+        ]
+    );
+    // It is found just before the call of `Utils`, so `More`, which it uses,
+    // is built.
+    assert!(text.contains("Compiling Utils"), "{text}");
+    let compiled = setup.compiled();
+    assert!(compiled.contains(&"More".to_string()), "{compiled:?}");
+    assert!(!compiled.contains(&"Utils".to_string()), "{compiled:?}");
+    let fingerprints = setup
+        .build_dir("seq", "default")
+        .join("fingerprints/modules/utils");
+    let more = file_access::read_to_string(&fingerprints.join("More.toml")).unwrap();
+    assert!(more.starts_with("fingerprint = \""), "{more}");
+    let utils = file_access::read_to_string(&fingerprints.join("Utils.toml")).unwrap_or_default();
+    assert!(!utils.starts_with("fingerprint = \""), "{utils}");
+}
+
+#[test]
+fn an_object_with_dot_dot_that_a_build_script_made_is_an_error() {
+    let setup = Setup::new();
+    setup.utils_objects(
+        "mkdir \"$KNAPSAC_OUT_DIR/c\"\necho object > \"$KNAPSAC_OUT_DIR/utils.o\"\n",
+        "c/../utils.o",
+    );
+    let (result, _) = setup.run(&Args::default());
+    let error = result.unwrap_err();
+    let crate::Error::Build(build_error @ BuildError::CopiedObjectOutside { .. }) = &error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(
+        build_error.to_string(),
+        "module Utils in package utils links c/../utils.o, which its build script made, but whose path contains `..`"
+    );
+    assert_eq!(
+        build_error.details(),
+        [
+            "build.sh made c/../utils.o, whose copy in the working directory could be outside it.",
+            "Correct the #pragma linkobj in src/Utils.sac, so that its path has no `..`.",
+        ]
+    );
+}
+
+#[test]
+fn a_header_in_the_output_with_the_name_of_one_next_to_a_c_file_is_an_error() {
+    let setup = Setup::new();
+    setup.utils_objects(
+        "echo object > \"$KNAPSAC_OUT_DIR/utils.o\"\necho 'int m;' > \"$KNAPSAC_OUT_DIR/more.h\"\n",
+        "utils.o",
+    );
+    write(&setup.utils.join("src/more.h"), "int more;\n");
+    let (result, _) = setup.run(&Args::default());
+    let error = result.unwrap_err();
+    let crate::Error::Build(build_error @ BuildError::TwoHeaders { .. }) = &error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(
+        build_error.to_string(),
+        "module More in package utils gets two headers more.h"
+    );
+    let out = setup.build_dir("seq", "default").join("script/utils");
+    assert_eq!(
+        build_error.details(),
+        [
+            out.join("more.h").display().to_string(),
+            setup.utils.join("src/more.h").display().to_string(),
+            "Rename one of them.".to_string(),
+        ]
+    );
+    assert!(!setup.compiled().contains(&"More".to_string()));
+}
+
+#[test]
+fn a_module_in_the_cache_copies_the_object_from_its_script_entry() {
+    let fft_toml = fft_toml_with_script("");
+    let setup = Setup::with(
+        "",
+        &[
+            ("KnapSaC.toml", &fft_toml),
+            ("build.sh", "echo object > \"$KNAPSAC_OUT_DIR/twiddle.o\"\n"),
+            TWIDDLE_WITH_C[0],
+            TWIDDLE_WITH_C[1],
+            TWIDDLE_WITH_C[2],
+        ],
+    );
+    let (result, text) = setup.run(&Args::default());
+    result.unwrap_or_else(|error| panic!("{error}\n{text}"));
+    let calls = setup.calls();
+    assert!(
+        !calls.iter().any(|line| line.contains(" -cc ")),
+        "{calls:#?}"
+    );
+    let log = file_access::read_to_string(&setup.dir.join("sac2c.log")).unwrap();
+    assert!(
+        log.contains(".cwd\ntwiddle.o\nSAC_TREE_PATH unset\n"),
+        "{log}"
+    );
+    // The script entry keeps its object.
+    assert!(file_access::exists(&setup.script_entry().join("twiddle.o")).unwrap());
+}

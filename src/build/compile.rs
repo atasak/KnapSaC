@@ -7,14 +7,16 @@
 //! that it uses, each where [`locations`](super::location::locations)
 //! says.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Instant;
 
 use super::BuildError;
-use super::c_files::CFiles;
+use super::c_files::{CFiles, needs_script_output, unit_c_files};
 use super::fingerprint::{
     self, Fingerprint, fingerprint_path, fingerprint_text, stored_fingerprint,
 };
@@ -50,9 +52,16 @@ pub struct Build<'a> {
     /// Where each module of the graph is built, from
     /// [`locations`](super::location::locations).
     pub locations: &'a BTreeMap<ModuleId, Location>,
-    /// The C files and include directories of each unit of the graph, from
+    /// The C files and include directories of each unit of the graph that
+    /// needs no output of a build script, from
     /// [`c_files`](super::c_files::c_files).
     pub c_files: &'a BTreeMap<Unit, CFiles>,
+    /// The files in `sac2c`'s include directories, for the units whose C
+    /// files are found just before their calls.
+    pub headers: &'a BTreeMap<OsString, PathBuf>,
+    /// The output directory of the build script of each package that has
+    /// one, from [`script_outputs`](super::script::script_outputs).
+    pub outputs: &'a BTreeMap<PackageName, PathBuf>,
     /// Its profile, or `None` for no profile.
     pub profile: Option<&'a ProfileName>,
     /// A unit of the graph that is not built, only what it uses: the unit
@@ -154,7 +163,10 @@ enum Job {
 /// not exist yet, once for every build with the same build identity, and
 /// whose use is recorded in its `.compiled`. Every unit
 /// waits for the scripts of its own package and of the packages of every
-/// module that it uses.
+/// module that it uses. The C files of a unit that needs the output of a
+/// script are [found and checked](unit_c_files) just before its calls, and
+/// the objects that its package's script made are copied into `<cwd>`
+/// instead of compiled. An error there fails that unit.
 ///
 /// The unit of [`Build::skip`] is not built, and gets neither a fingerprint
 /// nor a build entry, but the use of its package's source entry is
@@ -554,6 +566,8 @@ fn build_in_target(
 ) -> Result<(), BuildError> {
     let inputs = &build.inputs;
     compiling(output, build, unit, label);
+    let c_files = c_files_for(build, unit)?;
+    print_warnings(output, &c_files);
     let used = used_by(build.graph, unit);
     let scanned = Scanned {
         uses: used
@@ -586,7 +600,7 @@ fn build_in_target(
         }
     };
     let base = Arguments::new(inputs.identity.target()).options(inputs.options);
-    let said = compile(sac2c, build, unit, base, &out, work_dir, output)?;
+    let said = compile(sac2c, build, unit, &c_files, base, &out, work_dir, output)?;
     if !said.is_empty() {
         output.block(&said);
     }
@@ -637,13 +651,17 @@ fn build_module(
     let activity = format!("compiles {} of {} {commit}…", id.module, id.package);
     cache.make_entry(&cached.entry, &activity, output, |tmp| {
         compiling(output, build, &unit, label);
+        let c_files = c_files_for(build, &unit)?;
+        print_warnings(output, &c_files);
         file_access::create_dir_all(&tmp.entry)?;
         let options = inputs
             .options
             .iter()
             .filter(|given| given.option().class != OptionClass::OutputOnly);
         let base = Arguments::new(inputs.identity.target()).options(options);
-        compile(sac2c, build, &unit, base, &tmp.entry, &tmp.cwd, output)?;
+        compile(
+            sac2c, build, &unit, &c_files, base, &tmp.entry, &tmp.cwd, output,
+        )?;
         let repository = repository(inputs, id).expect("a module in the cache has a repository");
         let uses: Vec<(&ModuleName, &ShortHash)> = modules_used(graph, id)
             .map(|used| match locations.get(used) {
@@ -666,9 +684,8 @@ fn build_module(
     Ok(())
 }
 
-/// Prints `Compiling <name> (<package>)<label>` for `unit` of `build`, and
-/// then the warnings of its [C files](super::c_files::CFiles), before its
-/// call.
+/// Prints `Compiling <name> (<package>)<label>` for `unit` of `build`,
+/// before its call.
 fn compiling(output: &Output, build: &Build<'_>, unit: &Unit, label: &str) {
     let inputs = &build.inputs;
     let (name, package) = match unit {
@@ -679,17 +696,34 @@ fn compiling(output: &Output, build: &Build<'_>, unit: &Unit, label: &str) {
         "Compiling",
         format!("{name} ({}){label}", describe_package(inputs.lock, package)),
     );
-    print_warnings(output, c_files_of(build, unit));
 }
 
-/// The C files of `unit` of `build`, or none.
-fn c_files_of<'a>(build: &Build<'a>, unit: &Unit) -> &'a CFiles {
+/// The C files of `unit` of `build`: those found before the build, or,
+/// for a unit that needs the output of a build script, those
+/// [found now](unit_c_files), once the scripts have run.
+pub(crate) fn c_files_for<'a>(
+    build: &Build<'a>,
+    unit: &Unit,
+) -> Result<Cow<'a, CFiles>, BuildError> {
     static NONE: CFiles = CFiles {
         compile: Vec::new(),
+        copy: Vec::new(),
         include_dirs: Vec::new(),
         warnings: Vec::new(),
     };
-    build.c_files.get(unit).unwrap_or(&NONE)
+    if let Some(c_files) = build.c_files.get(unit) {
+        return Ok(Cow::Borrowed(c_files));
+    }
+    if !needs_script_output(&build.inputs, build.graph, unit) {
+        return Ok(Cow::Borrowed(&NONE));
+    }
+    Ok(Cow::Owned(unit_c_files(
+        &build.inputs,
+        build.graph,
+        unit,
+        build.headers,
+        build.outputs,
+    )?))
 }
 
 /// Prints the warnings of `c_files`, before the call of their unit.
@@ -712,7 +746,10 @@ pub(crate) fn print_warnings(output: &Output, c_files: &CFiles) {
 /// `ccprog` instead of `ccmod` for an executable. The directories of
 /// `<path>` are created in `dir` first, and the C file and the object are
 /// checked before `sac2c` runs. A call that fails is
-/// [`BuildError::CompileFailed`].
+/// [`BuildError::CompileFailed`]. Before the C files, each object of
+/// `c_files` that a build script made is copied into `dir`, as
+/// `<dir>/<path>.o`, after checking both paths; a symbolic link in the
+/// output is followed, so the copy is a regular file.
 pub(crate) fn compile_c_files(
     sac2c: &Sac2c,
     base: &Arguments,
@@ -729,6 +766,15 @@ pub(crate) fn compile_c_files(
         Unit::Module(_) => "ccmod",
         Unit::Executable(_) => "ccprog",
     };
+    for copied in &c_files.copy {
+        let object = dir.join(&copied.object);
+        file_access::check_path(&copied.source)?;
+        file_access::check_path(&object)?;
+        if let Some(parent) = object.parent() {
+            file_access::create_dir_all(parent)?;
+        }
+        file_access::copy(&copied.source, &object)?;
+    }
     let mut said = String::new();
     for c_file in &c_files.compile {
         let object = dir.join(&c_file.object);
@@ -759,21 +805,26 @@ pub(crate) fn compile_c_files(
 
 /// Compiles `unit` of `build` with `-o <out>`, in the new empty directory
 /// `work_dir`, which is removed afterwards, and returns what `sac2c` wrote.
-/// Its [C files](compile_c_files) are compiled first, in the same
-/// directory. `base` gives the target and the options. A call that fails
-/// is [`BuildError::CompileFailed`], and one that does not make the tree of
-/// a module is [`BuildError::NoTree`].
+/// Its [C files](compile_c_files), `c_files`, are compiled first, in the
+/// same directory. `base` gives the target and the options. A call that
+/// fails is [`BuildError::CompileFailed`], and one that does not make the
+/// tree of a module is [`BuildError::NoTree`].
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the unit, its C files, and where its call runs and writes"
+)]
 fn compile(
     sac2c: &Sac2c,
     build: &Build<'_>,
     unit: &Unit,
+    c_files: &CFiles,
     base: Arguments,
     out: &Path,
     work_dir: &Path,
     output: &Output,
 ) -> Result<String, BuildError> {
     new_work_dir(work_dir)?;
-    let result = compile_in(sac2c, build, unit, base, out, work_dir, output);
+    let result = compile_in(sac2c, build, unit, c_files, base, out, work_dir, output);
     let removed = file_access::remove_dir_all(work_dir);
     let said = result?;
     removed?;
@@ -781,17 +832,18 @@ fn compile(
 }
 
 /// [`compile`] in `work_dir`, which exists.
+#[expect(clippy::too_many_arguments, reason = "the arguments of `compile`")]
 fn compile_in(
     sac2c: &Sac2c,
     build: &Build<'_>,
     unit: &Unit,
+    c_files: &CFiles,
     base: Arguments,
     out: &Path,
     work_dir: &Path,
     output: &Output,
 ) -> Result<String, BuildError> {
     let inputs = &build.inputs;
-    let c_files = c_files_of(build, unit);
     let description = describe_unit(inputs, unit);
     let mut said = compile_c_files(sac2c, &base, c_files, unit, &description, work_dir, output)?;
     let (file, dirs) = call_inputs(build, unit);

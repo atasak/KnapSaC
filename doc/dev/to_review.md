@@ -660,6 +660,69 @@ in `cache/cache_test.rs`, the paths of a script entry in
 `the_paths_of_entries_follow_the_layout`. `build/script_test.rs` only follows
 the new `Script` struct. No other test was changed. No command was refused.
 
+### 20I4: What build scripts make
+
+- **`build/c_files.rs`:** `c_files` now leaves out every unit that
+  `needs_script_output`: its package, or that of a module that it uses,
+  directly or indirectly, has `build`. For such a unit, the new
+  `unit_c_files` finds the C files just before its call, with the output
+  directories of the scripts. An object `<path>.o` is found in the output
+  first (a new `CopiedObject` in the new field `CFiles::copy`), then as
+  `<path>.c`, then as `<path>.o` next to the SaC file. The output directory
+  becomes the first of the unit's own include directories when a file
+  directly in it ends in `.h` and is a regular file or a link to one. The
+  checks of `sac2c`'s headers and of two headers then count it. The
+  error for an object that is nowhere gets `, and build.sh did not make
+  utils.o` before its period. The code was rearranged: `collect` finds the
+  own files of each unit and of the modules it uses lazily, for both
+  functions.
+- **`build/script.rs`:** `script_outputs` gives the output directory of each
+  package with `build`: its script entry, or `script/<package>/`.
+- **`build/compile.rs`:** `Build` gets `headers` and `outputs`;
+  `c_files_for` gives the early C files or those found just before the call.
+  `build_in_target` and `build_module` print `Compiling`, then find the C
+  files (an error fails that unit, as a failed call does: the running jobs
+  end, no new ones start), then print the warnings. `compile_c_files` first
+  copies each `CopiedObject` into the working directory, after checking both
+  paths. `knapsac debug` (`commands/build.rs`) finds the unit's C files the
+  same way after the build, so its directory gets the copies too, also with
+  `--command-only`.
+- **`file_access::copy`:** new, like `std::fs::copy` after checking both
+  paths; it follows a link, so the copy is a regular file.
+- **New error `BuildError::CopiedObjectOutside`** for an object with `..`
+  that the output holds, with the message "module Utils in package utils
+  links c/../utils.o, which its build script made, but whose path contains
+  `..`" and the details "build.sh made c/../utils.o, whose copy in the
+  working directory could be outside it." and "Correct the #pragma linkobj
+  in src/Utils.sac, so that its path has no `..`.". The
+  design gives no wording; the message of `ObjectOutside` ("whose C file is
+  not below …") did not fit. Check the wording.
+- **Small decisions:** the output directory is only looked at when it
+  exists; a unit that needs no script output is still checked before
+  anything is compiled, as before.
+
+Tests: in `commands/build_test.rs`, new
+`an_object_that_a_build_script_made_is_copied_instead_of_compiling_its_c_file`
+(also an object only next to the SaC file left to `sac2c`, and the output
+directory before the directories of the C files, only with a header through
+a link, for the package's modules and `bench`),
+`an_object_that_a_build_script_did_not_make_fails_only_its_module`,
+`an_object_with_dot_dot_that_a_build_script_made_is_an_error`,
+`a_header_in_the_output_with_the_name_of_one_next_to_a_c_file_is_an_error`
+and `a_module_in_the_cache_copies_the_object_from_its_script_entry`; in
+`build/compile_test.rs`, new
+`a_copy_of_an_object_with_a_path_outside_the_test_directory_is_refused`; in
+`tests/debug.rs`, new
+`debug_copies_an_object_that_the_build_script_made_into_the_unit_s_directory`
+(a link in the output becomes a regular file, with and without
+`--command-only`); in `tests/build.rs`, new
+`with_the_real_sac2c_a_program_calls_a_c_function_that_a_build_script_compiled_with_its_own_flag`,
+which was skipped (no `sac2c` in PATH; the local `sac2c` fails inside the
+sandbox), so it has never run. `file_access_test.rs` checks `copy` in
+`a_refused_operation_changes_nothing` and `operations_inside_work`. Existing
+tests only got the new fields (`copy`, `headers`, `outputs`). No command was
+refused.
+
 ## Review findings
 
 Findings from the current design check or full review.

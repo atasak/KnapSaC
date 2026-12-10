@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
-use crate::build::c_files::{CFile, CFiles};
+use crate::build::c_files::{CFile, CFiles, CopiedObject};
 use crate::build::compile::{Build, build_all, compile_c_files};
 use crate::build::graph::{GraphInputs, ModuleGraph, ModuleId, Unit, module_graph, project_units};
 use crate::build::location::{CacheBuild, Location, locations};
@@ -234,6 +234,8 @@ impl Setup {
             graph: &graph,
             locations: &locations,
             c_files: &BTreeMap::new(),
+            headers: &BTreeMap::new(),
+            outputs: &BTreeMap::new(),
             profile: None,
             skip: None,
         };
@@ -556,6 +558,7 @@ fn a_call_that_compiles_a_c_file_with_a_path_outside_the_test_directory_is_refus
             object: PathBuf::from(object),
             source,
         }],
+        copy: Vec::new(),
         include_dirs,
         warnings: Vec::new(),
     };
@@ -609,6 +612,70 @@ fn a_call_that_compiles_a_c_file_with_a_path_outside_the_test_directory_is_refus
     .unwrap();
     assert!(file_access::exists(&work.join("twiddle.o")).unwrap());
     assert!(file_access::exists(&work.join("twiddle.i")).unwrap());
+}
+
+#[test]
+fn a_copy_of_an_object_with_a_path_outside_the_test_directory_is_refused() {
+    let setup = Setup::new();
+    let work = setup.dir.dir("work");
+    let out = setup.dir.dir("out");
+    write(&out.join("twiddle.o"), "object");
+    let outside = Path::new("/knapsac-outside");
+    let base = Arguments::new(&Target::new("seq").unwrap());
+    let unit = Unit::Module(id("fft", "Twiddle"));
+    let c_files = |object: &str, source: PathBuf| CFiles {
+        copy: vec![CopiedObject {
+            object: PathBuf::from(object),
+            source,
+        }],
+        ..CFiles::default()
+    };
+    let up = "../".repeat(work.components().count());
+    for c_files in [
+        // The source.
+        c_files("twiddle.o", outside.join("twiddle.o")),
+        // The destination.
+        c_files(
+            &format!("{up}knapsac-outside/twiddle.o"),
+            out.join("twiddle.o"),
+        ),
+    ] {
+        let error = compile_c_files(
+            &setup.sac2c,
+            &base,
+            &c_files,
+            &unit,
+            "module Twiddle in package fft",
+            &work,
+            &setup.output,
+        )
+        .unwrap_err();
+        assert!(
+            matches!(
+                error,
+                BuildError::FileAccess(FileAccessError::Outside { .. })
+            ),
+            "{error:?}"
+        );
+    }
+    assert!(file_access::read_dir(&work).unwrap().is_empty());
+    // Inside, the object is copied.
+    let c_files = c_files("c/twiddle.o", out.join("twiddle.o"));
+    compile_c_files(
+        &setup.sac2c,
+        &base,
+        &c_files,
+        &unit,
+        "module Twiddle in package fft",
+        &work,
+        &setup.output,
+    )
+    .unwrap();
+    assert_eq!(
+        file_access::read(&work.join("c/twiddle.o")).unwrap(),
+        b"object"
+    );
+    assert!(!file_access::exists(&setup.dir.join("sac2c-calls.log")).unwrap());
 }
 
 #[test]
