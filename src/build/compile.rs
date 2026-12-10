@@ -23,6 +23,9 @@ use super::graph::{
 };
 use super::jobs::{lock, run_jobs};
 use super::location::{CacheBuild, Location, indirect_uses, modules_used, repository};
+use super::script::{
+    TargetScript, run_in_target, script_dir, script_fingerprint, script_fingerprint_path,
+};
 use crate::cache::keys::{PackageKey, RepoKey, ShortHash};
 use crate::cache::{Cache, Entry, Use};
 use crate::file_access;
@@ -71,6 +74,9 @@ impl Build<'_> {
 /// A job of [`build_all`].
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Job {
+    /// The build script of a package in `target/`, of the build with this
+    /// index.
+    Script(usize, PackageName),
     /// A module in the cache, by the path of its build entry, which several
     /// builds may need.
     Cache(PathBuf),
@@ -134,6 +140,13 @@ enum Job {
 /// call and its output, once the running calls have ended. The failed
 /// module's entry or fingerprint is not made.
 ///
+/// The build script of the project or of a path dependency runs first, as one
+/// job, when a unit of the graph is in its package and its output is
+/// missing: its fingerprint does not match, or its output directory does
+/// not exist. It runs in a `work/<n>/` too, unless it has
+/// `build-in`. Every unit waits for the scripts of its own package and of
+/// the packages of every module that it uses.
+///
 /// The unit of [`Build::skip`] is not built, and gets neither a fingerprint
 /// nor a build entry, but the use of its package's source entry is
 /// recorded.
@@ -166,19 +179,39 @@ pub fn build_all(
     };
     let mut in_cache: BTreeMap<PathBuf, (usize, &ModuleId, &CacheBuild)> = BTreeMap::new();
     let mut dependencies: BTreeMap<Job, BTreeSet<Job>> = BTreeMap::new();
+    let mut scripts: BTreeMap<(usize, PackageName), TargetScript<'_>> = BTreeMap::new();
+    for (index, build) in builds.iter().enumerate() {
+        for script in scripts_to_run(build, sac2c, &mut other)? {
+            let name = script.package.package.name.clone();
+            dependencies.insert(Job::Script(index, name.clone()), BTreeSet::new());
+            scripts.insert((index, name), script);
+        }
+    }
+    // A unit waits for the scripts that it needs. A script that is not a
+    // job counts as done.
+    let after_scripts = |index: usize, unit: &Unit, mut needs: BTreeSet<Job>| {
+        needs.extend(
+            script_packages(&builds[index], unit)
+                .into_iter()
+                .map(|package| Job::Script(index, package)),
+        );
+        needs
+    };
     for (index, build) in builds.iter().enumerate() {
         for (id, location) in build.locations {
             if let Location::Cache(cached) = location {
-                if in_cache.contains_key(&cached.dir)
-                    || is_skipped(build, &Unit::Module(id.clone()))
-                {
+                let unit = Unit::Module(id.clone());
+                if in_cache.contains_key(&cached.dir) || is_skipped(build, &unit) {
                     continue;
                 }
                 in_cache.insert(cached.dir.clone(), (index, id, cached));
                 let needs = modules_used(build.graph, id)
                     .map(|used| job_of(index, used))
                     .collect();
-                dependencies.insert(Job::Cache(cached.dir.clone()), needs);
+                dependencies.insert(
+                    Job::Cache(cached.dir.clone()),
+                    after_scripts(index, &unit, needs),
+                );
             }
         }
         for (unit, fingerprint) in &fingerprints[index] {
@@ -192,7 +225,10 @@ pub fn build_all(
             let needs = modules_of(used_by(build.graph, unit))
                 .map(|used| job_of(index, used))
                 .collect();
-            dependencies.insert(Job::Target(index, unit.clone()), needs);
+            dependencies.insert(
+                Job::Target(index, unit.clone()),
+                after_scripts(index, unit, needs),
+            );
         }
     }
 
@@ -209,8 +245,34 @@ pub fn build_all(
     };
     let slots = Mutex::new((1..=jobs.get()).collect::<BTreeSet<usize>>());
     let ends: Mutex<Vec<Option<Instant>>> = Mutex::new(vec![None; builds.len()]);
+    let in_slot = |index: usize, run: &dyn Fn(&Path) -> Result<(), BuildError>| {
+        let slot = lock(&slots)
+            .pop_first()
+            .expect("no more jobs run at once than there are slots");
+        let work_dir = builds[index]
+            .inputs
+            .build_dir
+            .join("work")
+            .join(slot.to_string());
+        let result = run(&work_dir);
+        lock(&slots).insert(slot);
+        result
+    };
     run_jobs(&dependencies, jobs, |job| {
         let index = match job {
+            Job::Script(index, name) => {
+                let script = &scripts[&(*index, name.clone())];
+                let title = format!(
+                    "{} ({}){}",
+                    describe_package(builds[*index].inputs.lock, name),
+                    script.build,
+                    label(*index)
+                );
+                in_slot(*index, &|work_dir| {
+                    run_in_target(script, work_dir, &title, output)
+                })?;
+                *index
+            }
             Job::Cache(dir) => {
                 let (index, id, cached) = in_cache[dir];
                 build_module(
@@ -225,22 +287,17 @@ pub fn build_all(
                 index
             }
             Job::Target(index, unit) => {
-                let slot = lock(&slots)
-                    .pop_first()
-                    .expect("no more jobs run at once than there are slots");
-                let build = &builds[*index];
-                let work_dir = build.inputs.build_dir.join("work").join(slot.to_string());
-                let result = build_in_target(
-                    build,
-                    unit,
-                    &fingerprints[*index][unit],
-                    &work_dir,
-                    sac2c,
-                    output,
-                    &label(*index),
-                );
-                lock(&slots).insert(slot);
-                result?;
+                in_slot(*index, &|work_dir| {
+                    build_in_target(
+                        &builds[*index],
+                        unit,
+                        &fingerprints[*index][unit],
+                        work_dir,
+                        sac2c,
+                        output,
+                        &label(*index),
+                    )
+                })?;
                 *index
             }
         };
@@ -260,6 +317,91 @@ pub fn build_all(
         );
     }
     Ok(())
+}
+
+/// The packages whose build scripts `unit` of `build` needs: its own
+/// package, and that of every module that it uses, directly or indirectly.
+fn script_packages(build: &Build<'_>, unit: &Unit) -> BTreeSet<PackageName> {
+    let own = match unit {
+        Unit::Module(id) => id.package.clone(),
+        Unit::Executable(_) => build.inputs.project.name.clone(),
+    };
+    let mut packages: BTreeSet<PackageName> =
+        indirect_uses(build.graph, used_by(build.graph, unit))
+            .into_iter()
+            .map(|id| id.package)
+            .collect();
+    packages.insert(own);
+    packages
+}
+
+/// The build scripts that `build` runs in `target/`: those of the project
+/// and its path dependencies whose output is needed, because a unit of the
+/// graph is in the package, and missing, because the script's
+/// [fingerprint](script_fingerprint) does not match or its output directory
+/// does not exist. `other` keeps the SHA-256 of the
+/// [other files](fingerprint::other_files) of each package, as in
+/// [`fingerprint::fingerprints`].
+fn scripts_to_run<'a>(
+    build: &Build<'a>,
+    sac2c: &Sac2c,
+    other: &mut BTreeMap<PackageName, [u8; 32]>,
+) -> Result<Vec<TargetScript<'a>>, BuildError> {
+    let inputs = build.inputs;
+    let mut needed: BTreeSet<&PackageName> =
+        build.graph.modules.keys().map(|id| &id.package).collect();
+    if !build.graph.executables.is_empty() {
+        needed.insert(&inputs.project.name);
+    }
+    let options = inputs
+        .options
+        .iter()
+        .filter(|given| given.option().class != OptionClass::OutputOnly);
+    let mut compile_c = vec![sac2c.path().as_os_str().to_os_string()];
+    compile_c.extend(
+        Arguments::new(inputs.identity.target())
+            .options(options)
+            .words(),
+    );
+    let mut scripts = Vec::new();
+    for name in needed {
+        let package = &inputs.packages[name];
+        let Some(build_path) = &package.package.build else {
+            continue;
+        };
+        if let Some(PackageKind::Repository(_)) =
+            inputs.lock.packages.get(name).map(|package| &package.kind)
+        {
+            // Step 16I6 runs the scripts of packages from the index or from
+            // Git, in script entries in the cache.
+            continue;
+        }
+        let others = match other.get(name) {
+            Some(hash) => *hash,
+            None => {
+                let hash = fingerprint::other_files(package)?;
+                other.insert(name.clone(), hash);
+                hash
+            }
+        };
+        let value = script_fingerprint(&inputs.identity.inputs(), &others);
+        let path = script_fingerprint_path(inputs.build_dir, name);
+        if stored_fingerprint(&path).as_deref() == Some(value.as_str())
+            && file_access::exists(&script_dir(inputs.build_dir, name))?
+        {
+            continue;
+        }
+        scripts.push(TargetScript {
+            package,
+            build: build_path,
+            target: inputs.identity.target(),
+            compile_c: compile_c.clone(),
+            build_dir: inputs.build_dir,
+            fingerprint: value,
+            others,
+        });
+    }
+    Ok(scripts)
 }
 
 /// Whether `unit` is the unit that `build` does not build.

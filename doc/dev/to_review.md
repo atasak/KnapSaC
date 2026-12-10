@@ -531,6 +531,72 @@ In `library_test.rs`, new `a_build_script_and_its_directory_are_accepted`,
 `a_build_in_must_not_take_in_target_or_git`. No existing test was changed. No
 command was refused.
 
+### 16I5: Running build scripts in `target/` (second part of 20I3)
+
+- **`build/script.rs`** (new): `script_command` gives the command line, with
+  the program of a `#!` line and at most one argument, as the kernel splits
+  it, or `sh`; `script_variables` the four variables; `check_output` the check
+  of the output. `run_in_target` prints the `Building` line, removes the
+  fingerprint, empties `script/<package>/`, runs the script in a new
+  `work/<n>/` or in `build-in`, prints its output as one block, checks the
+  output and the other files of the package, and writes the fingerprint
+  `fingerprints/script/<package>.toml` (`fingerprint = "…"`, the SHA-256 of
+  the identity's inputs and of the other files). It checks the script, its
+  working directory, `KNAPSAC_OUT_DIR` and `KNAPSAC_PACKAGE_DIR` first.
+- **`build/compile.rs`:** a new job `Job::Script(build, package)`, before the
+  others, for each package with `build` of which a unit is in the graph
+  (also the unit of `knapsac debug`), unless its fingerprint matches and its
+  output exists. It takes a `work/<n>/` slot like a module. Every unit waits
+  for the scripts of its own package and of the packages of every module that
+  it uses, directly or indirectly, so that 20I4 and 20I5 can give it the
+  output. **Temporary solution:** the script of a package from the index or
+  from Git does not run yet; the code names 16I6, which makes its script
+  entry.
+- **New errors in `BuildError`,** with wordings that the design does not give
+  in full (decisions to check):
+    - `ScriptFailed`: "the build script of utils failed: \`sh …/build.sh
+      …/sac2c -t seq\` failed with exit code 3", with the details
+      `Working directory: …`, `KNAPSAC_OUT_DIR=…` and the other variables,
+      and then the output. Its output is then not printed as a block too.
+    - `ScriptStart`: "the build script of utils cannot be started: \`…\`:"
+      and the system's error, for a program of `#!` that does not exist.
+    - `ScriptOutput`: "made a symbolic link that leaves its output" (the
+      design's, for an absolute link or one that leaves through `..` or
+      another link), "made a symbolic link that points to nothing", and "made
+      a file that is not a regular file, a directory or a symbolic link", with
+      the path (`a -> b` for a link) and the design's last line.
+    - `ScriptChangedPackage`: the design's message and line.
+- **`--verbose`** prints `Running KNAPSAC_OUT_DIR=… KNAPSAC_PACKAGE_DIR=…
+  KNAPSAC_PACKAGE=utils KNAPSAC_TARGET=seq sh …/build.sh …/sac2c -t seq`, as
+  a shell would read it, after the `Building` line.
+- **Small additions:** `file_access::canonicalize`, which the check of a
+  link uses to see whether it leaves the output through another link, and
+  `Arguments::words` for `-t <target> <options>` without a file.
+- **Other small decisions:** a `#!` line without a program runs the script
+  with `sh`; the `#!` line is read as UTF-8, with invalid bytes replaced.
+  The script's standard output comes before its standard error in the block,
+  as for `sac2c`. Without `real-directories`, an absolute link to a path
+  outside the test directory is refused by file access before the check of
+  the output can name it; the tests link inside the test directory.
+
+Tests: new `build/script_test.rs`, with the `#!` line, the check of the
+output (links inside, absolute, leaving through `..` and through another
+link, pointing to nothing, a FIFO) and a package outside the test directory
+that is refused before the script runs. In `commands/build_test.rs`, new
+`a_build_script_gets_the_command_that_compiles_c_its_variables_and_an_empty_directory`
+(also once for two modules, before them, its output shown, no executable
+bit), `a_build_script_runs_in_its_build_in_directory_with_the_program_of_its_hash_bang_line`,
+`a_build_script_runs_again_only_when_another_file_of_its_package_changes_or_its_output_is_gone`
+(also a second build that runs nothing),
+`the_build_script_of_a_package_that_nothing_needs_does_not_run`,
+`a_build_script_that_changes_its_package_fails`,
+`a_failed_build_script_gives_its_command_line_directory_variables_and_output`
+(exit code and signal), `an_absolute_link_in_the_output_fails_the_build_script`
+and `with_verbose_a_build_script_prints_its_variables_and_command_line`. The
+tests that need a script entry, including that the output of a package in the
+cache is not shown, are 16I6's. No existing test was changed. No command was
+refused.
+
 ## Review findings
 
 Findings from the current design check or full review.

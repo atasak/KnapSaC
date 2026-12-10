@@ -4,8 +4,8 @@
 //! and "Paths" in `doc/design/building-and-running.md`), the
 //! [module graph](graph), [where each module is built](location), the
 //! [fingerprints](fingerprint) in `target/`, the [C files](c_files) and
-//! include directories of each module and executable, and
-//! [compiling](compile) them.
+//! include directories of each module and executable, [compiling](compile)
+//! them, and the [build scripts](script).
 
 #[cfg(test)]
 mod build_test;
@@ -21,6 +21,9 @@ pub mod graph;
 mod graph_test;
 mod jobs;
 pub mod location;
+pub mod script;
+#[cfg(test)]
+mod script_test;
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -175,6 +178,49 @@ pub enum BuildError {
         /// The file, that of `sac2c`, and what to do.
         details: Vec<String>,
     },
+    /// A build script exited with an exit code other than 0, or a signal
+    /// stopped it.
+    #[error("the build script of {package} failed: `{command}` {}", ended(*status))]
+    ScriptFailed {
+        /// The package.
+        package: PackageName,
+        /// The script's command line.
+        command: String,
+        /// How the script exited.
+        status: ExitStatus,
+        /// Its working directory, its variables, and what it wrote on
+        /// standard output and standard error.
+        details: Vec<String>,
+    },
+    /// A build script could not be started, for example because the program
+    /// of its `#!` line does not exist.
+    #[error("the build script of {package} cannot be started: `{command}`: {source}")]
+    ScriptStart {
+        /// The package.
+        package: PackageName,
+        /// The script's command line.
+        command: String,
+        /// Why it could not be started.
+        source: std::io::Error,
+    },
+    /// A build script made something in its output that is not allowed.
+    #[error("the build script of {package} made {problem}")]
+    ScriptOutput {
+        /// The package.
+        package: PackageName,
+        /// What it made, such as `a symbolic link that leaves its output`.
+        problem: &'static str,
+        /// The path in the output, and what to do.
+        details: Vec<String>,
+    },
+    /// A build script in `target/` changed the other files of its package.
+    #[error("the build script of {package} changed files of the package")]
+    ScriptChangedPackage {
+        /// The package.
+        package: PackageName,
+        /// What to do.
+        details: Vec<String>,
+    },
     /// A scan entry in the cache cannot be read.
     #[error("the scan entry `{}` is not valid: {problem}", path.display())]
     InvalidScanEntry {
@@ -216,9 +262,13 @@ impl BuildError {
             | BuildError::NoObject { details, .. }
             | BuildError::ObjectOutside { details, .. }
             | BuildError::TwoHeaders { details, .. }
-            | BuildError::HidesSac2cHeader { details, .. } => {
+            | BuildError::HidesSac2cHeader { details, .. }
+            | BuildError::ScriptFailed { details, .. }
+            | BuildError::ScriptOutput { details, .. }
+            | BuildError::ScriptChangedPackage { details, .. } => {
                 details.iter().map(String::as_str).collect()
             }
+            BuildError::ScriptStart { .. } => Vec::new(),
             BuildError::InvalidScanEntry { .. } => {
                 vec!["Remove the file, so that the package is scanned again."]
             }

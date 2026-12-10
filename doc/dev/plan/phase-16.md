@@ -349,7 +349,7 @@ it, and describes what a package needs from KnapSaC for it.
     package, for a `build-in` without `build`, a `build` that is not a
     regular file, and a `build-in` that is not a directory or takes in
     `target/` or `.git/`.
-  - [ ] 16I5: **Running build scripts in `target/`** (20D3, 16D3; after
+  - [x] 16I5: **Running build scripts in `target/`** (20D3, 16D3; after
     16I4). Everything of 20I3 except script entries in the cache: when a
     script's output is needed and runs, as one job of `--jobs`, its program,
     arguments, variables and working directory, the output directory in

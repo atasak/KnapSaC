@@ -76,6 +76,12 @@ impl Arguments {
         self.0
     }
 
+    /// The arguments so far, without a file: for a build script, which adds
+    /// `-cc`, `-o` and a C file itself.
+    pub(crate) fn words(self) -> Vec<OsString> {
+        self.0
+    }
+
     /// The arguments of a call that lists what `file` uses, with `-M`.
     pub(crate) fn scan(mut self, file: &Path) -> Vec<OsString> {
         self.0.push(OsString::from("-M"));

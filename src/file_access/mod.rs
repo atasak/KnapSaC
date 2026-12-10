@@ -567,6 +567,13 @@ pub fn read_link(path: &Path) -> Result<PathBuf, FileAccessError> {
     fs::read_link(path).map_err(io_error("read the symbolic link", path))
 }
 
+/// The absolute path without `.`, `..` or symbolic links, like
+/// [`std::fs::canonicalize`], after the check.
+pub fn canonicalize(path: &Path) -> Result<PathBuf, FileAccessError> {
+    check_path(path)?;
+    fs::canonicalize(path).map_err(io_error("resolve", path))
+}
+
 /// Whether a file exists, like [`std::fs::exists`], after the check.
 pub fn exists(path: &Path) -> Result<bool, FileAccessError> {
     check_path(path)?;

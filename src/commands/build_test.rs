@@ -1276,3 +1276,311 @@ fn cache_clean_waits_for_a_build_and_a_build_for_it() {
         build.join().unwrap().unwrap();
     });
 }
+
+/// A build script that records each run in `script.log` in the test
+/// directory: its arguments, its working directory, its variables and the
+/// number of entries in its output directory. It makes `made.txt` in the
+/// output, and prints a line.
+const RECORDING_SCRIPT: &str = r#"log="$KNAPSAC_PACKAGE_DIR/../script.log"
+{
+  echo "args: $*"
+  echo "pwd: $(pwd -P)"
+  echo "out: $KNAPSAC_OUT_DIR"
+  echo "entries: $(ls -A "$KNAPSAC_OUT_DIR" | wc -l | tr -d ' ')"
+  echo "package dir: $KNAPSAC_PACKAGE_DIR"
+  echo "package: $KNAPSAC_PACKAGE"
+  echo "target: $KNAPSAC_TARGET"
+} >> "$log"
+echo made > "$KNAPSAC_OUT_DIR/made.txt"
+echo "hello from the build script of $KNAPSAC_PACKAGE"
+"#;
+
+impl Setup {
+    /// Gives `utils` the build script `build.sh` with `script`, the lines of
+    /// `package` in its `[package]`, and a second module `More`, which
+    /// `Utils` uses.
+    fn utils_script(&self, package: &str, script: &str) {
+        write(
+            &self.utils.join("KnapSaC.toml"),
+            &format!(
+                "[package]\nname = \"utils\"\nbuild = \"build.sh\"\n{package}\n[library]\ndirs = \"src\"\n"
+            ),
+        );
+        write(&self.utils.join("build.sh"), script);
+        write(
+            &self.utils.join("src/Utils.sac"),
+            "module Utils;\nuse StdIO: all;\nuse More: all;\n",
+        );
+        write(&self.utils.join("src/More.sac"), "module More;\n");
+    }
+
+    /// The runs of the build scripts since the last call, each the lines that
+    /// [`RECORDING_SCRIPT`] wrote.
+    fn script_runs(&self) -> Vec<Vec<String>> {
+        let log = self.dir.join("script.log");
+        let text = file_access::read_to_string(&log).unwrap_or_default();
+        let _ = file_access::remove_file(&log);
+        let lines: Vec<String> = text.lines().map(String::from).collect();
+        lines.chunks(7).map(<[String]>::to_vec).collect()
+    }
+
+    /// The fingerprint of the build script of `utils`.
+    fn utils_script_fingerprint(&self) -> PathBuf {
+        self.build_dir("seq", "default")
+            .join("fingerprints/script/utils.toml")
+    }
+}
+
+#[test]
+fn a_build_script_gets_the_command_that_compiles_c_its_variables_and_an_empty_directory() {
+    let setup = Setup::new();
+    // Without a `#!` line and without the executable bit.
+    setup.utils_script("", RECORDING_SCRIPT);
+    let (result, text) = setup.run(&Args {
+        options: &["-O3", "-v3"],
+        ..Args::default()
+    });
+    result.unwrap();
+    let build_dir = setup.build_dir("seq", "default");
+    let out = build_dir.join("script/utils");
+    let work = file_access::canonicalize(&build_dir.join("work"))
+        .unwrap()
+        .join("1");
+    let runs = setup.script_runs();
+    // Once for both modules of `utils`.
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    assert_eq!(
+        runs[0],
+        [
+            // Without `-v3`, which only changes the output.
+            format!("args: {} -t seq -O3", setup.sac2c.path().display()),
+            format!("pwd: {}", work.display()),
+            format!("out: {}", out.display()),
+            "entries: 0".to_string(),
+            format!("package dir: {}", setup.utils.display()),
+            "package: utils".to_string(),
+            "target: seq".to_string(),
+        ]
+    );
+    // Before the modules of `utils`, with its output.
+    let building = text
+        .find("Building utils, ../utils (build.sh)\nhello from the build script of utils\n")
+        .unwrap_or_else(|| panic!("{text}"));
+    let compiling = text
+        .find("Compiling More")
+        .unwrap_or_else(|| panic!("{text}"));
+    assert!(building < compiling, "{text}");
+    assert_eq!(
+        file_access::read_to_string(&out.join("made.txt")).unwrap(),
+        "made\n"
+    );
+    assert!(!file_access::exists(&build_dir.join("work/1")).unwrap());
+    let fingerprint = file_access::read_to_string(&setup.utils_script_fingerprint()).unwrap();
+    assert!(fingerprint.starts_with("fingerprint = \""), "{fingerprint}");
+}
+
+#[test]
+fn a_build_script_runs_in_its_build_in_directory_with_the_program_of_its_hash_bang_line() {
+    let setup = Setup::new();
+    let interpreter = setup.dir.program(
+        "interpreter",
+        "#!/bin/sh\necho \"interpreter: $1\" >> \"$(dirname \"$0\")/interpreter.log\"\nshift\nexec sh \"$@\"\n",
+    );
+    file_access::create_dir(&setup.utils.join("scripts")).unwrap();
+    setup.utils_script(
+        "build-in = \"scripts\"\n",
+        &format!(
+            "#!{} first argument\n{RECORDING_SCRIPT}",
+            interpreter.display()
+        ),
+    );
+    setup.build(&[]);
+    let runs = setup.script_runs();
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    let scripts = file_access::canonicalize(&setup.utils.join("scripts")).unwrap();
+    assert_eq!(runs[0][1], format!("pwd: {}", scripts.display()));
+    assert_eq!(
+        file_access::read_to_string(&setup.dir.join("interpreter.log")).unwrap(),
+        "interpreter: first argument\n"
+    );
+}
+
+#[test]
+fn a_build_script_runs_again_only_when_another_file_of_its_package_changes_or_its_output_is_gone() {
+    let setup = Setup::new();
+    setup.utils_script("", RECORDING_SCRIPT);
+    setup.build(&[]);
+    assert_eq!(setup.script_runs().len(), 1);
+    let (result, text) = setup.run(&Args::default());
+    result.unwrap();
+    assert_eq!(setup.script_runs().len(), 0);
+    assert!(!text.contains("Building"), "{text}");
+    assert_eq!(setup.compiled(), Vec::<String>::new());
+
+    // A SaC file of the package does not count.
+    write(
+        &setup.utils.join("src/More.sac"),
+        "module More;\n// changed\n",
+    );
+    assert_eq!(
+        setup.build(&[]),
+        ["More", "Utils", "Matrix", "Solve", "bench"]
+    );
+    assert_eq!(setup.script_runs().len(), 0);
+
+    // Another file does, and the output directory is emptied first.
+    write(&setup.utils.join("src/more.h"), "int more;\n");
+    setup.build(&[]);
+    let runs = setup.script_runs();
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    assert_eq!(runs[0][3], "entries: 0");
+
+    // A removed output directory runs the script again, and compiles
+    // nothing.
+    let out = setup.build_dir("seq", "default").join("script/utils");
+    file_access::remove_dir_all(&out).unwrap();
+    assert_eq!(setup.build(&[]), Vec::<String>::new());
+    assert_eq!(setup.script_runs().len(), 1);
+    assert!(file_access::exists(&out.join("made.txt")).unwrap());
+}
+
+#[test]
+fn the_build_script_of_a_package_that_nothing_needs_does_not_run() {
+    let setup = Setup::new();
+    let extra = setup.dir.dir("extra");
+    write(
+        &extra.join("KnapSaC.toml"),
+        "[package]\nname = \"extra\"\nbuild = \"build.sh\"\n\n[library]\ndirs = \"src\"\n",
+    );
+    write(&extra.join("build.sh"), RECORDING_SCRIPT);
+    write(&extra.join("src/Extra.sac"), "module Extra;\n");
+    setup.manifest("extra = { relative-path = \"../extra\" }\n");
+    setup.build(&[]);
+    assert_eq!(setup.script_runs().len(), 0);
+}
+
+#[test]
+fn a_build_script_that_changes_its_package_fails() {
+    let setup = Setup::new();
+    setup.utils_script(
+        "",
+        "echo 'int x;' > \"$KNAPSAC_PACKAGE_DIR/src/generated.c\"\n",
+    );
+    let (result, _) = setup.run(&Args::default());
+    let error = result.unwrap_err();
+    let crate::Error::Build(build_error @ BuildError::ScriptChangedPackage { .. }) = &error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(
+        build_error.to_string(),
+        "the build script of utils changed files of the package"
+    );
+    assert_eq!(
+        build_error.details(),
+        ["build.sh must write only in KNAPSAC_OUT_DIR."]
+    );
+    assert!(!file_access::exists(&setup.utils_script_fingerprint()).unwrap());
+    assert!(!setup.compiled().contains(&"Utils".to_string()));
+}
+
+#[test]
+fn a_failed_build_script_gives_its_command_line_directory_variables_and_output() {
+    let setup = Setup::new();
+    setup.utils_script("", "echo 'cannot find fftw'\necho 'stopping' >&2\nexit 3\n");
+    let (result, text) = setup.run(&Args::default());
+    let error = result.unwrap_err();
+    let crate::Error::Build(build_error @ BuildError::ScriptFailed { .. }) = &error else {
+        panic!("{error:?}");
+    };
+    let build_dir = setup.build_dir("seq", "default");
+    let script = setup.utils.join("build.sh");
+    assert_eq!(
+        build_error.to_string(),
+        format!(
+            "the build script of utils failed: `sh {} {} -t seq` failed with exit code 3",
+            script.display(),
+            setup.sac2c.path().display()
+        )
+    );
+    assert_eq!(
+        build_error.details(),
+        [
+            format!("Working directory: {}", build_dir.join("work/1").display()),
+            format!(
+                "KNAPSAC_OUT_DIR={}",
+                build_dir.join("script/utils").display()
+            ),
+            format!("KNAPSAC_PACKAGE_DIR={}", setup.utils.display()),
+            "KNAPSAC_PACKAGE=utils".to_string(),
+            "KNAPSAC_TARGET=seq".to_string(),
+            "cannot find fftw".to_string(),
+            "stopping".to_string(),
+        ]
+    );
+    // Its output is not printed as well, and no module of `utils` is
+    // compiled.
+    assert!(!text.contains("cannot find fftw"), "{text}");
+    assert!(!setup.compiled().contains(&"Utils".to_string()));
+    assert!(!file_access::exists(&setup.utils_script_fingerprint()).unwrap());
+    assert!(!file_access::exists(&build_dir.join("work/1")).unwrap());
+
+    // Stopped by a signal.
+    write(&setup.utils.join("build.sh"), "kill -s KILL $$\n");
+    let (result, _) = setup.run(&Args::default());
+    let message = result.unwrap_err().to_string();
+    assert!(
+        message.ends_with(" -t seq` was killed by signal 9 (SIGKILL)"),
+        "{message}"
+    );
+    assert!(!file_access::exists(&setup.utils_script_fingerprint()).unwrap());
+}
+
+#[test]
+fn an_absolute_link_in_the_output_fails_the_build_script() {
+    let setup = Setup::new();
+    let target = setup.dir.file("libfftw3.so", "library");
+    setup.utils_script(
+        "",
+        &format!(
+            "ln -s '{}' \"$KNAPSAC_OUT_DIR/libfftw.so\"\n",
+            target.display()
+        ),
+    );
+    let (result, _) = setup.run(&Args::default());
+    let error = result.unwrap_err();
+    let crate::Error::Build(build_error @ BuildError::ScriptOutput { .. }) = &error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(
+        build_error.to_string(),
+        "the build script of utils made a symbolic link that leaves its output"
+    );
+    assert_eq!(
+        build_error.details(),
+        [
+            format!("libfftw.so -> {}", target.display()),
+            "build.sh must make only regular files, directories and links inside KNAPSAC_OUT_DIR."
+                .to_string(),
+        ]
+    );
+    assert!(!file_access::exists(&setup.utils_script_fingerprint()).unwrap());
+}
+
+#[test]
+fn with_verbose_a_build_script_prints_its_variables_and_command_line() {
+    let setup = Setup::new();
+    setup.utils_script("", "true\n");
+    let buffer = OutputBuffer::default();
+    let output = Output::to_writer(Verbosity::Verbose, false, Box::new(buffer.clone()));
+    setup.run_with(&Args::default(), &output).unwrap();
+    let text = buffer.text();
+    let build_dir = setup.build_dir("seq", "default");
+    let line = format!(
+        "Building utils, ../utils (build.sh)\nRunning KNAPSAC_OUT_DIR={} KNAPSAC_PACKAGE_DIR={} KNAPSAC_PACKAGE=utils KNAPSAC_TARGET=seq sh {} {} -t seq\n",
+        build_dir.join("script/utils").display(),
+        setup.utils.display(),
+        setup.utils.join("build.sh").display(),
+        setup.sac2c.path().display()
+    );
+    assert!(text.contains(&line), "{text}");
+}
