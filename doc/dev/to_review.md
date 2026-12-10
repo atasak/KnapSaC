@@ -779,6 +779,49 @@ skipped: no `sac2c` in PATH, and the local `sac2c` fails inside the sandbox,
 so they have never run. Please run them with a `sac2c` in PATH. Existing
 tests only got the new field `library_dirs`. No command was refused.
 
+### 16I11: A `sac2c` for the AI
+
+All of the *Done when* is met. The AI now runs the tests with the real `sac2c`
+inside the sandbox, without a change to the sandbox's settings or to files
+outside the working directories.
+
+What changed:
+
+- **New `dev/scripts/with_sac2c.sh`** runs a command with the local `sac2c`.
+  It writes `$TMPDIR/knapsac-sac2c/sac2crc` from `build_p`'s `sac2crc_p`, with
+  `TMPDIR` set to `$TMPDIR/knapsac-sac2c/tmp`, followed by `sac2crc_p.local`,
+  `sac2crc.release.prelude` (normally copied into `~/.sac2crc`) and a target
+  `stdlib` like the one the standard library's build writes into
+  `~/.sac2crc`. It passes the file in `SAC2CRC`, which makes `sac2c` read only
+  that file, and puts a link `sac2c` to `sac2c_p` first in `PATH`. It makes the
+  directory again on every run. `sac2c` cannot take `TMPDIR` from the
+  environment or a command-line option, and a later target `default` cannot
+  override it, so a copy of the whole `sac2crc` is needed.
+- **The standard library:** GitHub is not reachable from the sandbox, but
+  `target/stdlib/build` holds a complete build of yours, made with
+  `build_p/sac2c_p`. The script uses it by default;
+  `KNAPSAC_SAC2C_BUILD` and `KNAPSAC_STDLIB_BUILD` name other builds. If
+  `cargo clean` removes it, you would have to build it again (the AI could,
+  from `target/stdlib`, but its build writes into `~/.sac2crc`).
+- ***Tests* in `claude.md`** says how to run the tests, and why the script is
+  needed.
+- **All checks:** a new check `real sac2c tests` runs
+  `dev/scripts/with_sac2c.sh cargo test --no-fail-fast with_the_real_sac2c`,
+  in `all_checks.py` and in the table of `all-checks.md`. It ran the same
+  twice, so I took it as reliable. Without the local builds, the script fails
+  with a message, and the check fails.
+- **The results:** 1 of the 6 tests in `tests/build.rs` passes; the other 5
+  fail on R2, as expected. The one in `tests/run.rs` fails too, which was not
+  known: its `bench.sac` uses all of `Array`, whose `one` clashes with
+  `Utils`'s (`Symbol 'one' used more than once`). I added the fix to 16I9.
+- **The plan:** 16I7's *Done when* (all checks pass) now allows the six failing
+  tests with the real `sac2c` until 16I9, and 16I9's *Done when* asks for these
+  tests to pass in all checks, instead of you running them outside the sandbox.
+
+To check: the script, and whether the check belongs in all checks when it
+needs your local builds. The step changed no tests. No command was refused.
+GitHub could not be reached from the sandbox to clone the standard library.
+
 ## Review findings
 
 Findings from the current design check or full review.

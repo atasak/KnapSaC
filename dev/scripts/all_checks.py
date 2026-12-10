@@ -127,6 +127,13 @@ def checks():
         ),
         Check("tests", ["cargo", "test"]),
         Check(
+            "real sac2c tests",
+            [
+                "dev/scripts/with_sac2c.sh",
+                "cargo", "test", "--no-fail-fast", "with_the_real_sac2c",
+            ],
+        ),
+        Check(
             "rust version",
             rust_version_command("<toolchain with rustc " + version + ">"),
             prepare=lambda: prepare_rust_version(version),

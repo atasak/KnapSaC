@@ -136,6 +136,18 @@ about the parallel one.
       run the test. Also do this for the new directory itself, before `git init`.
     - Set `KNAPSAC_TEST_DIR` explicitly, to the absolute path of the new
       directory. Do not rely on an existing environment variable.
+- **The tests with the real `sac2c`**, whose names start with
+  `with_the_real_sac2c`, are skipped when no `sac2c` is in `PATH`. Run them
+  with `dev/scripts/with_sac2c.sh cargo test --no-fail-fast with_the_real_sac2c`.
+  The script puts the local build of `sac2c` in `PATH`, with a `sac2crc` of
+  its own in `$TMPDIR`, so that it also runs inside the sandbox: `sac2c`'s own
+  `sac2crc` makes its temporary directories in `/tmp`, and finds the standard
+  library through `~/.sac2crc`, which the sandbox does not allow. By default
+  it uses `sac2c`'s build in `../sac2c/build_p` and the standard library
+  built with it in `target/stdlib/build`; `KNAPSAC_SAC2C_BUILD` and
+  `KNAPSAC_STDLIB_BUILD` name others. The start of the script says how it
+  works. If the standard library is missing, for example after
+  `cargo clean`, ask me to build it again.
 
 ## Tools
 

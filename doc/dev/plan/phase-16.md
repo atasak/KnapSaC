@@ -410,7 +410,7 @@ it, and describes what a package needs from KnapSaC for it.
 
 - [x] **Full review** (*Procedures* in doc/dev/claude.md).
 
-- [ ] 16I11: **A `sac2c` for the AI** (stands alone; from *Manual code
+- [x] 16I11: **A `sac2c` for the AI** (stands alone; from *Manual code
   review*). The tests whose names start with `with_the_real_sac2c` need a
   `sac2c` in `PATH`, and so far only the user could run them. The local build
   in `/home/niek/sac/sac2c/build_p/` fails inside the sandbox with `System
@@ -447,7 +447,8 @@ it, and describes what a package needs from KnapSaC for it.
   why that is accepted unlike the crate `curl` (post-quantum key exchange,
   the crate's default), and what building it needs. *Done when:* `Cargo.lock`
   has `ureq` 3.6.0, the conventions say this, and all checks pass, with the
-  test of the real client refusing to run.
+  test of the real client refusing to run, and apart from the six failing
+  tests with the real `sac2c`, which 16I9 fixes.
 
 - [ ] 16I8: **Fixes to the index** (16D5; after 16I7). Remove `url` with
   `etag` before writing the copy of another URL (R3). Refuse `file://` URLs
@@ -473,14 +474,16 @@ it, and describes what a package needs from KnapSaC for it.
   `the_options_go_only_to_the_unit_s_call` (R10). Correct the SaC and C code
   of the five tests with the installed `sac2c` in `tests/build.rs`: `long`
   for SaC's `int` in `twice.h`, and the import of `-` in `bench.sac` (R2).
+  In the test with the real `sac2c` in `tests/run.rs`, `bench.sac` uses all
+  of `Array`, whose `one` clashes with `Utils`'s (found in 16I11): import
+  only `+` from `Array`.
   *Done when:* tests show a missing object of a package without a script that
   uses one with a script failing before anything is compiled; a header clash
   with a script's output failing just before the call, and a warning found
   before the build not printed again then; a loop giving the
   design's message; a script that leaves a read-only directory being run
-  again; the help text; and the user has run
-  `cargo test --test build with_the_real_sac2c` outside the sandbox, with each
-  test passing or a step for each failure.
+  again; the help text; and the tests with the real `sac2c` in all checks
+  passing, or a step for each failure.
 
 - [ ] 16I10: **Refactoring after the full review** (after 16I9). Remove the
   unreachable `NONE` fallback in `c_files_for`, move the building of the jobs
