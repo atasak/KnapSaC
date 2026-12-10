@@ -709,6 +709,7 @@ pub(crate) fn c_files_for<'a>(
         compile: Vec::new(),
         copy: Vec::new(),
         include_dirs: Vec::new(),
+        library_dirs: Vec::new(),
         warnings: Vec::new(),
     };
     if let Some(c_files) = build.c_files.get(unit) {
@@ -735,8 +736,8 @@ pub(crate) fn print_warnings(output: &Output, c_files: &CFiles) {
 }
 
 /// Prepares the call of `sac2c` on `unit`, `description`, in `dir`, and
-/// returns what `sac2c` wrote: checks the include directories of
-/// `c_files`, and compiles each of its C files into its object in `dir`,
+/// returns what `sac2c` wrote: checks the include and library directories
+/// of `c_files`, and compiles each of its C files into its object in `dir`,
 /// with the arguments of `base`, which give the target and the options:
 ///
 /// ```text
@@ -759,8 +760,8 @@ pub(crate) fn compile_c_files(
     dir: &Path,
     output: &Output,
 ) -> Result<String, BuildError> {
-    for include_dir in &c_files.include_dirs {
-        file_access::check_path(include_dir)?;
+    for dir in c_files.include_dirs.iter().chain(&c_files.library_dirs) {
+        file_access::check_path(dir)?;
     }
     let command = match unit {
         Unit::Module(_) => "ccmod",
@@ -849,6 +850,7 @@ fn compile_in(
     let (file, dirs) = call_inputs(build, unit);
     let arguments = base
         .include_dirs(&c_files.include_dirs)
+        .library_dirs(&c_files.library_dirs)
         .output(out)
         .uses(&dirs)
         .file(&file);

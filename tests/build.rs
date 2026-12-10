@@ -3,14 +3,17 @@
 //! and the warning for another release of `sac2c` (see
 //! "Targets", "Paths" and "The settings file" in
 //! `doc/design/building-and-running.md`). The library's tests of `knapsac
-//! build` use a stand-in for `sac2c`; here, one test uses the installed
-//! `sac2c`, and is skipped without it.
+//! build` use a stand-in for `sac2c`; here, the tests whose names start
+//! with `with_the_real_sac2c` use the installed `sac2c`, and are skipped
+//! without it.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use knapsac::file_access::git::git_command;
 use knapsac::file_access::{self, WARNING};
+use knapsac::git::run_git;
 use knapsac::output::shell_words;
 use knapsac::sac2c::options::RELEASE;
 use knapsac::testing::TestDir;
@@ -558,4 +561,112 @@ fn with_the_real_sac2c_a_program_calls_a_c_function_that_a_build_script_compiled
         .output()
         .expect("the program starts");
     assert_eq!(ran.status.code(), Some(0), "{ran:?}");
+}
+
+/// The lines of a build script that compile `c/twice.c` of its package into
+/// `twice.o` in its working directory, which then make the library `twice`.
+const TWICE_OBJECT: &str =
+    "set -e\n\"$@\" -cc ccmod -o \"$PWD/twice.o\" \"$KNAPSAC_PACKAGE_DIR/c/twice.c\"\n";
+
+/// The lines of a build script that make the shared library `twice` from
+/// `twice.o`, without the path where it is made.
+const TWICE_SHARED: &str = "case \"$(uname)\" in\n  Darwin) cc -dynamiclib -install_name @rpath/libtwice.dylib -o \"$KNAPSAC_OUT_DIR/libtwice.dylib\" twice.o ;;\n  *) cc -shared -o \"$KNAPSAC_OUT_DIR/libtwice.so\" twice.o ;;\nesac\n";
+
+/// With the installed `sac2c`, builds and runs the program `bench` of the
+/// project `matrix`, which calls the C function `twice` through the module
+/// `Twice` of the package `twice` with `#pragma linkwith "twice"`. The
+/// build script of `twice` makes the library with the lines of `library`
+/// after [`TWICE_OBJECT`]. `twice` is a path dependency, or with `from_git`
+/// a package from Git, whose script runs into a script entry in the cache.
+fn build_and_run_with_a_library_of_a_build_script(library: &str, from_git: bool) {
+    let Some(sac2c) = installed_sac2c() else {
+        return;
+    };
+    let dir = TestDir::new();
+    let script = format!("{TWICE_OBJECT}{library}");
+    let files = [
+        (
+            "KnapSaC.toml",
+            "[package]\nname = \"twice\"\nbuild = \"build.sh\"\n\n[library]\ndirs = \"lib\"\n",
+        ),
+        ("build.sh", script.as_str()),
+        (
+            "lib/Twice.sac",
+            "module Twice;\nexport all;\n\nexternal int twice(int x);\n    #pragma linkname \"twice\"\n    #pragma linkwith \"twice\"\n",
+        ),
+        ("c/twice.c", "int twice(int x)\n{\n    return 2 * x;\n}\n"),
+    ];
+    let dependency = if from_git {
+        let remote = dir.bare_remote("twice", &files);
+        run_git(git_command().arg("--git-dir").arg(&remote).args([
+            "config",
+            "uploadpack.allowFilter",
+            "true",
+        ]))
+        .unwrap();
+        dir.tag(&remote, "v0.1.0", false);
+        format!("{{ git = \"{}\", version = \"0.1\" }}", remote.display())
+    } else {
+        let twice = dir.dir("twice");
+        for (path, contents) in files {
+            let path = twice.join(path);
+            file_access::create_dir_all(path.parent().unwrap()).unwrap();
+            file_access::write(&path, contents).unwrap();
+        }
+        "{ relative-path = \"../twice\" }".to_string()
+    };
+    let project_dir = dir.dir("matrix");
+    file_access::write(
+        &project_dir.join("KnapSaC.toml"),
+        format!(
+            "[package]\nname = \"matrix\"\n\n[[executable]]\nname = \"bench\"\nmain = \"src/bench.sac\"\n\n[dependencies]\ntwice = {dependency}\n"
+        ),
+    )
+    .unwrap();
+    file_access::create_dir(&project_dir.join("src")).unwrap();
+    file_access::write(
+        &project_dir.join("src/bench.sac"),
+        "use Twice: all;\n\nint main()\n{\n    return twice(21) - 42;\n}\n",
+    )
+    .unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_knapsac"))
+        .args(["build", "-t", "seq", "--sac2c"])
+        .arg(&sac2c)
+        .current_dir(&project_dir)
+        .env("KNAPSAC_TEST_DIR", dir.path())
+        .env("NO_COLOR", "1")
+        .env_remove("KNAPSAC_SETTINGS")
+        .env_remove("KNAPSAC_SAC2C")
+        .env_remove("SAC_TREE_PATH")
+        .output()
+        .expect("the program starts");
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    if from_git {
+        assert!(file_access::exists(&dir.path().join("cache/script")).unwrap());
+    }
+    let bench = project_dir.join("target/seq/default/bin/bench");
+    let ran = Command::new(&bench)
+        .current_dir(&project_dir)
+        .output()
+        .expect("the program starts");
+    assert_eq!(ran.status.code(), Some(0), "{ran:?}");
+}
+
+#[test]
+fn with_the_real_sac2c_a_program_calls_a_c_function_from_a_static_library_of_a_build_script() {
+    build_and_run_with_a_library_of_a_build_script(
+        "ar rcs \"$KNAPSAC_OUT_DIR/libtwice.a\" twice.o\n",
+        false,
+    );
+}
+
+#[test]
+fn with_the_real_sac2c_a_program_calls_a_c_function_from_a_shared_library_of_a_build_script() {
+    build_and_run_with_a_library_of_a_build_script(TWICE_SHARED, false);
+}
+
+#[test]
+fn with_the_real_sac2c_a_program_calls_a_c_function_from_a_shared_library_in_a_script_entry() {
+    build_and_run_with_a_library_of_a_build_script(TWICE_SHARED, true);
 }

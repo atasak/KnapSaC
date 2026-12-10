@@ -102,6 +102,7 @@ fn the_c_files_and_include_directories_of_the_example() {
             }],
             include_dirs: vec![fft.clone()],
             copy: Vec::new(),
+            library_dirs: Vec::new(),
             warnings: Vec::new(),
         }
     );
@@ -116,6 +117,7 @@ fn the_c_files_and_include_directories_of_the_example() {
             }],
             include_dirs: vec![fft.join("c"), fft.clone()],
             copy: Vec::new(),
+            library_dirs: Vec::new(),
             warnings: Vec::new(),
         }
     );
@@ -127,6 +129,7 @@ fn the_c_files_and_include_directories_of_the_example() {
             compile: Vec::new(),
             include_dirs: vec![fft.join("c"), fft.clone()],
             copy: Vec::new(),
+            library_dirs: Vec::new(),
             warnings: Vec::new(),
         }
     );
@@ -171,6 +174,7 @@ fn an_object_inside_ifdef_counts_only_for_its_target() {
             }],
             include_dirs: vec![src.join("c"), src],
             copy: Vec::new(),
+            library_dirs: Vec::new(),
             warnings: Vec::new(),
         }
     );
@@ -202,6 +206,7 @@ fn a_checked_in_object_and_an_absolute_path_are_left_to_sac2c() {
             compile: Vec::new(),
             include_dirs: vec![src.join("../other"), src.join("lib"), src],
             copy: Vec::new(),
+            library_dirs: Vec::new(),
             warnings: Vec::new(),
         }
     );

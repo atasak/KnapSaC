@@ -723,6 +723,62 @@ sandbox), so it has never run. `file_access_test.rs` checks `copy` in
 tests only got the new fields (`copy`, `headers`, `outputs`). No command was
 refused.
 
+### 20I5: Libraries of build scripts
+
+- **`build/c_files.rs`:** `CFiles` gets `library_dirs`. `collect` adds the
+  output directory of each package with a build script, of the unit and of
+  the modules that it uses, directly or indirectly, when a file directly in
+  it named `lib<name>.a`, `lib<name>.so` or `lib<name>.dylib` is a regular
+  file or a link to one. The order is that of the include directories (an
+  executable first, then the modules by name), each package once. Units that
+  need no script output still get their C files before the build, with no
+  library directories.
+- **New error `BuildError::TwoLibraries`**, worded as the design's example
+  (`module Matrix in package matrix gets two libraries x`, one line per
+  directory with the first library of that name in it and its package, then
+  `Rename one of them.`). It is found with the C files just before the call,
+  so it fails only that unit, as an object that is not there does.
+- **`sac2c/arguments.rs`:** new `library_dirs`, which adds `-E <dir>`. The
+  call of a module or executable (`build/compile.rs`) and of
+  `knapsac debug` (`commands/debug.rs`) pass them after `-Xp -I`;
+  the calls that compile C files do not. `compile_c_files` checks the `-E`
+  directories with the include directories, before any copy or call, also
+  for `knapsac debug`.
+- **`.ran` and the last access of shared libraries** were already done in
+  16I6 (`Program::entries`, `cache/manage.rs`); this step adds their tests.
+- **Small decisions:** an executable's own package comes first among the
+  `-E` directories, as among the include directories, since the design only
+  orders modules. The module comment of `tests/build.rs` now says that the
+  tests named `with_the_real_sac2c…` use the installed `sac2c` (it said
+  "one test").
+
+Tests: in `commands/build_test.rs`, new
+`the_output_of_a_build_script_with_a_library_is_passed_with_e_to_everything_that_uses_it`
+(a static library of `fft` in its script entry and a link
+`libutils.so -> libutils.so.1` of `utils` in `target/`: the `-E` of
+`Twiddle`, `Fft`, `More`, `Utils`, `Matrix`, `Solve` and `bench`, in order,
+each once, after `-Xp -I` and before `-o`; none for the C file of `More`;
+none for `utils` once its output holds only `libutils.so.1`) and
+`two_libraries_with_the_same_name_of_two_packages_fail_only_the_call_that_gets_both`;
+in `build/compile_test.rs`, a case for a `-E` directory outside the test
+directory in
+`a_call_that_compiles_a_c_file_with_a_path_outside_the_test_directory_is_refused_before_sac2c_runs`;
+in `commands/cache_test.rs`, new
+`a_shared_library_that_a_link_reaches_keeps_its_script_entry_from_unused_days`
+(the library is in `lib/`, only the link is directly in the entry); in
+`tests/run.rs`, new
+`run_records_the_use_of_the_script_entry_of_a_package_that_the_program_uses`
+(`Fixture::new` now calls `with_fft_script(None)`); in `tests/debug.rs`, new
+`debug_passes_the_output_of_a_build_script_with_a_library_with_e_after_the_options`;
+in `tests/build.rs`, three new tests with the installed `sac2c`
+(`with_the_real_sac2c_a_program_calls_a_c_function_from_a_static_library_of_a_build_script`,
+`…_from_a_shared_library_of_a_build_script` and
+`…_from_a_shared_library_in_a_script_entry`), whose scripts use `ar` and
+`cc -shared` (`cc -dynamiclib -install_name @rpath/…` on macOS). They were
+skipped: no `sac2c` in PATH, and the local `sac2c` fails inside the sandbox,
+so they have never run. Please run them with a `sac2c` in PATH. Existing
+tests only got the new field `library_dirs`. No command was refused.
+
 ## Review findings
 
 Findings from the current design check or full review.

@@ -560,6 +560,7 @@ fn a_call_that_compiles_a_c_file_with_a_path_outside_the_test_directory_is_refus
         }],
         copy: Vec::new(),
         include_dirs,
+        library_dirs: Vec::new(),
         warnings: Vec::new(),
     };
     let up = "../".repeat(work.components().count());
@@ -578,6 +579,11 @@ fn a_call_that_compiles_a_c_file_with_a_path_outside_the_test_directory_is_refus
             src.join("twiddle.c"),
             vec![src.clone(), outside.to_path_buf()],
         ),
+        // A directory of libraries.
+        CFiles {
+            library_dirs: vec![outside.to_path_buf()],
+            ..c_files("twiddle.o", src.join("twiddle.c"), vec![src.clone()])
+        },
     ] {
         let error = compile_c_files(
             &setup.sac2c,

@@ -389,7 +389,8 @@ fn arguments(
         .uses(&unit.uses)
         .options(&unit.options)
         .options(given)
-        .include_dirs(&unit.c_files.include_dirs);
+        .include_dirs(&unit.c_files.include_dirs)
+        .library_dirs(&unit.c_files.library_dirs);
     if !has_output {
         let out = match &unit.unit {
             Unit::Module(_) => dir.to_path_buf(),

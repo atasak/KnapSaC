@@ -590,7 +590,10 @@ fn debug_copies_an_object_that_the_build_script_made_into_the_unit_s_directory()
 
     let output = fixture.knapsac(&["debug", "Matrix", "--command-only"]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(file_access::read_dir(&dir).unwrap(), std::slice::from_ref(&copy));
+    assert_eq!(
+        file_access::read_dir(&dir).unwrap(),
+        std::slice::from_ref(&copy)
+    );
     assert!(file_access::symlink_metadata(&copy).unwrap().is_file());
     assert_eq!(file_access::read_to_string(&copy).unwrap(), "object\n");
     let calls = fixture.calls();
@@ -612,6 +615,47 @@ fn debug_copies_an_object_that_the_build_script_made_into_the_unit_s_directory()
         ),
     );
     assert!(file_access::symlink_metadata(&copy).unwrap().is_file());
+}
+
+#[test]
+fn debug_passes_the_output_of_a_build_script_with_a_library_with_e_after_the_options() {
+    let fixture = Fixture::new();
+    let toml = fixture.project_dir.join("KnapSaC.toml");
+    let text = file_access::read_to_string(&toml).unwrap();
+    file_access::write(
+        &toml,
+        text.replace(
+            "name = \"matrix\"\n",
+            "name = \"matrix\"\nbuild = \"build.sh\"\n",
+        ),
+    )
+    .unwrap();
+    file_access::write(
+        &fixture.project_dir.join("build.sh"),
+        "echo archive > \"$KNAPSAC_OUT_DIR/libblas.a\"\n",
+    )
+    .unwrap();
+    let linalg = fixture.project_dir.join("src/linalg");
+    file_access::write(
+        &linalg.join("Matrix.sac"),
+        "module Matrix;\n#pragma linkwith \"blas\"\n",
+    )
+    .unwrap();
+    let dir = fixture.build_dir("default").join("debug/matrix/Matrix");
+    let out = fixture.build_dir("default").join("script/matrix");
+    let output = fixture.knapsac(&["debug", "Matrix", "-g"]);
+    assert_called(
+        &fixture,
+        &output,
+        &dir,
+        &format!(
+            "-t default_sbi -g -Xp -I{} -E {} -o {} {}",
+            linalg.display(),
+            out.display(),
+            dir.display(),
+            linalg.join("Matrix.sac").display()
+        ),
+    );
 }
 
 #[test]

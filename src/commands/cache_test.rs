@@ -288,6 +288,43 @@ fn script_entries_are_listed_removed_by_unused_days_and_counted_in_the_warning()
 }
 
 #[test]
+fn a_shared_library_that_a_link_reaches_keeps_its_script_entry_from_unused_days() {
+    let dir = TestDir::new();
+    let cache = Cache::open(&root(&dir), &no_output()).unwrap();
+    let entry = script(b"seq");
+    let path = cache
+        .make_entry(&entry, "makes it", &no_output(), |tmp| {
+            file_access::create_dir(&tmp.entry)?;
+            file_access::create_dir(&tmp.entry.join("lib"))?;
+            file_access::write(&tmp.entry.join("lib/libx.so.1"), "s")?;
+            Ok::<(), CacheError>(())
+        })
+        .unwrap();
+    // Only the link is directly in the entry.
+    std::os::unix::fs::symlink("lib/libx.so.1", path.join("libx.so")).unwrap();
+    let now = SystemTime::now();
+    set_modified(&cache.use_path(&entry, Use::Compiled), now - 30 * DAY);
+    set_modified(&cache.use_path(&entry, Use::Ran), now - 30 * DAY);
+    let set_accessed = |time: SystemTime| {
+        fs::File::options()
+            .write(true)
+            .open(path.join("lib/libx.so.1"))
+            .unwrap()
+            .set_times(fs::FileTimes::new().set_accessed(time))
+            .unwrap();
+    };
+    // A program loaded the library 2 days ago, through the link.
+    set_accessed(now - 2 * DAY);
+    drop(cache);
+    clean(&root(&dir), Selection::UnusedDays(10), false, &no_output()).unwrap();
+    assert!(exists(&root(&dir).join(entry.path())));
+    // 20 days ago, it is removed.
+    set_accessed(now - 20 * DAY);
+    clean(&root(&dir), Selection::UnusedDays(10), false, &no_output()).unwrap();
+    assert!(!exists(&root(&dir).join(entry.path())));
+}
+
+#[test]
 fn clean_all_removes_every_entry_and_keeps_the_lock_the_version_and_locks() {
     let dir = TestDir::new();
     fill(&dir);

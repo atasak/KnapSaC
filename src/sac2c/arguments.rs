@@ -61,6 +61,16 @@ impl Arguments {
         self
     }
 
+    /// Adds `-E <dir>` for each of `dirs`, the directories of the libraries
+    /// for `linkwith` that build scripts made.
+    pub(crate) fn library_dirs(mut self, dirs: &[PathBuf]) -> Self {
+        for dir in dirs {
+            self.0.push(OsString::from("-E"));
+            self.0.push(dir.as_os_str().to_os_string());
+        }
+        self
+    }
+
     /// The arguments of a call that compiles the C file `source` into
     /// `object`, with `-cc <command>`: `ccmod` for a module, `ccprog` for
     /// an executable.

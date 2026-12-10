@@ -35,7 +35,23 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
+        Self::with_fft_script(None)
+    }
+
+    /// The fixture, in which `fft` has the build script `build.sh` with
+    /// `script`, if given.
+    fn with_fft_script(script: Option<&str>) -> Self {
         let dir = TestDir::new();
+        let (fft_toml, script) = match script {
+            Some(script) => (
+                "[package]\nname = \"fft\"\nbuild = \"build.sh\"\n\n[library]\ndirs = \"src\"\n",
+                Some(("build.sh", script)),
+            ),
+            None => (
+                "[package]\nname = \"fft\"\n\n[library]\ndirs = \"src\"\n",
+                None,
+            ),
+        };
         let sac2c = dir.sac2c(&[
             ("TREE_OUTPUTDIR", ""),
             ("TREEPATH", ""),
@@ -46,18 +62,14 @@ impl Fixture {
         ]);
         dir.file("sac2c-version", &format!("sac2c {RELEASE}-PuurGeluk\n"));
         dir.file("sac2c-prsc", "CC: gcc\n");
-        let fft = dir.bare_remote(
-            "fft",
-            &[
-                (
-                    "KnapSaC.toml",
-                    "[package]\nname = \"fft\"\n\n[library]\ndirs = \"src\"\n",
-                ),
-                ("src/Fft.sac", "module Fft;\nuse Twiddle: all;\n"),
-                ("src/Twiddle.sac", "module Twiddle;\n"),
-                ("src/Plot.sac", "module Plot;\n"),
-            ],
-        );
+        let mut fft_files = vec![
+            ("KnapSaC.toml", fft_toml),
+            ("src/Fft.sac", "module Fft;\nuse Twiddle: all;\n"),
+            ("src/Twiddle.sac", "module Twiddle;\n"),
+            ("src/Plot.sac", "module Plot;\n"),
+        ];
+        fft_files.extend(script);
+        let fft = dir.bare_remote("fft", &fft_files);
         run_git(git_command().arg("--git-dir").arg(&fft).args([
             "config",
             "uploadpack.allowFilter",
@@ -301,6 +313,38 @@ fn run_builds_only_what_the_executable_needs_and_runs_it_with_its_arguments() {
         assert_eq!(modified(&with_suffix(entry, ".ran")), old);
         assert!(modified(&with_suffix(entry, ".compiled")) > old);
     }
+}
+
+#[test]
+fn run_records_the_use_of_the_script_entry_of_a_package_that_the_program_uses() {
+    let fixture = Fixture::with_fft_script(Some("echo shared > \"$KNAPSAC_OUT_DIR/libfftw.so\"\n"));
+    let output = fixture.knapsac(&["build"], &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let script = fixture.dir.path().join("cache/script");
+    let entries: Vec<PathBuf> = file_access::read_dir(&script)
+        .unwrap()
+        .into_iter()
+        .flat_map(|package| file_access::read_dir(&package).unwrap())
+        .flat_map(|commit| file_access::read_dir(&commit).unwrap())
+        .filter(|path| file_access::metadata(path).unwrap().is_dir())
+        .collect();
+    assert_eq!(entries.len(), 1, "{entries:?}");
+    let ran = with_suffix(&entries[0], ".ran");
+    let old = SystemTime::now() - Duration::from_secs(3600);
+    set_modified(&ran, old);
+    let output = fixture.knapsac(&["run", "bench"], &[]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(modified(&ran) > old);
+    // `bench` was built with the output of the script.
+    let calls = fixture.calls();
+    let bench = calls
+        .iter()
+        .find(|call| call.contains(" -o ") && call.ends_with("/src/bench.sac"))
+        .unwrap_or_else(|| panic!("{calls:#?}"));
+    assert!(
+        bench.contains(&format!(" -E {} ", entries[0].display())),
+        "{bench}"
+    );
 }
 
 #[test]

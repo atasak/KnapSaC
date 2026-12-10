@@ -179,6 +179,18 @@ pub enum BuildError {
         /// The headers, and what to do.
         details: Vec<String>,
     },
+    /// Two directories of libraries for `linkwith` that a module or program
+    /// gets, the output directories of two build scripts, contain a library
+    /// with the same name.
+    #[error("{unit} gets two libraries {name}")]
+    TwoLibraries {
+        /// The module or program.
+        unit: String,
+        /// The name of the libraries, such as `fftw` for `libfftw.a`.
+        name: String,
+        /// The libraries with their packages, and what to do.
+        details: Vec<String>,
+    },
     /// An include directory of a module or program contains a file with the
     /// name of one in `sac2c`'s include directories.
     #[error("{unit} has a header {name}, which hides that of sac2c")]
@@ -275,6 +287,7 @@ impl BuildError {
             | BuildError::ObjectOutside { details, .. }
             | BuildError::CopiedObjectOutside { details, .. }
             | BuildError::TwoHeaders { details, .. }
+            | BuildError::TwoLibraries { details, .. }
             | BuildError::HidesSac2cHeader { details, .. }
             | BuildError::ScriptFailed { details, .. }
             | BuildError::ScriptOutput { details, .. }

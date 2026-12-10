@@ -2136,3 +2136,111 @@ fn a_module_in_the_cache_copies_the_object_from_its_script_entry() {
     // The script entry keeps its object.
     assert!(file_access::exists(&setup.script_entry().join("twiddle.o")).unwrap());
 }
+
+/// The directories that `call` passes with `-E`.
+fn library_dirs(call: &str) -> Vec<&str> {
+    let words: Vec<&str> = call.split(' ').collect();
+    words
+        .windows(2)
+        .filter(|pair| pair[0] == "-E")
+        .map(|pair| pair[1])
+        .collect()
+}
+
+impl Setup {
+    /// The design's example, in which `fft` has a build script that makes
+    /// `fft_script`, and `utils` one that makes `utils.o` for `Utils` and
+    /// runs `utils_script`, with `More` linking `more.o` from its C file.
+    fn with_libraries(fft_script: &str, utils_script: &str) -> Self {
+        let setup = Self::with_fft_script(fft_script);
+        setup.utils_objects(
+            &format!("echo object > \"$KNAPSAC_OUT_DIR/utils.o\"\n{utils_script}"),
+            "utils.o",
+        );
+        setup
+    }
+}
+
+#[test]
+fn the_output_of_a_build_script_with_a_library_is_passed_with_e_to_everything_that_uses_it() {
+    // A link to a regular file counts as a library.
+    let setup = Setup::with_libraries(
+        "echo archive > \"$KNAPSAC_OUT_DIR/libfftw.a\"\n",
+        "echo shared > \"$KNAPSAC_OUT_DIR/libutils.so.1\"\nln -s libutils.so.1 \"$KNAPSAC_OUT_DIR/libutils.so\"\n",
+    );
+    let (result, text) = setup.run(&Args::default());
+    result.unwrap_or_else(|error| panic!("{error}\n{text}"));
+    let calls = setup.calls();
+    let fft = setup.script_entry();
+    let utils = setup.build_dir("seq", "default").join("script/utils");
+    let (fft, utils) = (fft.to_str().unwrap(), utils.to_str().unwrap());
+    // In the order of the modules' names, each once, after the `-Xp -I`.
+    for (file, expected) in [
+        ("/src/Twiddle.sac", vec![fft]),
+        ("/src/Fft.sac", vec![fft]),
+        ("/src/More.sac", vec![utils]),
+        ("/src/Utils.sac", vec![utils]),
+        ("/src/linalg/Matrix.sac", vec![fft, utils]),
+        ("/src/linalg/solve/Solve.sac", vec![fft, utils]),
+        ("/src/bench.sac", vec![fft, utils]),
+    ] {
+        let call = call_on(&calls, file);
+        assert_eq!(library_dirs(call), expected, "{file}: {call}");
+        let e = call.find(" -E ").unwrap();
+        assert!(call[e..].find(" -Xp ").is_none(), "{call}");
+        assert!(e < call.find(" -o ").unwrap(), "{call}");
+    }
+    // The call that compiles the C file of `More` gets none.
+    let c_calls: Vec<&String> = calls.iter().filter(|line| line.contains(" -cc ")).collect();
+    assert_eq!(c_calls.len(), 1, "{calls:#?}");
+    assert!(library_dirs(c_calls[0]).is_empty(), "{}", c_calls[0]);
+
+    // An output without a library is not passed.
+    write(
+        &setup.utils.join("build.sh"),
+        "echo object > \"$KNAPSAC_OUT_DIR/utils.o\"\necho other > \"$KNAPSAC_OUT_DIR/libutils.so.1\"\n",
+    );
+    let (result, text) = setup.run(&Args::default());
+    result.unwrap_or_else(|error| panic!("{error}\n{text}"));
+    let calls = setup.calls();
+    for (file, expected) in [
+        ("/src/More.sac", vec![]),
+        ("/src/Utils.sac", vec![]),
+        ("/src/linalg/Matrix.sac", vec![fft]),
+        ("/src/bench.sac", vec![fft]),
+    ] {
+        let call = call_on(&calls, file);
+        assert_eq!(library_dirs(call), expected, "{file}: {call}");
+    }
+}
+
+#[test]
+fn two_libraries_with_the_same_name_of_two_packages_fail_only_the_call_that_gets_both() {
+    let setup = Setup::with_libraries(
+        "echo archive > \"$KNAPSAC_OUT_DIR/libx.a\"\n",
+        "echo shared > \"$KNAPSAC_OUT_DIR/libx.so\"\n",
+    );
+    let (result, text) = setup.run(&Args::default());
+    let error = result.unwrap_err();
+    let crate::Error::Build(build_error @ BuildError::TwoLibraries { .. }) = &error else {
+        panic!("{error:?}\n{text}");
+    };
+    assert_eq!(
+        build_error.to_string(),
+        "module Matrix in package matrix gets two libraries x"
+    );
+    let utils = setup.build_dir("seq", "default").join("script/utils");
+    assert_eq!(
+        build_error.details(),
+        [
+            format!("{} (fft)", setup.script_entry().join("libx.a").display()),
+            format!("{} (utils)", utils.join("libx.so").display()),
+            "Rename one of them.".to_string(),
+        ]
+    );
+    let compiled = setup.compiled();
+    for module in ["Twiddle", "Fft", "More", "Utils"] {
+        assert!(compiled.contains(&module.to_string()), "{compiled:?}");
+    }
+    assert!(!compiled.contains(&"Matrix".to_string()), "{compiled:?}");
+}

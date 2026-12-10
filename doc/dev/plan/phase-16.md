@@ -385,7 +385,7 @@ it, and describes what a package needs from KnapSaC for it.
   program that calls a C function from an object that a build script
   compiled with a flag of its own.
 
-- [ ] 20I5: **Libraries of build scripts** (20D4; after 20I4). Pass the output
+- [x] 20I5: **Libraries of build scripts** (20D4; after 20I4). Pass the output
   directory of each build script that holds a library with `-E` to the calls
   of the modules and executables that need it, and of `knapsac debug`, with
   the check for two libraries with the same name just before each call, which

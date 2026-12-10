@@ -58,6 +58,11 @@ pub struct CFiles {
     /// directly or indirectly, in the order in which they are passed with
     /// `-Xp -I`.
     pub include_dirs: Vec<PathBuf>,
+    /// The output directories of the build scripts that hold a library for
+    /// `linkwith`, of its package and those of every module that it uses,
+    /// directly or indirectly, in the order in which they are passed with
+    /// `-E`.
+    pub library_dirs: Vec<PathBuf>,
     /// The warnings for two headers with the same name in two packages.
     pub warnings: Vec<Warning>,
 }
@@ -122,6 +127,14 @@ pub fn c_files(
 /// directory comes first among the unit's own include directories if a file
 /// directly in it ends in `.h` and is a regular file or a symbolic link to
 /// one.
+///
+/// The output directory of each package of the unit and of the modules that
+/// it uses, directly or indirectly, that holds a library, a file directly in
+/// it named `lib<name>.a`, `lib<name>.so` or `lib<name>.dylib` that is a
+/// regular file or a symbolic link to one, is one of its library
+/// directories, in the order of its include directories, each once. Two of
+/// them with a library of the same `<name>` are
+/// [`BuildError::TwoLibraries`].
 pub fn unit_c_files(
     inputs: &GraphInputs<'_>,
     graph: &ModuleGraph,
@@ -188,7 +201,18 @@ fn collect(
         let order = order(graph, unit);
         let mut include_dirs: Vec<PathBuf> = Vec::new();
         let mut packages: Vec<&PackageName> = Vec::new();
+        let mut library_dirs: Vec<(PathBuf, &PackageName)> = Vec::new();
         for dependency in &order {
+            let (package, _) = unit_file(inputs, dependency);
+            let name = &package.package.name;
+            if package.package.build.is_some()
+                && let Some(out) = outputs.get(name)
+                && !library_dirs.iter().any(|(_, other)| *other == name)
+                && file_access::exists(out)?
+                && !libraries(files_in(&normal(out), &mut listed)?).is_empty()
+            {
+                library_dirs.push((normal(out), name));
+            }
             if !own.contains_key(dependency) {
                 let links = graph.links.get(dependency).unwrap_or(&none);
                 let found = own_files(inputs, dependency, links, outputs, &mut listed)?;
@@ -207,12 +231,14 @@ fn collect(
             }
         }
         let warnings = check_two_headers(inputs, unit, &include_dirs, &packages, &mut listed)?;
+        check_two_libraries(inputs, unit, &library_dirs, &mut listed)?;
         all.insert(
             unit.clone(),
             CFiles {
                 compile: own[unit].compile.clone(),
                 copy: own[unit].copy.clone(),
                 include_dirs,
+                library_dirs: library_dirs.into_iter().map(|(dir, _)| dir).collect(),
                 warnings,
             },
         );
@@ -398,6 +424,55 @@ fn files_in<'a>(
         listed.insert(dir.to_path_buf(), names);
     }
     Ok(&listed[dir])
+}
+
+/// The libraries for `linkwith` among the file names `names`: each name
+/// `lib<name>.a`, `lib<name>.so` or `lib<name>.dylib`, with its `<name>`, in
+/// the order of `names`.
+fn libraries(names: &[OsString]) -> Vec<(&str, &OsString)> {
+    names
+        .iter()
+        .filter_map(|file| {
+            let stem = file.to_str()?.strip_prefix("lib")?;
+            let name = [".a", ".so", ".dylib"]
+                .iter()
+                .find_map(|extension| stem.strip_suffix(extension))?;
+            (!name.is_empty()).then_some((name, file))
+        })
+        .collect()
+}
+
+/// Checks that no two of `dirs`, the library directories of `unit`, each
+/// with its package, hold a library with the same name.
+fn check_two_libraries(
+    inputs: &GraphInputs<'_>,
+    unit: &Unit,
+    dirs: &[(PathBuf, &PackageName)],
+    listed: &mut BTreeMap<PathBuf, Vec<OsString>>,
+) -> Result<(), BuildError> {
+    let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (dir, package) in dirs {
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        for (name, file) in libraries(files_in(dir, listed)?) {
+            if seen.insert(name) {
+                found
+                    .entry(name.to_string())
+                    .or_default()
+                    .push(format!("{} ({package})", dir.join(file).display()));
+            }
+        }
+    }
+    match found.into_iter().find(|(_, libraries)| libraries.len() > 1) {
+        Some((name, mut details)) => {
+            details.push("Rename one of them.".to_string());
+            Err(BuildError::TwoLibraries {
+                unit: describe_unit(inputs, unit),
+                name,
+                details,
+            })
+        }
+        None => Ok(()),
+    }
 }
 
 /// Checks that no file in `dirs`, the own include directories of `unit`,
