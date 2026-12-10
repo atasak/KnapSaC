@@ -23,9 +23,30 @@ built by a `Makefile` with `-maxwlur 9 -maxwlmp 1`, as `seq`, with
 `SEQ`, `CHECK` and `MT` lines at the top of each program, and checks neither
 their output nor their exit codes.
 
+**Where the packages live.** Both packages are in a branch `knapsac` of their
+upstream repository, checked out in the submodules `vendor/stdlib` and
+`vendor/integrationtests`. How commits and pushes are made there is in
+*Submodules* in the work instructions (for now in
+[the design draft](../design-draft.md#submodules), while phase 16 runs). IntegrationTests is the project, so it
+may depend on a branch:
+
+```toml
+[dependencies]
+stdlib = { git = "https://github.com/SacBase/Stdlib.git", branch = "knapsac" }
+```
+
+Once both branches are merged, this becomes a `version`, as soon as Stdlib tags
+a release with a `KnapSaC.toml`; its current tags have none, so KnapSaC skips
+them with a warning. Once Stdlib is in the package index, the `git` URL goes.
+A test with the packages needs no network: it pushes the commit checked out in
+`vendor/stdlib` as branch `knapsac` to a bare repository in its test
+directory, and in its copy of IntegrationTests replaces the URL above with that
+repository. A test branch that KnapSaC would prefer without `real-directories`
+was considered and dropped: other users could not use it.
+
 - [x] **Design steps** (*Steps and phases* in doc/dev/claude.md).
 
-- [ ] 22D1: **Where the packages live** (stands alone). The two repositories
+- [x] 22D1: **Where the packages live** (stands alone). The two repositories
   are submodules in `vendor/`, which pin the commits that the tests use. The
   changes go into a branch `knapsac` of each upstream repository, so that
   others can try them before they are merged. Describe in the work
@@ -132,7 +153,8 @@ packages use until then.
 
 - [ ] 22I2: **The integration tests as a package** (22D1, 22D5; after 22I1).
   Write the configuration of IntegrationTests on its branch `knapsac`, with a
-  dependency on the standard library. *Done when:* this phase's design says.
+  dependency on the standard library's branch `knapsac`, as *Where the
+  packages live* says. *Done when:* this phase's design says.
 
 - [ ] 22I3: **Running the integration tests** (22D6; after 22I2). Run the
   programs of IntegrationTests with KnapSaC, as the design says, and add the
