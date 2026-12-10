@@ -944,6 +944,45 @@ fn a_new_url_in_the_index_is_written_to_the_lock_file_when_the_locked_tag_fits()
 }
 
 #[test]
+fn another_spelling_of_the_locked_url_in_the_index_is_not_a_move() {
+    let setup = Setup::new();
+    let fft = remote(&setup.dir, "fft.git");
+    release(&setup.dir, &fft, "fft", "1.0.0", &[]);
+    write_index(&setup, "fft", &fft);
+    let project = ["fft = \"1\"".to_string()];
+    let first = setup.lock(&project, false).unwrap();
+    let text = setup.lock_text();
+    setup.messages();
+
+    // The index now gives the URL without `.git`.
+    let spelled = fft.with_extension("");
+    write_index(&setup, "fft", &spelled);
+
+    // `--locked` keeps the lock file's spelling, without an error.
+    assert_eq!(setup.lock(&project, true).unwrap(), first);
+    assert_eq!(setup.lock_text(), text);
+
+    // Without it, the index's spelling is written, without `Moving`.
+    let lock = setup.lock(&project, false).unwrap();
+    let locked = repository(&lock, "fft");
+    assert_eq!(locked.git.as_str(), spelled.to_str().unwrap());
+    assert_eq!(locked.commit, repository(&first, "fft").commit);
+    assert_eq!(setup.messages(), "");
+    assert_eq!(LockFile::read(&setup.lock_path()).unwrap(), Some(lock));
+    assert_eq!(
+        setup.lock_text(),
+        text.replace(fft.to_str().unwrap(), spelled.to_str().unwrap())
+    );
+
+    // Choosing again prints no change for the other spelling either.
+    write_index(&setup, "fft", &fft);
+    let lock = setup.update(&project, &[]).unwrap();
+    assert_eq!(repository(&lock, "fft").git.as_str(), fft.to_str().unwrap());
+    assert_eq!(setup.messages(), "");
+    assert_eq!(setup.lock_text(), text);
+}
+
+#[test]
 fn update_with_the_name_writes_the_new_url_of_the_index() {
     let setup = Setup::new();
     let fft = remote(&setup.dir, "fft");

@@ -860,6 +860,53 @@ Note: during the step, `Cargo.lock` lost the updates of `cargo update` except
 those for `ureq` once (probably another `cargo` process, such as the IDE's);
 I ran `cargo update` again.
 
+### 16I8: Fixes to the index
+
+Findings R3, R8, R11 and R14. All of the *Done when* is met.
+
+What changed:
+
+- **R3** (`index/mod.rs`, `Copy::replace`): when the copy is not of the URL,
+  `url` is removed with `etag` before the copy is written, so an interrupted
+  write leaves a copy without `url`, which counts as no copy.
+- **R11:** a new `EntryProblem::LocalRepository`, with the design's message
+  (`an index from a URL names only remote repositories, not /srv/git/fft`).
+  A downloaded index and its copy go through the private
+  `Index::only_remote`, which makes every entry with a path or a `file://`
+  URL invalid; an index from a file (`KNAPSAC_INDEX`) keeps them. The test
+  for local is the new public `GitUrl::is_local` (a path, or the scheme
+  `file` in any case).
+- **R14** (`resolution/locking.rs`): when the lock file check reads the index
+  and it gives another spelling of the locked URL (same normalized URL), the
+  package still fits and is noted in the new `FitCheck::respelled`. Without
+  `--locked`, `lock_versions` writes the old lock file with the index's
+  spelling (`respell`), without choosing again and without checking the tag;
+  with `--locked`, it returns the lock file unchanged. `print_changes`
+  compares normalized URLs: another spelling prints nothing, and `Moving`
+  only for another repository.
+
+Decisions to check:
+
+- **`print_changes` for every repository:** another spelling of the same URL
+  prints nothing for a package from Git too, not only from the index (it
+  printed `Updating fft <url> -> <url>` before).
+- **`GitUrl::is_local`** is a public method on `GitUrl`, not a private
+  helper in `index`, so that the classification of URLs stays in one module.
+- As before, the index is only read by the check when the locked source
+  entry is not in the cache, so a respelled index changes the lock file only
+  then (or when the versions are chosen again).
+
+Tests: in `index_test.rs`, new
+`an_interrupted_copy_of_another_url_is_never_the_fallback_of_the_old_one`
+(writing `url` fails through a directory in `tmp/index/url`),
+`an_index_from_a_url_names_only_remote_repositories` (download, copy, and the
+same text from a file) and `waiting_for_the_lock_of_the_index_is_said_once`
+(R8). In `locking_test.rs`, new
+`another_spelling_of_the_locked_url_in_the_index_is_not_a_move` (`fft.git`
+and the index without `.git`: `--locked` unchanged, without it rewritten
+without messages, and `knapsac update` back to `.git` without messages). No
+existing test was changed. No command was refused.
+
 ## Review findings
 
 Findings from the current design check or full review.

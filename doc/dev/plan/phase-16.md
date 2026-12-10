@@ -450,7 +450,7 @@ it, and describes what a package needs from KnapSaC for it.
   test of the real client refusing to run, and apart from the six failing
   tests with the real `sac2c`, which 16I9 fixes.
 
-- [ ] 16I8: **Fixes to the index** (16D5; after 16I7). Remove `url` with
+- [x] 16I8: **Fixes to the index** (16D5; after 16I7). Remove `url` with
   `etag` before writing the copy of another URL (R3). Refuse `file://` URLs
   and paths in an index read from a URL (R11). Compare normalized URLs in
   `print_changes`, and write the index's spelling without `Moving`, or with

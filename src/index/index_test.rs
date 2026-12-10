@@ -1,10 +1,11 @@
 use std::ffi::OsStr;
 use std::fs::File;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::cache::Cache;
-use crate::file_access::FileAccessError;
+use crate::file_access::{self, FileAccessError};
 use crate::index::{
     DEFAULT_URL, Downloaded, EntryProblem, Index, IndexError, Location, LocationError,
     PackageIndex, location,
@@ -456,6 +457,140 @@ fn another_url_sends_no_etag_does_not_fall_back_to_the_copy_and_replaces_it() {
         IndexError::Unreachable { .. }
     ));
     assert_eq!(fake.requests(), [request(MIRROR)]);
+}
+
+#[test]
+fn an_interrupted_copy_of_another_url_is_never_the_fallback_of_the_old_one() {
+    let setup = Setup::new();
+    setup.write_copy(EXAMPLE, URL, Some("\"e1\""), DAY);
+    // Writing `url` fails, after the mirror's index replaced the copy, as
+    // if KnapSaC was interrupted there.
+    let tmp_url = setup.cache.root().join("tmp/index/url");
+    std::fs::create_dir_all(tmp_url.join("in-the-way")).unwrap();
+    let fake = FakeDownload::new(new(OTHER));
+    let error = setup.get(&setup.index(MIRROR, &fake)).unwrap_err();
+    assert!(matches!(error, IndexError::FileAccess(_)), "{error:?}");
+    assert_eq!(setup.read_copy("index.toml").as_deref(), Some(OTHER));
+    assert_eq!(setup.read_copy("url"), None);
+    assert_eq!(setup.read_copy("etag"), None);
+    std::fs::remove_dir_all(&tmp_url).unwrap();
+
+    // The old URL cannot be reached: the mirror's index is not used as its
+    // copy, and no `ETag` is sent.
+    let fake = FakeDownload::new(vec![Downloaded::Failed("timeout".to_string())]);
+    let error = setup.get(&setup.index(URL, &fake)).unwrap_err();
+    assert!(
+        matches!(&error, IndexError::Unreachable { url, .. } if url == URL),
+        "{error:?}"
+    );
+    assert_eq!(fake.requests(), [request(URL)]);
+    // Another test that starts a process while the lock is taken can make
+    // it wait briefly, so only the warning is checked.
+    assert!(
+        !setup.buffer.text().contains("warning"),
+        "{}",
+        setup.buffer.text()
+    );
+}
+
+/// An index with a package in a repository on this machine, `fft`, one
+/// with a `file://` URL, `blas`, and a remote one, `matrix`.
+const LOCAL: &str = "version = 1\n\n[packages]\nfft = { git = \"/srv/git/fft\" }\nblas = { git = \"file:///srv/git/blas\" }\nmatrix = { git = \"https://gitlab.com/sac/matrix.git\" }\n";
+
+/// The message of the error that `index` gives for `package`.
+fn entry_error(index: &Index, package: &str) -> String {
+    let error = index.git(&name(package)).unwrap_err();
+    assert!(
+        matches!(
+            &error,
+            IndexError::InvalidEntry {
+                problem: EntryProblem::LocalRepository(_),
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+    error.to_string()
+}
+
+#[test]
+fn an_index_from_a_url_names_only_remote_repositories() {
+    let setup = Setup::new();
+    let fake = FakeDownload::new(new(LOCAL));
+    let index = setup.index(URL, &fake);
+    let read = setup.get(&index).unwrap();
+    // The local entries are only an error when their names are asked for.
+    assert_eq!(
+        git(read, "matrix"),
+        Some("https://gitlab.com/sac/matrix.git")
+    );
+    assert_eq!(
+        entry_error(read, "fft"),
+        "the index entry for fft is invalid: an index from a URL names only remote repositories, not /srv/git/fft"
+    );
+    assert_eq!(
+        entry_error(read, "blas"),
+        "the index entry for blas is invalid: an index from a URL names only remote repositories, not file:///srv/git/blas"
+    );
+
+    // So does its copy, when the server cannot be reached.
+    let fake = FakeDownload::new(vec![Downloaded::Failed("timeout".to_string())]);
+    let index = setup.index(URL, &fake);
+    let read = setup.get(&index).unwrap();
+    entry_error(read, "fft");
+    assert_eq!(
+        git(read, "matrix"),
+        Some("https://gitlab.com/sac/matrix.git")
+    );
+
+    // The same entries are accepted from a file.
+    let file = setup.dir.file("index.toml", LOCAL);
+    let index = PackageIndex::new(Ok(Location::File(file)), Box::new(FakeDownload::default()));
+    let read = setup.get(&index).unwrap();
+    assert_eq!(git(read, "fft"), Some("/srv/git/fft"));
+    assert_eq!(git(read, "blas"), Some("file:///srv/git/blas"));
+}
+
+#[test]
+fn waiting_for_the_lock_of_the_index_is_said_once() {
+    let setup = Setup::new();
+    let lock_path = setup.cache.root().join("locks/index.lock");
+    std::fs::create_dir_all(lock_path.parent().unwrap()).unwrap();
+    let held = file_access::open_lock_file(&lock_path).unwrap();
+    held.lock().unwrap();
+    let root = setup.cache.root().to_path_buf();
+    let buffer = OutputBuffer::default();
+    let output = Output::to_writer(Verbosity::Normal, false, Box::new(buffer.clone()));
+    let fake = FakeDownload::new(new(EXAMPLE));
+    let downloader = {
+        let fake = fake.clone();
+        thread::spawn(move || {
+            let cache = Cache::open(&root, &output).unwrap();
+            let index = PackageIndex::new(Ok(Location::Url(URL.to_string())), Box::new(fake));
+            index
+                .get(&cache, &output)
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        })
+    };
+    let start = Instant::now();
+    while buffer.text().is_empty() {
+        assert!(
+            start.elapsed() < Duration::from_secs(60),
+            "it does not wait"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    // It downloads nothing while it waits.
+    assert!(!downloader.is_finished());
+    assert_eq!(fake.requests(), []);
+    held.unlock().unwrap();
+    downloader.join().unwrap().unwrap();
+    assert_eq!(fake.requests(), [request(URL)]);
+    assert_eq!(
+        buffer.text(),
+        "Waiting for another KnapSaC process that downloads the package index\n"
+    );
 }
 
 #[test]

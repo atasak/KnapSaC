@@ -26,6 +26,7 @@ use crate::file_access;
 use crate::git::Git;
 use crate::index::PackageIndex;
 use crate::manifest::configuration::{Dependency, GitReference, Package};
+use crate::manifest::git_url::GitUrl;
 use crate::manifest::identifiers::PackageName;
 use crate::manifest::lock_file::{self, LockFile, PackageKind, Reference, Repository, Source};
 use crate::output::Output;
@@ -71,7 +72,10 @@ use crate::project::dependency::{normalize, path_package};
 ///
 /// A new URL in the index keeps the locked version at the new URL, if its
 /// locked tag there still points to the locked commit, and prints
-/// `Moving fft <old URL> -> <new URL>`.
+/// `Moving fft <old URL> -> <new URL>`. Another spelling of the locked URL,
+/// with the same normalized form, still fits: its spelling is written to
+/// the lock file without a message and without checking the tag, or, with
+/// `locked`, the lock file is kept as it is.
 ///
 /// With `locked` (`--locked`), a lock file that does not fit is
 /// [`ResolutionError::LockedDoesNotFit`], which says what does not fit, a
@@ -122,13 +126,18 @@ pub fn lock_versions(
             unchecked: RefCell::default(),
             from_index: RefCell::default(),
             new_url: RefCell::default(),
+            respelled: RefCell::default(),
         };
         match check.misfit()? {
             None => {
                 for warning in check.unchecked.borrow().iter() {
                     output.warning(warning, &[]);
                 }
-                return Ok(old.clone());
+                let respelled = check.respelled.take();
+                if locked || respelled.is_empty() {
+                    return Ok(old.clone());
+                }
+                return finish(&path, Some(old), respell(old, respelled), false, output);
             }
             Some(reason) if locked => {
                 if let Some(error) = check.new_url.take() {
@@ -251,6 +260,20 @@ fn finish(
     Ok(new)
 }
 
+/// `lock` with the URL of each package in `respelled` replaced by the
+/// spelling that the index gives, which is the same repository.
+fn respell(lock: &LockFile, respelled: Vec<(PackageName, GitUrl)>) -> LockFile {
+    let mut lock = lock.clone();
+    for (name, url) in respelled {
+        if let Some(entry) = lock.packages.get_mut(&name)
+            && let PackageKind::Repository(repository) = &mut entry.kind
+        {
+            repository.git = url;
+        }
+    }
+    lock
+}
+
 /// Checks whether a lock file fits.
 struct FitCheck<'a> {
     /// The project's directory, without `.` and `..`.
@@ -270,6 +293,9 @@ struct FitCheck<'a> {
     /// The error of `--locked` when the index gives a new URL, which is
     /// what does not fit.
     new_url: RefCell<Option<ResolutionError>>,
+    /// The packages from the index for which it gives another spelling of
+    /// the locked URL, with that spelling. They still fit.
+    respelled: RefCell<Vec<(PackageName, GitUrl)>>,
 }
 
 /// A package whose declarations are checked: its `[package]`, and the
@@ -519,6 +545,11 @@ impl FitCheck<'_> {
             ));
         };
         if normalized_url(url) == normalized_url(&repository.git) {
+            if url != &repository.git {
+                self.respelled
+                    .borrow_mut()
+                    .push((name.clone(), url.clone()));
+            }
             return Ok(None);
         }
         *self.new_url.borrow_mut() =
@@ -600,7 +631,8 @@ fn revision(repository: &Repository) -> Revision {
 /// Prints each change from `old` to `new` of a package from the index or
 /// Git: `Updating`, `Adding` or `Removing`, with the package's version, or
 /// its branch and commit, and `Moving` with both URLs for a package from the
-/// index whose repository moved.
+/// index whose repository moved. A URL with the same normalized form is the
+/// same repository, so another spelling of it prints nothing.
 fn print_changes(old: Option<&LockFile>, new: &LockFile, output: &Output) {
     let repository =
         |lock: Option<&LockFile>, name: &PackageName| match &lock?.packages.get(name)?.kind {
@@ -618,10 +650,11 @@ fn print_changes(old: Option<&LockFile>, new: &LockFile, output: &Output) {
                 output.status("Removing", format!("{name} {}", short(&removed)))
             }
             (Some(mut before), Some(after)) => {
-                if before.source == Source::Index
-                    && after.source == Source::Index
-                    && before.git != after.git
-                {
+                // Another spelling of the same URL is the same repository,
+                // and no change.
+                if normalized_url(&before.git) == normalized_url(&after.git) {
+                    before.git = after.git.clone();
+                } else if before.source == Source::Index && after.source == Source::Index {
                     output.status("Moving", format!("{name} {} -> {}", before.git, after.git));
                     before.git = after.git.clone();
                 }

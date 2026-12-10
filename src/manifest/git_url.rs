@@ -85,6 +85,22 @@ impl GitUrl {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// Whether the URL names a repository on this machine: a path, or a URL
+    /// with `file`.
+    ///
+    /// ```
+    /// use knapsac::manifest::git_url::GitUrl;
+    ///
+    /// assert!(GitUrl::new("/srv/git/fft").unwrap().is_local());
+    /// assert!(GitUrl::new("FILE:///srv/git/fft").unwrap().is_local());
+    /// assert!(!GitUrl::new("https://gitlab.com/sac/fft.git").unwrap().is_local());
+    /// assert!(!GitUrl::new("git@github.com:sac/fft.git").unwrap().is_local());
+    /// ```
+    pub fn is_local(&self) -> bool {
+        let scheme = self.0.split_once("://").map(|(scheme, _)| scheme);
+        self.0.starts_with('/') || scheme.is_some_and(|scheme| scheme.eq_ignore_ascii_case("file"))
+    }
 }
 
 impl fmt::Display for GitUrl {

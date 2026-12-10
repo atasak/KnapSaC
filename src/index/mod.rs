@@ -162,6 +162,10 @@ pub enum EntryProblem {
     /// `git` is a URL that KnapSaC refuses.
     #[error("its `git` is refused")]
     RefusedUrl(#[source] GitUrlError),
+    /// An index read from a URL names a repository on this machine, with a
+    /// path or a `file://` URL.
+    #[error("an index from a URL names only remote repositories, not {0}")]
+    LocalRepository(String),
 }
 
 /// The package index, read and checked. Fields that KnapSaC does not know
@@ -178,7 +182,9 @@ impl Index {
     /// Only a text that is not TOML, a missing `version` or `[packages]`,
     /// either of the wrong type, and another `version` than [`FORMAT`] are
     /// errors. An invalid entry is skipped, and only [`Index::git`] gives
-    /// its error.
+    /// its error. Entries with local repositories are accepted here, as in
+    /// an index read from a file; [`PackageIndex::get`] refuses them in an
+    /// index from a URL.
     ///
     /// ```
     /// use knapsac::index::Index;
@@ -241,6 +247,20 @@ impl Index {
                 problem: problem.clone(),
             }),
         }
+    }
+
+    /// The index with every entry that names a repository on this machine
+    /// made invalid, for an index read from a URL: its maintainers must not
+    /// make KnapSaC read the user's own repositories.
+    fn only_remote(mut self) -> Index {
+        for entry in self.entries.values_mut() {
+            if let Ok(url) = entry
+                && url.is_local()
+            {
+                *entry = Err(EntryProblem::LocalRepository(url.to_string()));
+            }
+        }
+        self
     }
 }
 
@@ -379,7 +399,10 @@ impl PackageIndex {
     /// copy, then its URL, then its `ETag`, each through `tmp/`; a `304`
     /// touches the copy. If the server cannot be reached or the download
     /// cannot be read, the copy of this URL is used with a warning that says
-    /// how old it is; without one, it is an error.
+    /// how old it is; without one, it is an error. An index from a URL, or
+    /// its copy, names only remote repositories: an entry with a path or a
+    /// `file://` URL is invalid, and only an error when its name is asked
+    /// for.
     ///
     /// ```
     /// use knapsac::cache::Cache;
@@ -453,13 +476,13 @@ fn read_file(path: &Path) -> Result<Index, IndexError> {
     Index::parse(&text, &path.display().to_string())
 }
 
-/// Reads a downloaded index.
+/// Reads a downloaded index, which names only remote repositories.
 fn parse_download(body: &[u8], url: &str) -> Result<Index, IndexError> {
     let text = std::str::from_utf8(body).map_err(|_| IndexError::Invalid {
         location: url.to_string(),
         problem: "it is not UTF-8".to_string(),
     })?;
-    Index::parse(text, url)
+    Ok(Index::parse(text, url)?.only_remote())
 }
 
 /// The copy of the index in `<cache>/index/`, with its `url` and `etag`.
@@ -494,10 +517,12 @@ impl Copy {
         read_if_exists(&self.path(ETAG))
     }
 
-    /// Reads the copy, which came from `url`.
+    /// Reads the copy, which came from `url`, so it names only remote
+    /// repositories.
     fn read(&self, url: &str) -> Result<Index, IndexError> {
         let text = file_access::read_to_string(&self.path(COPY))?;
-        Index::parse(&text, &format!("{url}, in the copy {}", self.dir.display()))
+        let location = format!("{url}, in the copy {}", self.dir.display());
+        Ok(Index::parse(&text, &location)?.only_remote())
     }
 
     /// The time since the copy was written or last touched.
@@ -518,7 +543,9 @@ impl Copy {
 
     /// Replaces the copy with `body`, the index at `url`, then `url`, then
     /// its `etag`, or removes `etag` without one. If the copy was not of
-    /// `url`, `etag` is removed first, so that an `ETag` of another URL is
+    /// `url`, `url` and `etag` are removed first. If writing then stops, the
+    /// copy has no `url`, which counts as no copy: the copy of `url` is never
+    /// used as the fallback for another URL, and an `ETag` of another URL is
     /// never sent to this one.
     fn replace(
         &self,
@@ -530,6 +557,7 @@ impl Copy {
         file_access::create_dir_all(&self.dir)?;
         file_access::create_dir_all(&self.tmp)?;
         if !had_copy {
+            remove_if_exists(&self.path(URL))?;
             remove_if_exists(&self.path(ETAG))?;
         }
         self.write(COPY, body)?;
