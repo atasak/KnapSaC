@@ -22,8 +22,9 @@ thiserror = "2.0.21"
 toml_edit = "0.25.21"
 # Downloads the package index over HTTPS, with the system's certificates (see
 # "The crate" in doc/dev/conventions.md). Without the default features, so
-# without gzip.
-ureq = { version = "3.5.2", default-features = false, features = ["rustls", "platform-verifier"] }
+# without gzip. `rustls` uses the provider `aws-lc-rs`, which compiles the C
+# library AWS-LC.
+ureq = { version = "3.6.0", default-features = false, features = ["rustls", "platform-verifier"] }
 
 [target.'cfg(unix)'.dependencies]
 # The numbers and names of signals, and a handler for Ctrl-C, so that

@@ -88,7 +88,16 @@ Reviews check new and changed code against this page.
 - **The [package index](../design/package-index.md#downloading-it) is
   downloaded with `ureq` 3**, without its default features, with `rustls` and
   `platform-verifier`. It is the only download over HTTP: Git downloads
-  through the `git` program. It is used like this:
+  through the `git` program. Its feature `rustls` uses `rustls` with its
+  default provider of cryptography, `aws-lc-rs`, which compiles the C
+  library AWS-LC into the program. This C library is accepted, unlike the
+  crate `curl`, because it gives the post-quantum key exchange that is the
+  default of `rustls`, which the provider `ring` does not have, and because
+  it is built from source and linked statically, so the program does not
+  depend on a library installed on the system. On Linux and macOS, building
+  it only needs a C compiler, which the table of `sac2c`'s options already
+  needs for `cc`. On other systems, AWS-LC's build may also need CMake or
+  NASM. It is used like this:
     - **One `ureq::Agent`** for the command, built with
       `RootCerts::PlatformVerifier`, so that certificates are checked against
       the system's store, as `git` and `curl` do. Networks that inspect TLS

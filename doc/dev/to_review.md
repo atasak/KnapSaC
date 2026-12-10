@@ -822,6 +822,45 @@ To check: the script, and whether the check belongs in all checks when it
 needs your local builds. The step changed no tests. No command was refused.
 GitHub could not be reached from the sandbox to clone the standard library.
 
+### 16I7: `ureq` 3.6.0
+
+Finding R1. All of the *Done when* is met.
+
+What changed:
+
+- **`Cargo.toml`:** `ureq` 3.6.0, with the same features (`rustls`,
+  `platform-verifier`). In 3.6.0 the feature `rustls` uses the provider
+  `aws-lc-rs` instead of `ring`, so no feature had to change. The comment says
+  so.
+- **`Cargo.lock`:** `cargo update` added `aws-lc-rs`, `aws-lc-sys` and their
+  build dependencies (`cmake`, `dunce`, `fs_extra`, `jobserver`,
+  `pkg-config`), and updated 19 other packages, such as `cc` 1.13.0, `serde`
+  1.0.230 and `ureq-proto` 0.7.2. `ring` stays in the lock as a dependency of
+  `rustls-webpki`, but is no longer built.
+- ***The crate* in `conventions.md`:** says that `rustls` compiles the C
+  library AWS-LC, why it is accepted unlike the crate `curl` (the
+  post-quantum key exchange that is the default of `rustls`, and a static
+  build from source instead of an installed library), and what building it
+  needs.
+
+To check: the sentence on what building needs. Here `aws-lc-sys` built with
+the `cc` crate only ("Building with: CC"), without CMake. That other systems
+may need CMake or NASM is from my knowledge of `aws-lc-rs`, not tested.
+
+Checks: all checks ran; 12 passed, `real sac2c tests` FAILED with exactly the
+six allowed failures (5 in `tests/build.rs`, 1 in `tests/run.rs`, until 16I9).
+The documentation test of `HttpsClient` still gets `REFUSED`. No tests
+changed.
+
+Refused: two commands that read `ureq` 3.5.2's `Cargo.toml` in
+`~/.cargo/registry`, to compare its feature `rustls` with 3.6.0's (one
+compound command, and one `grep` outside the working directories). I used the
+features of 3.6.0, already read, and `Cargo.lock` instead.
+
+Note: during the step, `Cargo.lock` lost the updates of `cargo update` except
+those for `ureq` once (probably another `cargo` process, such as the IDE's);
+I ran `cargo update` again.
+
 ## Review findings
 
 Findings from the current design check or full review.

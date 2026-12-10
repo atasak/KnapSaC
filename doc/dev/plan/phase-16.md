@@ -441,7 +441,7 @@ it, and describes what a package needs from KnapSaC for it.
   `central-cache.md` (R8). *Done when:* the pages say this, and the user
   approved them.
 
-- [ ] 16I7: **`ureq` 3.6.0** (16D1). Update `ureq` to 3.6.0 with its default
+- [x] 16I7: **`ureq` 3.6.0** (16D1). Update `ureq` to 3.6.0 with its default
   provider `aws-lc-rs`, with the other updates of `cargo update` (R1). Say
   in *The crate* in `conventions.md` that it compiles the C library AWS-LC,
   why that is accepted unlike the crate `curl` (post-quantum key exchange,
