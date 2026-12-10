@@ -428,6 +428,7 @@ fn list_dir_gives_name_size_and_time_of_change_outside() {
                 name: name.into(),
                 size: metadata.len(),
                 modified: metadata.modified().unwrap(),
+                is_file: *name == "file",
             }
         })
         .collect();

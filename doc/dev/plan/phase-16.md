@@ -254,7 +254,7 @@ it, and describes what a package needs from KnapSaC for it.
   download leaves nothing in `tmp/`; and that giving write permission back
   does not follow a symbolic link out of the entry.
 
-- [ ] 20I1: **Finding C files** (20D2, 16D4; after 15I5). Keep the objects of
+- [x] 20I1: **Finding C files** (20D2, 16D4; after 15I5). Keep the objects of
   `linkobj` and the libraries of `linkwith` from `sac2c -M`, as `objects` and
   `libraries` in scan entries and in the fingerprint files, and make the format of the builds `2`. Find the C file of
   each object of a needed module or executable, and the include directories of
@@ -298,6 +298,10 @@ it, and describes what a package needs from KnapSaC for it.
   is refused before `sac2c` runs. A test with
   the installed `sac2c` builds a program that calls a C function through a
   module with a `#pragma header`.
+  From 20I1: `Build::c_files` holds the C files and include directories of
+  each unit (`build/c_files.rs`). The header warnings are printed after the
+  `Compiling` line of a unit in the cache or `target/`, but not yet before
+  the call of `knapsac debug`, which this step should add with its `-Xp -I`.
 
 - [ ] 20I3: **Running build scripts** (20D3, 16D3; after 20I2, 16I3). Read
   `build` and `build-in` in `[package]`, with their checks. A package's script

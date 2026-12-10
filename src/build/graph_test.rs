@@ -3,7 +3,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use crate::build::graph::{
-    GraphInputs, ModuleGraph, ModuleId, Unit, Used, module_graph, project_units,
+    GraphInputs, Links, ModuleGraph, ModuleId, Unit, Used, module_graph, project_units,
 };
 use crate::build::{BuildError, BuildIdentity};
 use crate::cache::Cache;
@@ -20,7 +20,7 @@ use crate::sac2c::{Sac2c, Sac2cError, Target};
 use crate::testing::{TestDir, no_index, no_output};
 
 /// Writes `contents` to `path`, with any missing parents.
-fn write(path: &Path, contents: &str) {
+pub(super) fn write(path: &Path, contents: &str) {
     file_access::create_dir_all(path.parent().unwrap()).unwrap();
     file_access::write(path, contents).unwrap();
 }
@@ -33,7 +33,7 @@ fn module(name: &str) -> ModuleName {
     ModuleName::new(name).unwrap()
 }
 
-fn id(package_name: &str, module_name: &str) -> ModuleId {
+pub(super) fn id(package_name: &str, module_name: &str) -> ModuleId {
     ModuleId {
         package: package(package_name),
         module: module(module_name),
@@ -48,15 +48,15 @@ fn uses(package_name: &str, module_name: &str) -> Used {
 /// A test directory with a stand-in for `sac2c` for the target `seq`, which
 /// finds the standard library's `StdIO` itself, and the project `matrix` in
 /// `matrix/`.
-struct Setup {
-    dir: TestDir,
+pub(super) struct Setup {
+    pub(super) dir: TestDir,
     output: Output,
-    sac2c: Sac2c,
-    project_dir: PathBuf,
+    pub(super) sac2c: Sac2c,
+    pub(super) project_dir: PathBuf,
 }
 
 impl Setup {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let dir = TestDir::new();
         let lib = dir.dir("lib");
         write(&lib.join("tree/host/seq/libStdIOTree.so"), "tree");
@@ -81,7 +81,7 @@ impl Setup {
 
     /// Writes the files of a package in `dir`, each a path relative to it
     /// and its contents.
-    fn files(&self, dir: &Path, files: &[(&str, &str)]) {
+    pub(super) fn files(&self, dir: &Path, files: &[(&str, &str)]) {
         for (path, contents) in files {
             write(&dir.join(path), contents);
         }
@@ -89,7 +89,7 @@ impl Setup {
 
     /// A bare remote with `files`, tagged `v<version>`, which allows fetches
     /// with a filter.
-    fn remote(&self, name: &str, version: &str, files: &[(&str, &str)]) -> PathBuf {
+    pub(super) fn remote(&self, name: &str, version: &str, files: &[(&str, &str)]) -> PathBuf {
         let remote = self.dir.bare_remote(name, files);
         run_git(git_command().arg("--git-dir").arg(&remote).args([
             "config",
@@ -102,26 +102,51 @@ impl Setup {
     }
 
     /// Writes the project's `KnapSaC.toml`.
-    fn project(&self, toml: &str) {
+    pub(super) fn project(&self, toml: &str) {
         write(&self.project_dir.join("KnapSaC.toml"), toml);
     }
 
-    fn cache_dir(&self) -> PathBuf {
+    pub(super) fn cache_dir(&self) -> PathBuf {
         self.dir.path().join("cache")
     }
 
     /// The directory of the build, `target/seq/default/`.
-    fn build_dir(&self) -> PathBuf {
+    pub(super) fn build_dir(&self) -> PathBuf {
         self.project_dir.join("target/seq/default")
     }
 
     /// The module graph of the project for the target `seq` with the options
     /// of `words`, from `roots`, or from every unit of the project.
-    fn graph_from(
+    pub(super) fn graph_from(
         &self,
         words: &[&str],
         roots: Option<Vec<Unit>>,
     ) -> Result<ModuleGraph, BuildError> {
+        self.with_inputs(words, |inputs, cache, _| {
+            let roots = roots.unwrap_or_else(|| project_units(inputs.project, inputs.packages));
+            module_graph(inputs, &roots, &self.sac2c, cache, &self.output)
+        })
+    }
+
+    /// Calls `f` with what the module graph of the project for the target
+    /// `seq` with the options of `words` is made from, the cache and the
+    /// output of `sac2c -t seq -prsc`.
+    pub(super) fn with_inputs<T>(
+        &self,
+        words: &[&str],
+        f: impl FnOnce(&GraphInputs<'_>, &Cache, &[u8]) -> T,
+    ) -> T {
+        self.with_inputs_for("seq", words, f)
+    }
+
+    /// [`Setup::with_inputs`] for the target `target`, with the same build
+    /// directory.
+    pub(super) fn with_inputs_for<T>(
+        &self,
+        target: &str,
+        words: &[&str],
+        f: impl FnOnce(&GraphInputs<'_>, &Cache, &[u8]) -> T,
+    ) -> T {
         let file = self.project_dir.join("KnapSaC.toml");
         let text = file_access::read_to_string(&file).unwrap();
         let project: Package = Configuration::parse(&text, &file).unwrap().package.unwrap();
@@ -150,7 +175,7 @@ impl Setup {
         let options = split(&words, CommandKind::Build, &|_| false, &self.project_dir)
             .unwrap()
             .options;
-        let target = Target::new("seq").unwrap();
+        let target = Target::new(target).unwrap();
         let work = self.dir.join("work");
         let version = self.sac2c.version(&work, &no_output()).unwrap();
         let configuration = self
@@ -173,8 +198,7 @@ impl Setup {
             options: &options,
             build_dir: &build_dir,
         };
-        let roots = roots.unwrap_or_else(|| project_units(&project, &packages));
-        module_graph(&inputs, &roots, &self.sac2c, &cache, &self.output)
+        f(&inputs, &cache, &configuration)
     }
 
     /// The module graph of every unit of the project.
@@ -184,7 +208,7 @@ impl Setup {
 
     /// The calls of `sac2c -M` since the last call of this function, each
     /// with its arguments.
-    fn scans(&self) -> Vec<String> {
+    pub(super) fn scans(&self) -> Vec<String> {
         let log = self.dir.join("sac2c-calls.log");
         let text = file_access::read_to_string(&log).unwrap_or_default();
         let _ = file_access::remove_file(&log);
@@ -195,7 +219,7 @@ impl Setup {
     }
 
     /// The scan entries in the cache, relative to `scan/`.
-    fn scan_entries(&self) -> Vec<PathBuf> {
+    pub(super) fn scan_entries(&self) -> Vec<PathBuf> {
         let mut found = Vec::new();
         let mut dirs = vec![self.cache_dir().join("scan")];
         while let Some(dir) = dirs.pop() {
@@ -218,7 +242,7 @@ impl Setup {
 
 /// The `KnapSaC.toml` of the package `name` with the library `src` and the
 /// lines of `rest` after it.
-fn toml(name: &str, rest: &str) -> String {
+pub(super) fn toml(name: &str, rest: &str) -> String {
     format!("[package]\nname = \"{name}\"\n\n[library]\ndirs = \"src\"\n\n{rest}")
 }
 
@@ -330,7 +354,7 @@ fn the_graph_of_the_design_s_example() {
     let entry = file_access::read_to_string(&setup.cache_dir().join("scan").join(&entries[0]));
     assert_eq!(
         entry.unwrap(),
-        "[Fft]\nuses = [\"Twiddle\"]\n\n[Plot]\nuses = [\"StdIO\"]\n\n[Twiddle]\nuses = []\n"
+        "[Fft]\nuses = [\"Twiddle\"]\nobjects = []\nlibraries = []\n\n[Plot]\nuses = [\"StdIO\"]\nobjects = []\nlibraries = []\n\n[Twiddle]\nuses = []\nobjects = []\nlibraries = []\n"
     );
     assert!(
         entries[0].to_string_lossy().starts_with("fft-"),
@@ -365,10 +389,82 @@ fn the_graph_of_the_design_s_example() {
     }
     let solve = file_access::read_to_string(&fingerprints.join("modules/matrix/Solve.toml"));
     assert!(
-        solve.unwrap().ends_with("\nuses = [\"Matrix\"]\n"),
+        solve
+            .unwrap()
+            .ends_with("\nuses = [\"Matrix\"]\nobjects = []\nlibraries = []\n"),
         "the modules from -M"
     );
     assert!(!file_access::exists(&fingerprints.join("modules/fft")).unwrap());
+}
+
+#[test]
+fn objects_and_libraries_are_kept_in_a_scan_entry_and_a_fingerprint_file() {
+    let setup = Setup::new();
+    let fft = setup.remote(
+        "fft",
+        "0.3.2",
+        &[
+            ("KnapSaC.toml", &toml("fft", "")),
+            (
+                "src/Twiddle.sac",
+                "module Twiddle;\n#pragma linkobj \"twiddle.o\"\n#pragma linkobj \"c/fast.o\"\n#pragma linkwith \"m\"\n",
+            ),
+        ],
+    );
+    setup.project(&toml(
+        "matrix",
+        &format!(
+            "[dependencies]\nfft = {{ git = \"{}\", version = \"0.3\" }}\n",
+            fft.display()
+        ),
+    ));
+    setup.files(
+        &setup.project_dir,
+        &[(
+            "src/Matrix.sac",
+            "module Matrix;\nuse Twiddle: all;\n#pragma linkwith \"lapack\"\n#pragma linkwith \"blas\"\n",
+        )],
+    );
+    let graph = setup.graph(&[]).unwrap();
+    let links = |unit: Unit| graph.links[&unit].clone();
+    assert_eq!(
+        links(Unit::Module(id("fft", "Twiddle"))),
+        Links {
+            objects: vec!["c/fast.o".to_string(), "twiddle.o".to_string()],
+            libraries: vec!["m".to_string()],
+        }
+    );
+    assert_eq!(
+        links(Unit::Module(id("matrix", "Matrix"))),
+        Links {
+            objects: Vec::new(),
+            libraries: vec!["blas".to_string(), "lapack".to_string()],
+        }
+    );
+
+    let entry = setup
+        .cache_dir()
+        .join("scan")
+        .join(&setup.scan_entries()[0]);
+    assert_eq!(
+        file_access::read_to_string(&entry).unwrap(),
+        "[Twiddle]\nuses = []\nobjects = [\"c/fast.o\", \"twiddle.o\"]\nlibraries = [\"m\"]\n"
+    );
+    let fingerprint = setup
+        .build_dir()
+        .join("fingerprints/modules/matrix/Matrix.toml");
+    let text = file_access::read_to_string(&fingerprint).unwrap();
+    assert!(
+        text.ends_with(
+            "\nuses = [\"Twiddle\"]\nobjects = []\nlibraries = [\"blas\", \"lapack\"]\n"
+        ),
+        "{text}"
+    );
+
+    // Both are read back without calling `sac2c -M`.
+    setup.scans();
+    assert_eq!(setup.graph(&[]).unwrap(), graph);
+    assert_eq!(setup.scans(), Vec::<String>::new());
 }
 
 #[test]
@@ -465,8 +561,8 @@ fn a_package_called_bin_with_a_module_named_like_an_executable_does_not_clash() 
     let fingerprints = setup.build_dir().join("fingerprints");
     let module_file = file_access::read_to_string(&fingerprints.join("modules/bin/bench.toml"));
     let executable_file = file_access::read_to_string(&fingerprints.join("bin/bench.toml"));
-    assert!(module_file.unwrap().ends_with("uses = [\"StdIO\"]\n"));
-    assert!(executable_file.unwrap().ends_with("uses = [\"bench\"]\n"));
+    assert!(module_file.unwrap().contains("\nuses = [\"StdIO\"]\n"));
+    assert!(executable_file.unwrap().contains("\nuses = [\"bench\"]\n"));
 }
 
 #[test]
@@ -746,22 +842,42 @@ fn an_invalid_scan_entry_is_an_error() {
         .cache_dir()
         .join("scan")
         .join(&setup.scan_entries()[0]);
+    let empty = "uses = []\nobjects = []\nlibraries = []\n";
     for (text, problem) in [
-        ("[Fft]\nuses = []\n", "it does not have the module Plot"),
         (
-            "[Fft]\nuses = []\n[Plot]\nuses = []\n[Twiddle]\nuses = [1]\n",
+            format!("[Fft]\n{empty}"),
+            "it does not have the module Plot",
+        ),
+        (
+            format!(
+                "[Fft]\n{empty}[Plot]\n{empty}[Twiddle]\nuses = [1]\nobjects = []\nlibraries = []\n"
+            ),
             "`Twiddle.uses` is not a list of modules",
         ),
         (
-            "[Fft]\nuses = []\n[Plot]\nuses = []\n[Twiddle]\nuses = []\n[Other]\nuses = []\n",
+            format!(
+                "[Fft]\n{empty}[Plot]\n{empty}[Twiddle]\nuses = []\nobjects = [1]\nlibraries = []\n"
+            ),
+            "`Twiddle.objects` is not a list of strings",
+        ),
+        (
+            format!("[Fft]\n{empty}[Plot]\n{empty}[Twiddle]\nuses = []\nobjects = []\n"),
+            "`Twiddle.libraries` is not a list of strings",
+        ),
+        (
+            format!("[Fft]\n{empty}[Plot]\n{empty}[Twiddle]\n{empty}[Other]\n{empty}"),
             "`Other` is not a module of the package",
         ),
         (
-            "[Fft]\nuses = []\n[Plot]\nexit-code = 1\n[Twiddle]\nuses = []\n",
+            format!("[Fft]\n{empty}[Plot]\nexit-code = 1\n[Twiddle]\n{empty}"),
+            "`Plot` has other fields than a scan",
+        ),
+        (
+            format!("[Fft]\n{empty}[Plot]\n{empty}other = 1\n[Twiddle]\n{empty}"),
             "`Plot` has other fields than a scan",
         ),
     ] {
-        file_access::write(&entry, text).unwrap();
+        file_access::write(&entry, text.as_str()).unwrap();
         let error = setup.graph(&[]).unwrap_err();
         assert!(
             matches!(&error, BuildError::InvalidScanEntry { path, problem: found }

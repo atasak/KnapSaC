@@ -3,12 +3,14 @@
 //! project's library and every executable, with what they need.
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use super::debug::{UnitName, choose_unit};
 use super::run::choose_executable;
+use crate::build::c_files::{CFiles, c_files};
 use crate::build::compile::{Build, build_all, call_inputs};
 use crate::build::graph::{GraphInputs, ModuleGraph, ModuleId, Unit, module_graph, project_units};
 use crate::build::location::{Location, indirect_uses, locations};
@@ -24,6 +26,7 @@ use crate::project::{ProjectLock, read_project};
 use crate::resolution::locking::lock_versions;
 use crate::resolution::modules::{BuildPackage, check_found_modules, check_modules};
 use crate::sac2c::command_line::{CommandKind, GivenOption, release_warning};
+use crate::sac2c::found::sac2c_headers;
 use crate::sac2c::profile::{ProfileChoice, build_options, choose_profile};
 use crate::sac2c::{FoundModules, Sac2c, Target};
 
@@ -177,9 +180,11 @@ pub(super) fn build_units(
         .collect();
     let mut graphs: Vec<ModuleGraph> = Vec::new();
     let mut all_locations: Vec<BTreeMap<ModuleId, Location>> = Vec::new();
+    let mut all_c_files: Vec<BTreeMap<Unit, CFiles>> = Vec::new();
     for (planned, inputs) in plan.builds.iter().zip(&inputs) {
         let graph = module_graph(inputs, &planned.roots, request.sac2c, &plan.cache, output)?;
         all_locations.push(locations(inputs, &graph, &plan.cache));
+        all_c_files.push(c_files(inputs, &graph, &plan.headers[planned.target])?);
         graphs.push(graph);
     }
     let builds: Vec<Build<'_>> = plan
@@ -190,6 +195,7 @@ pub(super) fn build_units(
             inputs: inputs[index],
             graph: &graphs[index],
             locations: &all_locations[index],
+            c_files: &all_c_files[index],
             profile: planned.profile.as_ref(),
             skip: plan.skip.as_ref(),
         })
@@ -252,6 +258,8 @@ struct Plan {
     packages: BTreeMap<PackageName, BuildPackage>,
     /// The modules that `sac2c` finds itself, for each target.
     found: Vec<FoundModules>,
+    /// The files in `sac2c`'s include directories, for each target.
+    headers: Vec<BTreeMap<OsString, PathBuf>>,
     /// The builds.
     builds: Vec<Planned>,
     /// The unit of [`Roots::Debug`], which is not built itself.
@@ -315,9 +323,11 @@ fn plan(
     }
 
     let mut found: Vec<FoundModules> = Vec::new();
+    let mut headers = Vec::new();
     let mut builds: Vec<Planned> = Vec::new();
     for (index, target) in request.targets.iter().enumerate() {
         let configuration = sac2c.configuration(target, &work_dir, output)?;
+        headers.push(sac2c_headers(&configuration)?);
         let modules = sac2c.found_modules(target, &work_dir, output)?;
         check_found_modules(&project, &lock, &packages, &modules)?;
         for &profile in &profiles.all {
@@ -358,6 +368,7 @@ fn plan(
         lock,
         packages,
         found,
+        headers,
         builds,
         skip,
         program,

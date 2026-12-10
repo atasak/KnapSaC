@@ -7,8 +7,8 @@
 //! redirected, so a refused operation changes nothing.
 //!
 //! [`find_program`] and [`list_dir`] are the only exceptions: they read what
-//! the file system says about files outside the test directories, and cannot
-//! write.
+//! the file system says about files outside the test directories, such as
+//! the trees and the include directories of `sac2c`, and cannot write.
 //!
 //! The commands of [`git::git_command`] leave out the user's Git
 //! configuration, and [`git::check_remote`] only accepts local remotes inside
@@ -616,6 +616,8 @@ pub struct FileInfo {
     pub size: u64,
     /// Its time of change.
     pub modified: SystemTime,
+    /// Whether it is a regular file, or a symbolic link to one.
+    pub is_file: bool,
 }
 
 /// Lists a directory, also outside the test directories: the name, size and
@@ -640,6 +642,7 @@ pub fn list_dir(dir: &Path) -> Result<Vec<FileInfo>, FileAccessError> {
             name: entry.file_name(),
             size: metadata.len(),
             modified,
+            is_file: metadata.is_file(),
         });
     }
     infos.sort_by(|a, b| a.name.cmp(&b.name));

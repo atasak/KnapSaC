@@ -1,8 +1,11 @@
 //! How [`Sac2c::found_modules`] finds the modules that `sac2c` finds itself
 //! (see "A module that `sac2c` finds itself" in
-//! `doc/design/versions-and-lock-file.md`).
+//! `doc/design/versions-and-lock-file.md`), and [`sac2c_headers`] the files
+//! in `sac2c`'s include directories.
 
+use std::collections::BTreeMap;
 use std::env;
+use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -149,4 +152,84 @@ impl Sac2c {
             tree_dir,
         })
     }
+}
+
+/// The files directly in `sac2c`'s include directories, by name, each with
+/// its path in the first directory that has it, for the check of a header
+/// that hides one of `sac2c`'s (see "C files" in
+/// `doc/design/building-and-running.md`).
+///
+/// The directories are those of the `-I` flags in the setting `SACINCLUDES`
+/// of `configuration`, the output of
+/// [`sac2c -t <target> -prsc`](Sac2c::configuration), which has a line
+/// `SACINCLUDES     :=  "<value>"`. A flag is `-I<dir>`, or `-I` followed by
+/// the directory. Relative directories are left out, because they find
+/// nothing in an empty directory, and so is a directory that does not
+/// exist. A file counts if it is a regular file or a symbolic link to one.
+/// The directories are listed through [`list_dir`], which also reads outside
+/// the test directories.
+///
+/// ```
+/// use knapsac::sac2c::found::sac2c_headers;
+/// use knapsac::testing::TestDir;
+///
+/// let dir = TestDir::new();
+/// let include = dir.dir("include");
+/// knapsac::file_access::write(&include.join("sac.h"), "").unwrap();
+/// let configuration = format!(
+///     "\nConfiguration for target 'seq`:\n\nCC              :=  \"gcc\"\nSACINCLUDES     :=  \"-I{}\"\n",
+///     include.display()
+/// );
+/// let headers = sac2c_headers(configuration.as_bytes()).unwrap();
+/// assert_eq!(headers[std::ffi::OsStr::new("sac.h")], include.join("sac.h"));
+/// ```
+pub fn sac2c_headers(configuration: &[u8]) -> Result<BTreeMap<OsString, PathBuf>, Sac2cError> {
+    let text = String::from_utf8_lossy(configuration);
+    let value = text.lines().find_map(|line| {
+        let rest = line.strip_prefix("SACINCLUDES")?;
+        let rest = rest.trim_start().strip_prefix(":=")?.trim();
+        rest.strip_prefix('"')?.strip_suffix('"')
+    });
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    let mut words = value.unwrap_or_default().split_whitespace();
+    while let Some(word) = words.next() {
+        let Some(dir) = word.strip_prefix("-I") else {
+            continue;
+        };
+        let dir = if dir.is_empty() {
+            match words.next() {
+                Some(next) => next,
+                None => break,
+            }
+        } else {
+            dir
+        };
+        let dir = PathBuf::from(dir);
+        if dir.is_absolute() && !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+
+    let mut headers = BTreeMap::new();
+    for dir in dirs {
+        let entries = match list_dir(&dir) {
+            Ok(entries) => entries,
+            Err(FileAccessError::Io { source, .. })
+                if matches!(
+                    source.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                ) =>
+            {
+                continue;
+            }
+            Err(error) => return Err(error.into()),
+        };
+        for entry in entries {
+            if entry.is_file {
+                let path = dir.join(&entry.name);
+                headers.entry(entry.name).or_insert(path);
+            }
+        }
+    }
+    Ok(headers)
 }

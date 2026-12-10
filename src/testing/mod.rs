@@ -232,8 +232,14 @@ impl TestDir {
     /// it with `SIGKILL`; one that starts with `#error` is written to
     /// standard error, and the call fails with exit code 1; otherwise each
     /// line that starts with `use <X>` or `import <X>` gives
-    /// `lib<X>Tree<variant><ext>` and `lib<X>Mod<variant><ext>`, sorted and
-    /// without duplicates, with `VARIANT` and `TREE_DLLEXT` from `settings`.
+    /// `lib<X>Tree<variant><ext>` and `lib<X>Mod<variant><ext>`, with
+    /// `VARIANT` and `TREE_DLLEXT` from `settings`, a line
+    /// `#pragma linkobj "<file>"` gives `<file>`, and a line
+    /// `#pragma linkwith "<name>"` gives `-l<name>`, all sorted by their bytes
+    /// and without duplicates. Lines between `#ifdef SAC_TARGET_<t>` and
+    /// `#endif`, which do not nest, count only for the target `<t>` that the
+    /// call gives with `-t`, and those after `#ifdef` with another macro not
+    /// at all.
     ///
     /// For a call with `-o <out>`, it compiles the file that ends the call:
     /// a line that starts with `#compile-error` is written to standard
@@ -274,7 +280,7 @@ impl TestDir {
         };
         let suffix = format!("{}{}", setting("VARIANT"), setting("TREE_DLLEXT"));
         script.push_str(&format!(
-            "previous=; last=\nfor arg in \"$@\"; do previous=$last; last=$arg; done\nif [ \"$previous\" = -M ]; then\n  if grep -q '^#signal' \"$last\"; then kill -KILL $$; fi\n  if grep '^#error' \"$last\" >&2; then exit 1; fi\n  sed -n -E 's/^[[:space:]]*(use|import)[[:space:]]+([A-Za-z][A-Za-z0-9_]*).*/lib\\2Tree{0}\\\nlib\\2Mod{0}/p' \"$last\" | sort -u\n  exit 0\nfi\n",
+            "previous=; last=\nfor arg in \"$@\"; do previous=$last; last=$arg; done\nif [ \"$previous\" = -M ]; then\n  if grep -q '^#signal' \"$last\"; then kill -KILL $$; fi\n  if grep '^#error' \"$last\" >&2; then exit 1; fi\n  awk -v target=\"$2\" -v suffix='{0}' '\n/^#ifdef[[:space:]]/ {{ skip = ($2 != \"SAC_TARGET_\" target); next }}\n/^#endif/ {{ skip = 0; next }}\nskip {{ next }}\n$1 == \"use\" || $1 == \"import\" {{\n  name = $2\n  sub(/[^A-Za-z0-9_].*/, \"\", name)\n  if (name ~ /^[A-Za-z]/) {{ print \"lib\" name \"Tree\" suffix; print \"lib\" name \"Mod\" suffix }}\n  next\n}}\n$1 == \"#pragma\" && ($2 == \"linkobj\" || $2 == \"linkwith\") {{\n  value = $3\n  gsub(/\"/, \"\", value)\n  if ($2 == \"linkwith\") value = \"-l\" value\n  print value\n}}\n' \"$last\" | LC_ALL=C sort -u\n  exit 0\nfi\n",
             single_quoted(&suffix)
         ));
         let compiles = self.join("sac2c-compiles.log");

@@ -2,7 +2,8 @@
 //! in `doc/design/building-and-running.md`), [running it](Sac2c::run) in an
 //! empty directory (see "The working directory" there), and
 //! [the modules that it finds itself](Sac2c::found_modules) (see "A module
-//! that `sac2c` finds itself" in `doc/design/versions-and-lock-file.md`).
+//! that `sac2c` finds itself" in `doc/design/versions-and-lock-file.md`),
+//! and [the files in its include directories](found::sac2c_headers).
 //! The [table of its options](options), [the command line](command_line)
 //! that passes them, [the profiles](profile) and [the help](help) are in
 //! their own modules.
@@ -11,7 +12,7 @@ pub(crate) mod arguments;
 pub mod command_line;
 #[cfg(test)]
 mod command_line_test;
-mod found;
+pub mod found;
 pub mod help;
 #[cfg(test)]
 mod help_test;

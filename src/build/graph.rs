@@ -84,6 +84,28 @@ pub struct ModuleGraph {
     pub modules: BTreeMap<ModuleId, BTreeSet<Used>>,
     /// The executables.
     pub executables: BTreeMap<ExecutableName, BTreeSet<Used>>,
+    /// What the file of each module and executable links.
+    pub links: BTreeMap<Unit, Links>,
+}
+
+/// What a file links, according to `sac2c -M`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Links {
+    /// The objects: the string of each `#pragma linkobj`, as written, in the
+    /// order of the `-M` result.
+    pub objects: Vec<String>,
+    /// The libraries of `#pragma linkwith`, each without the `-l`, such as
+    /// `m`, in the order of the `-M` result.
+    pub libraries: Vec<String>,
+}
+
+/// The result of `sac2c -M` for a file that it could scan.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct Scanned {
+    /// The modules that the file uses.
+    pub(super) uses: BTreeSet<ModuleName>,
+    /// What it links.
+    pub(super) links: Links,
 }
 
 /// What [`module_graph`] works on.
@@ -139,7 +161,8 @@ pub fn project_units(
 
 /// Makes the module graph of a build, starting at `roots`, and checks it.
 ///
-/// For each unit that is needed, the modules that its file uses come from
+/// For each unit that is needed, the modules that its file uses, and the
+/// objects and libraries that it links, come from
 /// `sac2c -t <target> <options> -M <file>`, without the options that only
 /// change the output:
 ///
@@ -199,7 +222,8 @@ pub fn module_graph(
         }
     }
     while let Some(unit) = queue.pop_front() {
-        let names = scanner.uses(&unit)?;
+        let Scanned { uses: names, links } = scanner.scanned(&unit)?;
+        graph.links.insert(unit.clone(), links);
         let mut used = BTreeSet::new();
         for name in names {
             let resolved = resolve(inputs, &chains, &unit, &name)?;
@@ -386,8 +410,8 @@ fn find_cycle(graph: &ModuleGraph) -> Option<Vec<ModuleId>> {
 /// The result of `sac2c -M` for one file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Scan {
-    /// It exited with 0: the modules that the file uses.
-    Uses(BTreeSet<ModuleName>),
+    /// It exited with 0: what the file uses and links.
+    Done(Scanned),
     /// It exited with another exit code.
     Failed {
         /// The exit code.
@@ -407,8 +431,8 @@ struct Scanner<'a> {
 }
 
 impl Scanner<'_> {
-    /// The modules that the file of `unit` uses.
-    fn uses(&mut self, unit: &Unit) -> Result<BTreeSet<ModuleName>, BuildError> {
+    /// What the file of `unit` uses and links.
+    fn scanned(&mut self, unit: &Unit) -> Result<Scanned, BuildError> {
         if let Unit::Module(id) = unit
             && let Some(PackageKind::Repository(repository)) = self
                 .inputs
@@ -419,7 +443,7 @@ impl Scanner<'_> {
         {
             let scan = self.scan_entry(&id.package, repository)?[&id.module].clone();
             return match scan {
-                Scan::Uses(uses) => Ok(uses),
+                Scan::Done(scanned) => Ok(scanned),
                 Scan::Failed { exit_code, output } => {
                     let (package, file) = unit_file(self.inputs, unit);
                     Err(BuildError::ScanFailed {
@@ -473,27 +497,27 @@ impl Scanner<'_> {
         Ok(&self.entries[name])
     }
 
-    /// The modules that the file of `unit`, which is built in `target/`,
-    /// uses: from the file next to its fingerprint, if it was made for the
-    /// same contents and build identity, or else from `sac2c -M`.
-    fn scan_in_target(&self, unit: &Unit) -> Result<BTreeSet<ModuleName>, BuildError> {
+    /// What the file of `unit`, which is built in `target/`, uses and links:
+    /// from the file next to its fingerprint, if it was made for the same
+    /// contents and build identity, or else from `sac2c -M`.
+    fn scan_in_target(&self, unit: &Unit) -> Result<Scanned, BuildError> {
         let (package, file) = unit_file(self.inputs, unit);
         let path = package.dir.join(file.as_str());
         let source = hex(&Sha256::digest(file_access::read(&path)?));
         let identity = self.inputs.identity.hash();
         let fingerprint = fingerprint_path(self.inputs.build_dir, unit);
-        if let Some(uses) = read_fingerprint(&fingerprint, identity.as_str(), &source) {
-            return Ok(uses);
+        if let Some(scanned) = read_fingerprint(&fingerprint, identity.as_str(), &source) {
+            return Ok(scanned);
         }
         let work_dir = self.inputs.build_dir.join("work").join("1");
         match self.scan(&path, &work_dir)? {
-            Scan::Uses(uses) => {
+            Scan::Done(scanned) => {
                 if let Some(parent) = fingerprint.parent() {
                     file_access::create_dir_all(parent)?;
                 }
-                let text = fingerprint_text(None, identity.as_str(), &source, &uses);
+                let text = fingerprint_text(None, identity.as_str(), &source, &scanned);
                 file_access::write(&fingerprint, text)?;
-                Ok(uses)
+                Ok(scanned)
             }
             Scan::Failed { exit_code, output } => Err(BuildError::ScanFailed {
                 unit: describe_unit(self.inputs, unit),
@@ -524,7 +548,7 @@ impl Scanner<'_> {
         let result = self.sac2c.run(&arguments, work_dir, self.output)?;
         let output = written(&result);
         match result.status.code() {
-            Some(0) => Ok(Scan::Uses(parse_uses(
+            Some(0) => Ok(Scan::Done(parse_scan(
                 &result.stdout,
                 &self.inputs.found.tree_suffix,
             ))),
@@ -539,22 +563,67 @@ impl Scanner<'_> {
     }
 }
 
-/// The modules in the output of `sac2c -M`: `lib<X>Tree<suffix>` is a use of
-/// module `X`. Other lines, such as module libraries, objects and libraries
-/// to link, are left out.
-fn parse_uses(stdout: &[u8], tree_suffix: &str) -> BTreeSet<ModuleName> {
-    stdout
-        .split(|&byte| byte == b'\n')
-        .filter_map(|line| {
-            let line = std::str::from_utf8(line).ok()?;
-            let name = line.strip_prefix("lib")?.strip_suffix(tree_suffix)?;
-            ModuleName::new(name).ok()
-        })
+/// What the output of `sac2c -M` says: `lib<X>Tree<suffix>` is a use of
+/// module `X`, where `<suffix>` is `Tree<variant><ext>`, and
+/// `lib<X>Mod<variant><ext>`, the module library, is left out. A line
+/// `-l<name>` is a library of `linkwith`, and every other line that is not
+/// empty is the string of a `linkobj`. Objects and libraries keep the order
+/// of the output.
+fn parse_scan(stdout: &[u8], tree_suffix: &str) -> Scanned {
+    let module_suffix = format!(
+        "Mod{}",
+        tree_suffix.strip_prefix("Tree").unwrap_or(tree_suffix)
+    );
+    let module_of = |line: &str, suffix: &str| {
+        let name = line.strip_prefix("lib")?.strip_suffix(suffix)?;
+        ModuleName::new(name).ok()
+    };
+    let mut scanned = Scanned::default();
+    for line in stdout.split(|&byte| byte == b'\n') {
+        let line = String::from_utf8_lossy(line);
+        if line.is_empty() || module_of(&line, &module_suffix).is_some() {
+            continue;
+        }
+        if let Some(module) = module_of(&line, tree_suffix) {
+            scanned.uses.insert(module);
+        } else if let Some(library) = line.strip_prefix("-l") {
+            scanned.links.libraries.push(library.to_string());
+        } else {
+            scanned.links.objects.push(line.into_owned());
+        }
+    }
+    scanned
+}
+
+/// A list of strings as a TOML array.
+pub(super) fn toml_strings(strings: &[String]) -> String {
+    let strings: Vec<String> = strings.iter().map(|string| toml_string(string)).collect();
+    format!("[{}]", strings.join(", "))
+}
+
+/// The strings in `value`, an array of strings.
+pub(super) fn strings_of(value: &toml_edit::Value) -> Option<Vec<String>> {
+    value
+        .as_array()?
+        .iter()
+        .map(|string| Some(string.as_str()?.to_string()))
         .collect()
 }
 
-/// The text of a scan entry: a table for each module, with `uses`, or with
-/// `exit-code` and `output` if `sac2c -M` failed.
+/// The fields `uses`, `objects` and `libraries` of a scan entry's table or
+/// of the file next to a fingerprint, as TOML lines.
+pub(super) fn scanned_text(scanned: &Scanned) -> String {
+    format!(
+        "uses = {}\nobjects = {}\nlibraries = {}\n",
+        toml_names(&scanned.uses),
+        toml_strings(&scanned.links.objects),
+        toml_strings(&scanned.links.libraries)
+    )
+}
+
+/// The text of a scan entry: a table for each module, with `uses`,
+/// `objects` and `libraries`, or with `exit-code` and `output` if
+/// `sac2c -M` failed.
 fn scan_entry_text(scans: &BTreeMap<ModuleName, Scan>) -> String {
     let mut text = String::new();
     for (module, scan) in scans {
@@ -563,7 +632,7 @@ fn scan_entry_text(scans: &BTreeMap<ModuleName, Scan>) -> String {
         }
         text.push_str(&format!("[{module}]\n"));
         match scan {
-            Scan::Uses(uses) => text.push_str(&format!("uses = {}\n", toml_names(uses))),
+            Scan::Done(scanned) => text.push_str(&scanned_text(scanned)),
             Scan::Failed { exit_code, output } => {
                 text.push_str(&format!("exit-code = {exit_code}\n"));
                 text.push_str(&format!("output = {}\n", toml_string(output)));
@@ -591,9 +660,18 @@ fn parse_scan_entry(
             .ok_or_else(|| format!("`{key}` is not a table"))?;
         let field = |name: &str| table.get(name).and_then(|item| item.as_value());
         let scan = match (field("uses"), field("exit-code"), field("output")) {
-            (Some(uses), None, None) => Scan::Uses(
-                names_of(uses).ok_or_else(|| format!("`{key}.uses` is not a list of modules"))?,
-            ),
+            (Some(uses), None, None) => Scan::Done(Scanned {
+                uses: names_of(uses)
+                    .ok_or_else(|| format!("`{key}.uses` is not a list of modules"))?,
+                links: Links {
+                    objects: field("objects")
+                        .and_then(strings_of)
+                        .ok_or_else(|| format!("`{key}.objects` is not a list of strings"))?,
+                    libraries: field("libraries")
+                        .and_then(strings_of)
+                        .ok_or_else(|| format!("`{key}.libraries` is not a list of strings"))?,
+                },
+            }),
             (None, Some(exit_code), Some(output)) => Scan::Failed {
                 exit_code: exit_code
                     .as_integer()
@@ -606,7 +684,7 @@ fn parse_scan_entry(
             },
             _ => return Err(format!("`{key}` has other fields than a scan")),
         };
-        if table.len() != if matches!(scan, Scan::Uses(_)) { 1 } else { 2 } {
+        if table.len() != if matches!(scan, Scan::Done(_)) { 3 } else { 2 } {
             return Err(format!("`{key}` has other fields than a scan"));
         }
         scans.insert(module, scan);

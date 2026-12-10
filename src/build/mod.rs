@@ -3,11 +3,15 @@
 //! [check of the project's directory](check_project_dir) (see "Build keys"
 //! and "Paths" in `doc/design/building-and-running.md`), the
 //! [module graph](graph), [where each module is built](location), the
-//! [fingerprints](fingerprint) in `target/`, and [compiling](compile) the
-//! modules and executables.
+//! [fingerprints](fingerprint) in `target/`, the [C files](c_files) and
+//! include directories of each module and executable, and
+//! [compiling](compile) them.
 
 #[cfg(test)]
 mod build_test;
+pub mod c_files;
+#[cfg(test)]
+mod c_files_test;
 pub mod compile;
 #[cfg(test)]
 mod compile_test;
@@ -38,7 +42,7 @@ use crate::sac2c::{FoundModules, Sac2cError, Target, ended};
 
 /// The format of the builds, the first input of every build identity and
 /// build key: a later KnapSaC that builds differently gets new keys.
-pub const FORMAT: &str = "1";
+pub const FORMAT: &str = "2";
 
 /// An error of building.
 #[derive(Debug, thiserror::Error)]
@@ -126,6 +130,51 @@ pub enum BuildError {
         /// What `sac2c` wrote on standard output and standard error.
         output: String,
     },
+    /// A module or program links an object of which neither the C file nor
+    /// the object itself is next to its SaC file.
+    #[error("{unit} links {object}, which is not there")]
+    NoObject {
+        /// The module or program, such as `module Twiddle in package fft`.
+        unit: String,
+        /// The object, as `#pragma linkobj` gives it.
+        object: String,
+        /// The files that are missing, and what to do.
+        details: Vec<String>,
+    },
+    /// A module or program links an object whose path contains `..` and
+    /// whose C file exists, so that the object would be made outside the
+    /// working directory.
+    #[error("{unit} links {object}, whose C file is not below the directory of its SaC file")]
+    ObjectOutside {
+        /// The module or program.
+        unit: String,
+        /// The object, as `#pragma linkobj` gives it.
+        object: String,
+        /// The C file, and what to do.
+        details: Vec<String>,
+    },
+    /// Two include directories of one package that a module or program
+    /// gets contain a header with the same name.
+    #[error("{unit} gets two headers {name}")]
+    TwoHeaders {
+        /// The module or program.
+        unit: String,
+        /// The name of the headers, such as `twiddle.h`.
+        name: String,
+        /// The headers, and what to do.
+        details: Vec<String>,
+    },
+    /// An include directory of a module or program contains a file with the
+    /// name of one in `sac2c`'s include directories.
+    #[error("{unit} has a header {name}, which hides that of sac2c")]
+    HidesSac2cHeader {
+        /// The module or program.
+        unit: String,
+        /// The name of the file, such as `sac.h`.
+        name: String,
+        /// The file, that of `sac2c`, and what to do.
+        details: Vec<String>,
+    },
     /// A scan entry in the cache cannot be read.
     #[error("the scan entry `{}` is not valid: {problem}", path.display())]
     InvalidScanEntry {
@@ -163,7 +212,13 @@ impl BuildError {
             }
             BuildError::NotDeclared { details, .. }
             | BuildError::NotProvided { details, .. }
-            | BuildError::Cycle { details } => details.iter().map(String::as_str).collect(),
+            | BuildError::Cycle { details }
+            | BuildError::NoObject { details, .. }
+            | BuildError::ObjectOutside { details, .. }
+            | BuildError::TwoHeaders { details, .. }
+            | BuildError::HidesSac2cHeader { details, .. } => {
+                details.iter().map(String::as_str).collect()
+            }
             BuildError::InvalidScanEntry { .. } => {
                 vec!["Remove the file, so that the package is scanned again."]
             }

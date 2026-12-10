@@ -13,7 +13,10 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 use toml_edit::{Document, Value};
 
-use super::graph::{GraphInputs, ModuleGraph, ModuleId, Unit, Used, unit_file};
+use super::graph::{
+    GraphInputs, Links, ModuleGraph, ModuleId, Scanned, Unit, Used, scanned_text, strings_of,
+    unit_file,
+};
 use super::location::Location;
 use super::{BuildError, hex, toml_string, write_number, write_text};
 use crate::file_access;
@@ -192,21 +195,21 @@ pub(super) fn names_of(value: &Value) -> Option<BTreeSet<ModuleName>> {
 /// The text of the file of a fingerprint in `target/`: the fingerprint, if
 /// the module or executable is built, and the result of `sac2c -M`, the
 /// hash of the build identity, the SHA-256 of the file's contents, and the
-/// modules that the file uses.
+/// modules that the file uses, the objects and the libraries that it links.
 pub(super) fn fingerprint_text(
     fingerprint: Option<&str>,
     identity: &str,
     source: &str,
-    uses: &BTreeSet<ModuleName>,
+    scanned: &Scanned,
 ) -> String {
     let fingerprint = fingerprint.map_or_else(String::new, |fingerprint| {
         format!("fingerprint = {}\n", toml_string(fingerprint))
     });
     format!(
-        "{fingerprint}identity = {}\nsource = {}\nuses = {}\n",
+        "{fingerprint}identity = {}\nsource = {}\n{}",
         toml_string(identity),
         toml_string(source),
-        toml_names(uses)
+        scanned_text(scanned)
     )
 }
 
@@ -219,14 +222,11 @@ pub(super) fn stored_fingerprint(path: &Path) -> Option<String> {
     Some(fingerprint.to_string())
 }
 
-/// The modules from the file `path` next to a fingerprint, if it was made
-/// for the build identity with the hash `identity` and the contents with the
-/// SHA-256 `source`. A file that is missing or cannot be read is made again.
-pub(super) fn read_fingerprint(
-    path: &Path,
-    identity: &str,
-    source: &str,
-) -> Option<BTreeSet<ModuleName>> {
+/// The result of `sac2c -M` from the file `path` next to a fingerprint, if
+/// it was made for the build identity with the hash `identity` and the
+/// contents with the SHA-256 `source`. A file that is missing or cannot be
+/// read is made again.
+pub(super) fn read_fingerprint(path: &Path, identity: &str, source: &str) -> Option<Scanned> {
     let text = file_access::read_to_string(path).ok()?;
     let document = Document::parse(text).ok()?;
     let table = document.as_table();
@@ -234,7 +234,13 @@ pub(super) fn read_fingerprint(
     if field("identity")?.as_str()? != identity || field("source")?.as_str()? != source {
         return None;
     }
-    names_of(field("uses")?)
+    Some(Scanned {
+        uses: names_of(field("uses")?)?,
+        links: Links {
+            objects: strings_of(field("objects")?)?,
+            libraries: strings_of(field("libraries")?)?,
+        },
+    })
 }
 
 /// The file of the fingerprint of `unit` in the build's directory

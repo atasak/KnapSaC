@@ -6,6 +6,7 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::build::BuildError;
 use crate::cache::Cache;
 use crate::commands::build::{BuildRequest, build};
 use crate::commands::cache::{Selection, clean};
@@ -413,9 +414,57 @@ fn the_calls_of_the_design_s_example() {
             .unwrap();
     assert!(fingerprint.starts_with("fingerprint = \""), "{fingerprint}");
     assert!(
-        fingerprint.ends_with("uses = [\"Fft\", \"Utils\"]\n"),
+        fingerprint.ends_with("uses = [\"Fft\", \"Utils\"]\nobjects = []\nlibraries = []\n"),
         "{fingerprint}"
     );
+}
+
+#[test]
+fn two_headers_in_two_packages_are_a_warning_before_the_call_and_an_object_that_is_not_there_an_error()
+ {
+    let setup = Setup::new();
+    write(
+        &setup.utils.join("src/Utils.sac"),
+        "module Utils;\nuse StdIO: all;\n#pragma linkobj \"utils.o\"\n",
+    );
+    write(&setup.utils.join("src/utils.c"), "int utils;\n");
+    write(&setup.utils.join("src/twiddle.h"), "int twiddle;\n");
+    let linalg = setup.project_dir.join("src/linalg");
+    write(
+        &linalg.join("Matrix.sac"),
+        "module Matrix;\nuse Fft: all;\nimport Utils: {f};\n#pragma linkobj \"matrix.o\"\n",
+    );
+    write(&linalg.join("matrix.c"), "int matrix;\n");
+    write(&linalg.join("twiddle.h"), "int twiddle;\n");
+
+    let (result, text) = setup.run(&Args::default());
+    result.unwrap();
+    let warning = format!(
+        "Compiling Matrix (matrix)\nwarning: module Matrix in package matrix gets two headers twiddle.h, and uses the first\n  {} (matrix)\n  {} (utils)\n",
+        linalg.join("twiddle.h").display(),
+        setup.utils.join("src/twiddle.h").display()
+    );
+    assert!(text.contains(&warning), "{text}");
+    // `Solve` and `bench` get both too.
+    assert_eq!(text.matches("warning: ").count(), 3, "{text}");
+    // A build that compiles nothing prints nothing.
+    setup.compiled();
+    let (result, text) = setup.run(&Args::default());
+    result.unwrap();
+    assert!(!text.contains("warning: "), "{text}");
+
+    // An object that is not there fails before anything is compiled.
+    write(
+        &linalg.join("solve/Solve.sac"),
+        "module Solve;\nuse Matrix: all;\n#pragma linkobj \"solve.o\"\n",
+    );
+    let (result, _) = setup.run(&Args::default());
+    let error = result.unwrap_err();
+    assert!(
+        matches!(&error, crate::Error::Build(BuildError::NoObject { object, .. }) if object == "solve.o"),
+        "{error:?}"
+    );
+    assert_eq!(setup.compiled(), Vec::<String>::new());
 }
 
 #[test]

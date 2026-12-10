@@ -15,10 +15,13 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use super::BuildError;
+use super::c_files::CFiles;
 use super::fingerprint::{
     self, Fingerprint, fingerprint_path, fingerprint_text, stored_fingerprint,
 };
-use super::graph::{GraphInputs, ModuleGraph, ModuleId, Unit, Used, describe_unit, unit_file};
+use super::graph::{
+    GraphInputs, ModuleGraph, ModuleId, Scanned, Unit, Used, describe_unit, unit_file,
+};
 use super::jobs::{lock, run_jobs};
 use super::location::{CacheBuild, Location, indirect_uses, modules_used, repository};
 use crate::cache::keys::{PackageKey, RepoKey, ShortHash};
@@ -44,6 +47,9 @@ pub struct Build<'a> {
     /// Where each module of the graph is built, from
     /// [`locations`](super::location::locations).
     pub locations: &'a BTreeMap<ModuleId, Location>,
+    /// The C files and include directories of each unit of the graph, from
+    /// [`c_files`](super::c_files::c_files).
+    pub c_files: &'a BTreeMap<Unit, CFiles>,
     /// Its profile, or `None` for no profile.
     pub profile: Option<&'a ProfileName>,
     /// A unit of the graph that is not built, only what it uses: the unit
@@ -344,21 +350,24 @@ fn build_in_target(
 ) -> Result<(), BuildError> {
     let inputs = &build.inputs;
     let (file, dirs) = call_inputs(build, unit);
-    compiling(output, inputs, unit, label);
+    compiling(output, build, unit, label);
     let used = used_by(build.graph, unit);
-    let names: BTreeSet<ModuleName> = used
-        .iter()
-        .map(|used| match used {
-            Used::Module(id) => id.module.clone(),
-            Used::Found(name) => name.clone(),
-        })
-        .collect();
+    let scanned = Scanned {
+        uses: used
+            .iter()
+            .map(|used| match used {
+                Used::Module(id) => id.module.clone(),
+                Used::Found(name) => name.clone(),
+            })
+            .collect(),
+        links: build.graph.links.get(unit).cloned().unwrap_or_default(),
+    };
     let identity = inputs.identity.hash();
     let fingerprint_file = fingerprint_path(inputs.build_dir, unit);
     if let Some(parent) = fingerprint_file.parent() {
         file_access::create_dir_all(parent)?;
     }
-    let text = |value| fingerprint_text(value, identity.as_str(), &fingerprint.source, &names);
+    let text = |value| fingerprint_text(value, identity.as_str(), &fingerprint.source, &scanned);
     file_access::write(&fingerprint_file, text(None))?;
 
     let out = match unit {
@@ -429,7 +438,7 @@ fn build_module(
     let commit = repository(inputs, id).map_or("", |repository| &repository.commit.as_str()[..8]);
     let activity = format!("compiles {} of {} {commit}…", id.module, id.package);
     cache.make_entry(&cached.entry, &activity, output, |tmp| {
-        compiling(output, inputs, &unit, label);
+        compiling(output, build, &unit, label);
         file_access::create_dir_all(&tmp.entry)?;
         let options = inputs
             .options
@@ -465,8 +474,11 @@ fn build_module(
     Ok(())
 }
 
-/// Prints `Compiling <name> (<package>)<label>` for `unit`.
-fn compiling(output: &Output, inputs: &GraphInputs<'_>, unit: &Unit, label: &str) {
+/// Prints `Compiling <name> (<package>)<label>` for `unit` of `build`, and
+/// then the warnings of its [C files](super::c_files::CFiles), before its
+/// call.
+fn compiling(output: &Output, build: &Build<'_>, unit: &Unit, label: &str) {
+    let inputs = &build.inputs;
     let (name, package) = match unit {
         Unit::Module(id) => (id.module.as_str(), &id.package),
         Unit::Executable(name) => (name.as_str(), &inputs.project.name),
@@ -475,6 +487,15 @@ fn compiling(output: &Output, inputs: &GraphInputs<'_>, unit: &Unit, label: &str
         "Compiling",
         format!("{name} ({}){label}", describe_package(inputs.lock, package)),
     );
+    for warning in build
+        .c_files
+        .get(unit)
+        .into_iter()
+        .flat_map(|c| &c.warnings)
+    {
+        let details: Vec<&str> = warning.details.iter().map(String::as_str).collect();
+        output.warning(&warning.message, &details);
+    }
 }
 
 /// Calls `sac2c` with `arguments`, which compile `unit` with `-o <out>`, in

@@ -230,6 +230,7 @@ impl Setup {
             inputs,
             graph: &graph,
             locations: &locations,
+            c_files: &BTreeMap::new(),
             profile: None,
             skip: None,
         };

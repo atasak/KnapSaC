@@ -360,6 +360,79 @@ random part of a temporary path in a call; not this step's.
 No command was refused. One test was appended to `manage_test.rs` with a
 heredoc instead of the Edit tool.
 
+### 20I1: Finding C files
+
+All of the *Done when* is met. What changed:
+
+- **The `-M` result** (`build/graph.rs`): `parse_scan` keeps `-l<name>` as a
+  library and every other line, except trees and module libraries, as an
+  object, in the output's order. `ModuleGraph::links` holds a `Links`
+  (`objects`, `libraries`) for each unit. Scan entries and fingerprint files
+  have `objects` and `libraries` after `uses`; a scan entry's table without
+  them is invalid, a fingerprint file without them is scanned again.
+  `FORMAT` of the builds is `2`, so old scan entries are not read.
+- **`build/c_files.rs`** (new): `c_files` gives each unit of the graph its
+  `CFiles`: the C files to compile (object relative to the working directory,
+  C file absolute), its include directories in the design's order, and the
+  header warnings. It runs in `build_units` right after each graph, before
+  anything is compiled. `compile.rs` prints the warnings after the unit's
+  `Compiling` line, so only when the unit is compiled.
+- **`sac2c::found::sac2c_headers`** reads `SACINCLUDES` from the output of
+  `-prsc` (`NAME :=  "value"`, from `PrintResources` in `resource.c`) and
+  lists its absolute `-I` directories with `list_dir`, which now also says
+  whether an entry is a file (`FileInfo::is_file`). `found` became a public
+  module for it, since the conventions forbid a re-export.
+- **The stand-in `sac2c`** answers `-M` with `awk` instead of `sed`: also
+  `#pragma linkobj`/`linkwith`, and `#ifdef SAC_TARGET_<t>` … `#endif` (not
+  nested) for the target of `-t`; sorted with `LC_ALL=C`, as `sac2c` does.
+
+Decisions to check (wording and details not in the design):
+
+- **An object that does not end in `.o`** has no C file: it must exist, or
+  the error says `src/fast.a does not exist.` and `Add src/fast.a, or correct
+  the #pragma linkobj in src/Matrix.sac.`
+- **The error for `..` with a C file:** `module Matrix in package matrix
+  links ../c/twiddle.o, whose C file is not below the directory of its SaC
+  file`, with `The object of src/linalg/../c/twiddle.c would be made outside
+  the working directory.` and `Move the C file next to src/linalg/Matrix.sac
+  or into a directory below it.`
+- **Order of include directories:** a module counts among the modules by its
+  own name; an executable's own directories come first. A unit's own
+  directories (C files and objects left to `sac2c`) are sorted by path, and
+  the SaC file's directory follows, unless it is already among them.
+  Directories are normalized without `.`, but `..` is kept
+  (`src/../other` for `../other/old.o`).
+- **The check of `sac2c`'s headers** covers each unit's own include
+  directories, and counts any file name, not only `.h`; two headers count
+  only names ending in `.h`. Three or more with the same name: an error if
+  two are of one package (it lists that package's), else one warning that
+  lists all.
+- **A relative `-I` in `SACINCLUDES`**, or a missing directory, is left out,
+  as for trees.
+- **`knapsac debug`:** the warnings are not printed before its own call yet;
+  noted under 20I2, which adds its `-Xp -I`.
+
+Tests: new `objects_and_libraries_are_kept_in_a_scan_entry_and_a_fingerprint_file`
+(`graph_test.rs`); `build/c_files_test.rs` with eight tests (the example with
+an object in a subdirectory and an indirect use, from stored results too;
+`#ifdef SAC_TARGET_cuda`; a checked-in `.o` and `.h`, an absolute path and
+`..` without a C file; the missing object; `..` with a C file; two headers in
+one package, not counting a subdirectory; the warning between two packages;
+`sac.h` from the stand-in's `SACINCLUDES`); and
+`two_headers_in_two_packages_are_a_warning_before_the_call_and_an_object_that_is_not_there_an_error`
+(`commands/build_test.rs`). `graph_test.rs`'s `Setup` and helpers are
+`pub(super)` so that `c_files_test.rs` uses them, and `graph_from` goes
+through the new `with_inputs_for`. Changed: the expected texts of a scan
+entry and of fingerprint files in `the_graph_of_the_design_s_example`,
+`a_package_called_bin_with_a_module_named_like_an_executable_does_not_clash`
+and `the_calls_of_the_design_s_example` (the new fields);
+`an_invalid_scan_entry_is_an_error` has the new fields, and three more cases
+(`objects`, a missing `libraries`, an extra field);
+`list_dir_gives_name_size_and_time_of_change_outside` checks `is_file`.
+
+The flaky `the_options_go_only_to_the_unit_s_call` failed once in the full
+run and passed when run again. No command was refused.
+
 ## Review findings
 
 Findings from the current design check or full review.
