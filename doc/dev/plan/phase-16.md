@@ -463,7 +463,25 @@ it, and describes what a package needs from KnapSaC for it.
   differs only by `.git` rewriting the lock file without `Moving`, and with
   `--locked` leaving it unchanged without an error.
 
-- [ ] 16I9: **Fixes to C files and build scripts** (16D5; after 20I5). Check
+- [ ] 16I12: **`sac2c` and its standard library from `vendor/`** (after
+  16I11). Build `sac2c` from the submodule `vendor/sac2c`, and with it the
+  standard library from `vendor/stdlib`, into `target/` (for example
+  `target/sac/`). `dev/scripts/with_sac2c.sh` uses these builds by default
+  and builds them first when they are missing, so that `cargo clean` only
+  costs time. `KNAPSAC_SAC2C_BUILD` and `KNAPSAC_STDLIB_BUILD` still name
+  other builds, such as `/home/niek/sac/sac2c/build_p/`. The standard
+  library's build writes `~/.sac2crc`, outside the working directories: find
+  how to keep it inside them, for example with `HOME` in `$TMPDIR` or a CMake
+  option, and ask the user if that is not possible. Update *Tests* in
+  `doc/dev/claude.md`, and say in [all checks](../procedures/all-checks.md)
+  that the first run builds them. `vendor/integrationtests` is phase 22's.
+  *Done when:* without these builds in `target/`,
+  `dev/scripts/with_sac2c.sh cargo test with_the_real_sac2c` builds them
+  inside the sandbox and the tests reach `sac2c`, with only the six known
+  failures that 16I9 fixes, and nothing outside the working directories is
+  written.
+
+- [ ] 16I9: **Fixes to C files and build scripts** (16D5; after 20I5, 16I12). Check
   a unit's own objects before the build, and only its headers before its
   call when a script's output adds headers (R9). Match only `NotFound` in
   `files_in`, and report a link loop in a script's output as `ScriptOutput`
