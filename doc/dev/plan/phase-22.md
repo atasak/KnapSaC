@@ -65,6 +65,12 @@ separately, because it needs the network and a real `sac2c`), and how it keeps
 to the [rules for tests](../claude.md#tests) and
 [restricted file access](../../design/file-access.md).
 
+**A test branch of dependencies:** without `real-directories`, KnapSaC uses
+the branch `knapsac-test` of a dependency's repository if it exists, and its
+default branch otherwise, so that the two packages can be tested from branches
+with their `KnapSaC.toml` before it is upstream. Decide how this fits the
+versions of the lock file, and how a test sees which branch was used.
+
 **Gaps:** every gap that the refactor finds becomes a design change in this
 phase, or an entry in [unplanned work](../unplanned-work.md) with the
 workaround that the packages use until then.

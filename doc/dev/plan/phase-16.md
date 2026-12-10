@@ -408,7 +408,65 @@ it, and describes what a package needs from KnapSaC for it.
   once from a shared library that a build script made, the second also from a
   script entry in the cache.
 
-- [ ] **Full review** (*Procedures* in doc/dev/claude.md).
+- [x] **Full review** (*Procedures* in doc/dev/claude.md).
+
+- [ ] 16D5: **The design after the full review** (16D3, 16D4). Write the
+  decisions of the full review into the design: the checks of a unit's own
+  objects come before the build unless its own package has a build script,
+  and only the header checks wait for a script's output, and only when it adds
+  headers (R9, *C files* in `building-and-running.md`); `url` is removed with
+  `etag` before the copy of another URL is written (R3); an index read from a
+  URL may name only remote repositories, `https`, `ssh` and `git`, and one
+  from a file also local ones (R11); a change of a URL's spelling is not a
+  move (R14), all in `package-index.md`; the index lock's waiting message
+  there, and `libraries` in the glossary's **scan entry** and in the layout of
+  `central-cache.md` (R8). *Done when:* the pages say this, and the user
+  approved them.
+
+- [ ] 16I7: **`ureq` 3.6.0** (16D1). Update `ureq` to 3.6.0 with its default
+  provider `aws-lc-rs`, with the other updates of `cargo update` (R1). Say
+  in *The crate* in `conventions.md` that it compiles the C library AWS-LC,
+  why that is accepted unlike the crate `curl` (post-quantum key exchange,
+  the crate's default), and what building it needs. *Done when:* `Cargo.lock`
+  has `ureq` 3.6.0, the conventions say this, and all checks pass, with the
+  test of the real client refusing to run.
+
+- [ ] 16I8: **Fixes to the index** (16D5; after 16I7). Remove `url` with
+  `etag` before writing the copy of another URL (R3). Refuse `file://` URLs
+  and paths in an index read from a URL (R11). Compare normalized URLs in
+  `print_changes`, and write the index's spelling without `Moving` (R14).
+  *Done when:* tests show an `index.toml` of another URL with its old `url`
+  not being used as the fallback, an index from a URL with a local entry
+  giving an error only when its name is asked for, the same entry accepted
+  from a file location, and a URL that differs only by `.git` rewriting the
+  lock file without `Moving`.
+
+- [ ] 16I9: **Fixes to C files and build scripts** (16D5; after 20I5). Check
+  a unit's own objects before the build, and only its headers before its
+  call when a script's output adds headers (R9). Match only `NotFound` in
+  `files_in`, and report a link loop in a script's output as `ScriptOutput`
+  (R5). Give write permission back before removing a script's working and
+  output directory in `target/`, with the function of 16I3 (R13). Name script
+  entries in the help of `cache clean --unused-days` (R6), and `-E` in the
+  doc comments of `compile.rs` and `debug.rs` (R7). Check whole arguments in
+  `the_options_go_only_to_the_unit_s_call` (R10). Correct the SaC and C code
+  of the five tests with the installed `sac2c` in `tests/build.rs`: `long`
+  for SaC's `int` in `twice.h`, and the import of `-` in `bench.sac` (R2).
+  *Done when:* tests show a missing object of a package without a script that
+  uses one with a script failing before anything is compiled; a header clash
+  with a script's output failing just before the call; a loop giving the
+  design's message; a script that leaves a read-only directory being run
+  again; the help text; and the user has run
+  `cargo test --test build with_the_real_sac2c` outside the sandbox, with each
+  test passing or a step for each failure.
+
+- [ ] 16I10: **Refactoring after the full review** (after 16I9). Remove the
+  unreachable `NONE` fallback in `c_files_for`, move the building of the jobs
+  out of `build_all` into its own function, write `result?` once in
+  `script.rs`, and give the file of
+  `two_processes_that_need_one_script_entry_run_its_script_once` through a
+  variable of its own instead of `../../../../go` (R15). *Done when:* the
+  tests pass unchanged, apart from that test's script.
 
 - [ ] **All checks** (*Procedures* in doc/dev/claude.md).
 

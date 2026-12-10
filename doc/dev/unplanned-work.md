@@ -8,6 +8,8 @@ Delete an item when it is planned or decided.
 The user's own review points. Each design check and full review discusses them
 together with its findings.
 
+- You should have access to sac2c somehow as well
+
 ## Workflow
 
 These parts of the workflow that we adapted may be useful later:
@@ -59,6 +61,12 @@ Plan a step for what this needs. KnapSaC is not released until it is ready.
 - **A test of the guide's examples,** for example one that reads every
   `KnapSaC.toml` example in `doc/guide/` with KnapSaC's own parser. The
   examples are checked by hand for now.
+- **Build scripts must not change their package's files.** The guide's page
+  on build scripts says that this is strongly discouraged: a script writes
+  only into `KNAPSAC_OUT_DIR`. KnapSaC's check after a script in `target/` is
+  not complete (a file that the script creates only if it is missing, a file
+  rewritten with the same contents, SaC files and `KnapSaC.toml`), and a
+  script that does this anyway is the package author's fault.
 
 ## Later features
 
