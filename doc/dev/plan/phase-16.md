@@ -485,7 +485,7 @@ it, and describes what a package needs from KnapSaC for it.
   again; the help text; and the tests with the real `sac2c` in all checks
   passing, or a step for each failure.
 
-- [ ] 16I10: **Refactoring after the full review** (after 16I9). Remove the
+- [x] 16I10: **Refactoring after the full review** (after 16I9). Remove the
   unreachable `NONE` fallback in `c_files_for`, move the building of the jobs
   out of `build_all` into its own function, write `result?` once in
   `script.rs`, and give the file of

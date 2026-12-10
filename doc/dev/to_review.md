@@ -1015,6 +1015,37 @@ Found, not fixed: `knapsac clean` removes `target/` without giving write
 permission back, so a read-only directory that a script left in its output
 makes it fail. No command was refused.
 
+### 16I10: Refactoring after the full review
+
+Finding R15. All of the *Done when* is met, with one more test helper change
+(below); the seven tests with the real `sac2c` pass (with your local builds).
+
+What changed:
+
+- **`c_files_for`** (`compile.rs`) indexes `build.c_files[unit]`, without the
+  `NONE` fallback. As `Build::c_files` says, it holds every unit of the graph.
+- **`job_graph`** (`compile.rs`) builds the jobs of `build_all` and their
+  dependencies, and returns them in the new private struct `Jobs`
+  (`dependencies`, `scripts`, `entry_scripts`, `in_cache`). `build_all`
+  computes the fingerprints, calls it and runs the jobs. The name `jobs` was
+  taken by `build_all`'s parameter.
+- **`run_in_target`** (`script.rs`) writes `result?` once: the working
+  directory is removed (or not, with `build-in`) first, and then `result?`
+  and `removed?` follow.
+- **`two_processes_that_need_one_script_entry_run_its_script_once`**: its
+  script sets `go='<test dir>/go'` and waits for `"$go"`. For this, the test
+  makes its `TestDir` first and passes it to the new `Setup::with_in`, which
+  `Setup::with` now calls with a new `TestDir`.
+
+Decision to check:
+
+- **The `NONE` fallback was not unreachable:** the helper `build` in
+  `compile_test.rs` passed an empty map of C files. It now passes an empty
+  `CFiles` for each module of its graph (none of these tests has C files),
+  so the tests themselves are unchanged.
+
+No command was refused.
+
 ## Review findings
 
 Findings from the current design check or full review.

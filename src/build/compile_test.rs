@@ -229,11 +229,17 @@ impl Setup {
             .modules
             .retain(|id, _| matches!(locations[id], Location::Cache(_)));
         graph.executables.clear();
+        // No module of these tests has C files.
+        let c_files: BTreeMap<Unit, CFiles> = graph
+            .modules
+            .keys()
+            .map(|id| (Unit::Module(id.clone()), CFiles::default()))
+            .collect();
         let build = Build {
             inputs,
             graph: &graph,
             locations: &locations,
-            c_files: &BTreeMap::new(),
+            c_files: &c_files,
             headers: &BTreeMap::new(),
             outputs: &BTreeMap::new(),
             profile: None,

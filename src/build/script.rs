@@ -353,13 +353,12 @@ pub(super) fn run_in_target(
         }
     };
     let result = run(script, &out, &run_dir, true, output);
-    if package.package.build_in.is_none() {
-        let removed = remove_script_dir(work_dir);
-        result?;
-        removed?;
-    } else {
-        result?;
-    }
+    let removed = match package.package.build_in {
+        Some(_) => Ok(()),
+        None => remove_script_dir(work_dir),
+    };
+    result?;
+    removed?;
     check_output(&out, name, script.build)?;
     if other_files(package)? != target_script.others {
         return Err(BuildError::ScriptChangedPackage {

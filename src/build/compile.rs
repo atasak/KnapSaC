@@ -193,78 +193,12 @@ pub fn build_all(
             &mut other,
         )?);
     }
-
-    let job_of = |index: usize, id: &ModuleId| match &builds[index].locations[id] {
-        Location::Cache(cached) => Job::Cache(cached.dir.clone()),
-        Location::Target => Job::Target(index, Unit::Module(id.clone())),
-    };
-    let mut in_cache: BTreeMap<PathBuf, (usize, &ModuleId, &CacheBuild)> = BTreeMap::new();
-    let mut dependencies: BTreeMap<Job, BTreeSet<Job>> = BTreeMap::new();
-    let mut scripts: BTreeMap<(usize, PackageName), TargetScript<'_>> = BTreeMap::new();
-    let mut entry_scripts: BTreeMap<PathBuf, (usize, CacheScript<'_>)> = BTreeMap::new();
-    let mut entry_of: BTreeMap<(usize, PackageName), PathBuf> = BTreeMap::new();
-    for (index, build) in builds.iter().enumerate() {
-        let (in_target, in_cache) = scripts_to_run(build, sac2c, &mut other)?;
-        for script in in_target {
-            let name = script.script.package.package.name.clone();
-            dependencies.insert(Job::Script(index, name.clone()), BTreeSet::new());
-            scripts.insert((index, name), script);
-        }
-        for script in in_cache {
-            let name = script.script.package.package.name.clone();
-            let path = cache.entry_path(&script.entry);
-            entry_of.insert((index, name), path.clone());
-            dependencies.insert(Job::ScriptEntry(path.clone()), BTreeSet::new());
-            entry_scripts.entry(path).or_insert((index, script));
-        }
-    }
-    // A unit waits for the scripts that it needs. A script that is not a
-    // job counts as done.
-    let after_scripts = |index: usize, unit: &Unit, mut needs: BTreeSet<Job>| {
-        needs.extend(
-            script_packages(&builds[index], unit)
-                .into_iter()
-                .map(|package| match entry_of.get(&(index, package.clone())) {
-                    Some(path) => Job::ScriptEntry(path.clone()),
-                    None => Job::Script(index, package),
-                }),
-        );
-        needs
-    };
-    for (index, build) in builds.iter().enumerate() {
-        for (id, location) in build.locations {
-            if let Location::Cache(cached) = location {
-                let unit = Unit::Module(id.clone());
-                if in_cache.contains_key(&cached.dir) || is_skipped(build, &unit) {
-                    continue;
-                }
-                in_cache.insert(cached.dir.clone(), (index, id, cached));
-                let needs = modules_used(build.graph, id)
-                    .map(|used| job_of(index, used))
-                    .collect();
-                dependencies.insert(
-                    Job::Cache(cached.dir.clone()),
-                    after_scripts(index, &unit, needs),
-                );
-            }
-        }
-        for (unit, fingerprint) in &fingerprints[index] {
-            let path = fingerprint_path(build.inputs.build_dir, unit);
-            if is_skipped(build, unit)
-                || (stored_fingerprint(&path).as_deref() == Some(fingerprint.value.as_str())
-                    && file_access::exists(&unit_output(&build.inputs, unit))?)
-            {
-                continue;
-            }
-            let needs = modules_of(used_by(build.graph, unit))
-                .map(|used| job_of(index, used))
-                .collect();
-            dependencies.insert(
-                Job::Target(index, unit.clone()),
-                after_scripts(index, unit, needs),
-            );
-        }
-    }
+    let Jobs {
+        dependencies,
+        scripts,
+        entry_scripts,
+        in_cache,
+    } = job_graph(builds, &fingerprints, sac2c, cache, &mut other)?;
 
     let label = |index: usize| {
         if builds.len() == 1 {
@@ -363,6 +297,110 @@ pub fn build_all(
         );
     }
     Ok(())
+}
+
+/// The jobs of [`build_all`], and what each of them builds.
+struct Jobs<'a> {
+    /// Each job, with the jobs that must be done before it starts.
+    dependencies: BTreeMap<Job, BTreeSet<Job>>,
+    /// The build script of each [`Job::Script`], by its build and package.
+    scripts: BTreeMap<(usize, PackageName), TargetScript<'a>>,
+    /// The build script of each [`Job::ScriptEntry`], with the first build
+    /// that needs it.
+    entry_scripts: BTreeMap<PathBuf, (usize, CacheScript<'a>)>,
+    /// The module of each [`Job::Cache`], with the first build that needs
+    /// it, and its build entry.
+    in_cache: BTreeMap<PathBuf, (usize, &'a ModuleId, &'a CacheBuild)>,
+}
+
+/// The jobs that `builds` need, as [`build_all`] describes, with the
+/// `fingerprints` of the units of each build. `other` holds the SHA-256 of
+/// the other files of each package, as in
+/// [`fingerprints`](fingerprint::fingerprints).
+fn job_graph<'a>(
+    builds: &[Build<'a>],
+    fingerprints: &[BTreeMap<Unit, Fingerprint>],
+    sac2c: &Sac2c,
+    cache: &Cache,
+    other: &mut BTreeMap<PackageName, [u8; 32]>,
+) -> Result<Jobs<'a>, BuildError> {
+    let job_of = |index: usize, id: &ModuleId| match &builds[index].locations[id] {
+        Location::Cache(cached) => Job::Cache(cached.dir.clone()),
+        Location::Target => Job::Target(index, Unit::Module(id.clone())),
+    };
+    let mut in_cache: BTreeMap<PathBuf, (usize, &ModuleId, &CacheBuild)> = BTreeMap::new();
+    let mut dependencies: BTreeMap<Job, BTreeSet<Job>> = BTreeMap::new();
+    let mut scripts: BTreeMap<(usize, PackageName), TargetScript<'_>> = BTreeMap::new();
+    let mut entry_scripts: BTreeMap<PathBuf, (usize, CacheScript<'_>)> = BTreeMap::new();
+    let mut entry_of: BTreeMap<(usize, PackageName), PathBuf> = BTreeMap::new();
+    for (index, build) in builds.iter().enumerate() {
+        let (in_target, in_cache) = scripts_to_run(build, sac2c, other)?;
+        for script in in_target {
+            let name = script.script.package.package.name.clone();
+            dependencies.insert(Job::Script(index, name.clone()), BTreeSet::new());
+            scripts.insert((index, name), script);
+        }
+        for script in in_cache {
+            let name = script.script.package.package.name.clone();
+            let path = cache.entry_path(&script.entry);
+            entry_of.insert((index, name), path.clone());
+            dependencies.insert(Job::ScriptEntry(path.clone()), BTreeSet::new());
+            entry_scripts.entry(path).or_insert((index, script));
+        }
+    }
+    // A unit waits for the scripts that it needs. A script that is not a
+    // job counts as done.
+    let after_scripts = |index: usize, unit: &Unit, mut needs: BTreeSet<Job>| {
+        needs.extend(
+            script_packages(&builds[index], unit)
+                .into_iter()
+                .map(|package| match entry_of.get(&(index, package.clone())) {
+                    Some(path) => Job::ScriptEntry(path.clone()),
+                    None => Job::Script(index, package),
+                }),
+        );
+        needs
+    };
+    for (index, build) in builds.iter().enumerate() {
+        for (id, location) in build.locations {
+            if let Location::Cache(cached) = location {
+                let unit = Unit::Module(id.clone());
+                if in_cache.contains_key(&cached.dir) || is_skipped(build, &unit) {
+                    continue;
+                }
+                in_cache.insert(cached.dir.clone(), (index, id, cached));
+                let needs = modules_used(build.graph, id)
+                    .map(|used| job_of(index, used))
+                    .collect();
+                dependencies.insert(
+                    Job::Cache(cached.dir.clone()),
+                    after_scripts(index, &unit, needs),
+                );
+            }
+        }
+        for (unit, fingerprint) in &fingerprints[index] {
+            let path = fingerprint_path(build.inputs.build_dir, unit);
+            if is_skipped(build, unit)
+                || (stored_fingerprint(&path).as_deref() == Some(fingerprint.value.as_str())
+                    && file_access::exists(&unit_output(&build.inputs, unit))?)
+            {
+                continue;
+            }
+            let needs = modules_of(used_by(build.graph, unit))
+                .map(|used| job_of(index, used))
+                .collect();
+            dependencies.insert(
+                Job::Target(index, unit.clone()),
+                after_scripts(index, unit, needs),
+            );
+        }
+    }
+    Ok(Jobs {
+        dependencies,
+        scripts,
+        entry_scripts,
+        in_cache,
+    })
 }
 
 /// The packages whose build scripts `unit` of `build` needs: its own
@@ -706,14 +744,7 @@ pub(crate) fn c_files_for<'a>(
     build: &Build<'a>,
     unit: &Unit,
 ) -> Result<Cow<'a, CFiles>, BuildError> {
-    static NONE: CFiles = CFiles {
-        compile: Vec::new(),
-        copy: Vec::new(),
-        include_dirs: Vec::new(),
-        library_dirs: Vec::new(),
-        warnings: Vec::new(),
-    };
-    let found = build.c_files.get(unit).unwrap_or(&NONE);
+    let found = &build.c_files[unit];
     if !needs_script_output(&build.inputs, build.graph, unit) {
         return Ok(Cow::Borrowed(found));
     }

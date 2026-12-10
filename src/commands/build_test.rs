@@ -73,7 +73,11 @@ impl Setup {
     /// [`with_profiles`](Setup::with_profiles), and the files `fft` of the
     /// package `fft`, which replace those with the same path.
     fn with(profiles: &str, fft: &[(&str, &str)]) -> Self {
-        let dir = TestDir::new();
+        Self::with_in(TestDir::new(), profiles, fft)
+    }
+
+    /// The setup of [`with`](Setup::with), in `dir`.
+    fn with_in(dir: TestDir, profiles: &str, fft: &[(&str, &str)]) -> Self {
         let lib = dir.dir("lib");
         write(&lib.join("tree/host/seq/libStdIOTree.so"), "tree");
         let sac2c = dir.sac2c(&[
@@ -1881,11 +1885,21 @@ fn a_package_in_the_cache_whose_modules_are_built_in_target_uses_its_script_entr
 fn two_processes_that_need_one_script_entry_run_its_script_once() {
     // The script waits until the test creates `go` in the test directory,
     // for at most 20 seconds.
+    let dir = TestDir::new();
+    let go = dir.path().join("go");
     let script = format!(
-        "{}i=0\nwhile [ ! -e \"$KNAPSAC_PACKAGE_DIR/../../../../go\" ] && [ $i -lt 400 ]; do\n  sleep 0.05\n  i=$((i + 1))\ndone\n",
-        cache_recording_script()
+        "{}go='{}'\ni=0\nwhile [ ! -e \"$go\" ] && [ $i -lt 400 ]; do\n  sleep 0.05\n  i=$((i + 1))\ndone\n",
+        cache_recording_script(),
+        go.display()
     );
-    let setup = Setup::with_fft_script(&script);
+    let setup = Setup::with_in(
+        dir,
+        "",
+        &[
+            ("KnapSaC.toml", &fft_toml_with_script("")),
+            ("build.sh", &script),
+        ],
+    );
     let other = setup.other_project();
     let first = OutputBuffer::default();
     let second = OutputBuffer::default();
