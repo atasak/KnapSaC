@@ -481,6 +481,17 @@ it, and describes what a package needs from KnapSaC for it.
   failures that 16I9 fixes, and nothing outside the working directories is
   written.
 
+  *Note:* the script and the documents are done and committed. Left: check
+  the *Done when*. The first build from `vendor/` ran in the background:
+  `sac2c` in `target/sac/sac2c` was built inside the sandbox, with the files
+  for `~/.sac2crc` in `target/sac/home/.sac2crc`; the standard library in
+  `target/sac/stdlib` was still building, with the tests after it, in
+  `target/claude/implement/16I12-run2.log`. The user asked to go on with
+  other steps meanwhile. When the log ends, check that it has only the six
+  known failures, and tick the step; if the build failed, run
+  `dev/scripts/with_sac2c.sh cargo test --no-fail-fast with_the_real_sac2c`
+  again in the background, and fix the script. No decisions are open.
+
 - [ ] 16I9: **Fixes to C files and build scripts** (16D5; after 20I5, 16I12). Check
   a unit's own objects before the build, and only its headers before its
   call when a script's output adds headers (R9). Match only `NotFound` in

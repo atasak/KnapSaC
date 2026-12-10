@@ -48,7 +48,7 @@ their output nor their exit codes.
   `FULLTYPES`, to the CMake build on the branch, and how the tests use a
   `sac2c` that finds no installed standard library (see
   [a module that `sac2c` finds itself](../../design/versions-and-lock-file.md#a-module-that-sac2c-finds-itself)):
-  `dev/scripts/with_sac2c.sh` now adds the one in `target/stdlib/build`.
+  `dev/scripts/with_sac2c.sh` now adds the one in `target/sac/stdlib`.
   *Done when:* this phase describes the package's configuration, and I
   approve.
 

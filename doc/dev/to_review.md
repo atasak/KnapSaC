@@ -907,6 +907,48 @@ and the index without `.git`: `--locked` unchanged, without it rewritten
 without messages, and `knapsac update` back to `.git` without messages). No
 existing test was changed. No command was refused.
 
+### 16I12: `sac2c` and its standard library from `vendor/` (not yet ticked)
+
+The script and the documents are committed; the step is not ticked yet,
+because the first build of the standard library was still running when you
+asked to go on with other steps (see the note under the step).
+
+What changed:
+
+- **`dev/scripts/with_sac2c.sh`** by default uses `target/sac/sac2c`
+  (from `vendor/sac2c`, `RELEASE`, so `sac2c_p`) and `target/sac/stdlib`
+  (from `vendor/stdlib`, with the default options), and builds each first
+  when its file `knapsac-built` is missing. That file is written after a
+  complete build, so an interrupted build is continued on the next run.
+  `KNAPSAC_SAC2C_BUILD` and `KNAPSAC_STDLIB_BUILD` still name other builds,
+  which the script never builds. `-j` is `CMAKE_BUILD_PARALLEL_LEVEL`, or
+  else `nproc`.
+- **`~/.sac2crc`:** both builds write into `$HOME/.sac2crc` (CMake takes
+  `$ENV{HOME}` at configure time), so the script configures them with `HOME`
+  set to `target/sac/home`. Nothing reads those files: the script's own
+  `sac2crc` holds the prelude and the target `stdlib`, as before.
+- **TMPDIR of the build:** building `sac2c`'s runtime libraries runs `sac2c`
+  with the build's own `sac2crc_p` (it sets `SAC2CRC` to a file that does
+  not exist), which failed with `System failed to create temporary
+  directory`. The script changes `TMPDIR` in the build's `sac2crc_p` (in
+  `target/`, not in the submodule) to `target/sac/tmp` after configuring.
+  The install prefix `target/sac/install`, where nothing is installed, keeps
+  `sac2c` from reading an installed `sac2crc` instead of its build's.
+- **`HOME` of `sac2c`:** `sac2c` reads `$HOME/.sac2crc/` also when `SAC2CRC`
+  is set. Outside the sandbox, your own files there (with `build_p`'s
+  prelude and your standard library) would be added to the script's. So
+  `$TMPDIR/knapsac-sac2c/bin/sac2c` is now a small script that runs the
+  compiler with `HOME` set to the empty `$TMPDIR/knapsac-sac2c/home`,
+  instead of a link. The builds run `sac2c` with that `HOME` too.
+- ***Tests* in `claude.md`**, the row in `all-checks.md` (the first run, or
+  one after `cargo clean`, builds them and takes long), and 22D2's mention of
+  `target/stdlib/build` in `phase-22.md` (now `target/sac/stdlib`).
+
+To check: the script, and whether the old `target/stdlib` (your build) can
+be removed; the script no longer uses it. The step changed no tests.
+Refused: `ls /usr/local/share /usr/local/lib /usr/local/bin` (to see whether
+an installed `sac2c` exists); instead the build got its own install prefix.
+
 ## Review findings
 
 Findings from the current design check or full review.
