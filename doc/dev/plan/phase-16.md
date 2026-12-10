@@ -299,7 +299,7 @@ it, and describes what a package needs from KnapSaC for it.
   the installed `sac2c` builds a program that calls a C function through a
   module with a `#pragma header`.
 
-- [ ] 20I3: **Running build scripts** (20D3, 16D3; after 20I2, 16I3). Read
+- [x] 20I3: **Running build scripts** (20D3, 16D3; after 20I2, 16I3). Read
   `build` and `build-in` in `[package]`, with their checks. A package's script
   output is needed when a needed module or executable is in the package or
   uses one of its modules, directly or indirectly, also when all are up to
@@ -357,7 +357,7 @@ it, and describes what a package needs from KnapSaC for it.
     of the package, the check of the output, the `Building` line,
     `--verbose`, its output and failures, and the checked paths. *Done
     when:* the tests of 20I3 pass that do not need a script entry.
-  - [ ] 16I6: **Script entries in the cache** (20D3, 16D3; after 16I5,
+  - [x] 16I6: **Script entries in the cache** (20D3, 16D3; after 16I5,
     16I3). The rest of 20I3: script entries with their `.compiled` and
     waiting message, also for a package in the cache whose modules are
     built in `target/`, and script entries in `knapsac cache list` and

@@ -2,7 +2,7 @@
 //! `doc/design/building-and-running.md`), which builds every module of the
 //! project's library and every executable, with what they need.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
@@ -16,6 +16,7 @@ use crate::build::graph::{
     GraphInputs, ModuleGraph, ModuleId, Unit, describe_unit, module_graph, project_units,
 };
 use crate::build::location::{Location, indirect_uses, locations};
+use crate::build::script::script_entry;
 use crate::build::{BuildIdentity, check_project_dir};
 use crate::cache::{Cache, Entry};
 use crate::git::Git;
@@ -147,7 +148,8 @@ pub(super) struct Program {
     /// The program, `target/<target>/<profile>/bin/<name>`.
     pub(super) path: PathBuf,
     /// The build entries of the modules in the cache that it uses, directly
-    /// or indirectly.
+    /// or indirectly, and the script entries of their packages and of the
+    /// packages of the other modules that it uses.
     pub(super) entries: Vec<Entry>,
 }
 
@@ -235,13 +237,20 @@ pub(super) fn build_units(
             .position(|planned| planned.roots.contains(&Unit::Executable(name.clone())))
             .expect("the executable is the root of a build");
         let graph = &graphs[index];
-        let entries = indirect_uses(graph, &graph.executables[name])
-            .into_iter()
-            .filter_map(|id| match &all_locations[index][&id] {
+        let used = indirect_uses(graph, &graph.executables[name]);
+        let mut entries: Vec<Entry> = used
+            .iter()
+            .filter_map(|id| match &all_locations[index][id] {
                 Location::Cache(cached) => Some(cached.entry.clone()),
                 Location::Target => None,
             })
             .collect();
+        let packages: BTreeSet<&PackageName> = used.iter().map(|id| &id.package).collect();
+        entries.extend(
+            packages
+                .into_iter()
+                .filter_map(|package| script_entry(&inputs[index], package)),
+        );
         Program {
             name: name.clone(),
             path: plan.builds[index].build_dir.join("bin").join(name.as_str()),

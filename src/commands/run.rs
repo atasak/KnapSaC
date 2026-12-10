@@ -167,7 +167,8 @@ pub fn exit_code(name: &str, status: ExitStatus) -> (u8, Option<String>) {
 
 /// `knapsac run`: builds the project's library and the executable, as
 /// [`build`](super::build::build) does with only this executable, records
-/// the use of the build entries that the program uses in their `.ran`,
+/// the use of the build entries that the program uses, and of the script
+/// entries of the packages of the modules that it uses, in their `.ran`,
 /// releases `cache.lock` and the project lock, and then runs the program in
 /// `request.current_dir` with `request.arguments`, and the same standard
 /// input, output and error. While the program runs, Ctrl-C does not stop

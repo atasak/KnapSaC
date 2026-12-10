@@ -4,7 +4,9 @@
 //! [`script_command`] gives the command line that runs a script,
 //! and [`check_output`] checks what it made. The build runs the script of
 //! the project or of a path dependency with its output directory
-//! `target/<target>/<profile>/script/<package>/` and its fingerprint.
+//! `target/<target>/<profile>/script/<package>/` and its fingerprint, and
+//! that of a package from the index or from Git in its
+//! [script entry](script_entry) in the cache.
 
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
@@ -13,10 +15,14 @@ use std::process::Command;
 use sha2::{Digest, Sha256};
 
 use super::fingerprint::other_files;
+use super::graph::GraphInputs;
 use super::{BuildError, hex, toml_string, write_text};
+use crate::cache::keys::PackageKey;
+use crate::cache::{Cache, Entry, Use};
 use crate::file_access;
 use crate::manifest::configuration::PackagePath;
-use crate::manifest::identifiers::PackageName;
+use crate::manifest::identifiers::{Commit, PackageName};
+use crate::manifest::lock_file::PackageKind;
 use crate::output::{Output, Verbosity, shell_words};
 use crate::resolution::modules::BuildPackage;
 use crate::sac2c::{Target, new_work_dir, written};
@@ -201,8 +207,24 @@ pub(super) fn script_fingerprint(identity: &[u8], others: &[u8; 32]) -> String {
     hex(&Sha256::digest(&bytes))
 }
 
-/// A build script that [`run_in_target`] runs.
-pub(super) struct TargetScript<'a> {
+/// The script entry of the package `name` of a build with the inputs
+/// `inputs`, `script/<package-key>/<commit>/<identity>`, if the package
+/// comes from the index or from Git and has a build script; `None` for
+/// another package.
+pub fn script_entry(inputs: &GraphInputs<'_>, name: &PackageName) -> Option<Entry> {
+    inputs.packages.get(name)?.package.build.as_ref()?;
+    match &inputs.lock.packages.get(name)?.kind {
+        PackageKind::Repository(repository) => Some(Entry::script(
+            &PackageKey::new(name, &repository.git),
+            &repository.commit,
+            &inputs.identity.hash(),
+        )),
+        PackageKind::Project | PackageKind::RelativePath(_) | PackageKind::AbsolutePath(_) => None,
+    }
+}
+
+/// A build script of one build.
+pub(super) struct Script<'a> {
     /// Its package.
     pub package: &'a BuildPackage,
     /// Its `build`.
@@ -212,6 +234,12 @@ pub(super) struct TargetScript<'a> {
     /// The command that compiles C for the build, `<sac2c> -t <target>
     /// <options>`.
     pub compile_c: Vec<OsString>,
+}
+
+/// A build script that [`run_in_target`] runs.
+pub(super) struct TargetScript<'a> {
+    /// The script.
+    pub script: Script<'a>,
     /// The directory of the build, `target/<target>/<profile>/`.
     pub build_dir: &'a Path,
     /// Its fingerprint.
@@ -236,19 +264,20 @@ pub(super) struct TargetScript<'a> {
 /// must not have changed, or the result is
 /// [`BuildError::ScriptChangedPackage`].
 pub(super) fn run_in_target(
-    script: &TargetScript<'_>,
+    target_script: &TargetScript<'_>,
     work_dir: &Path,
     title: &str,
     output: &Output,
 ) -> Result<(), BuildError> {
+    let script = &target_script.script;
     let package = script.package;
     let name = &package.package.name;
     output.status("Building", title);
-    let fingerprint_file = script_fingerprint_path(script.build_dir, name);
+    let fingerprint_file = script_fingerprint_path(target_script.build_dir, name);
     if file_access::symlink_metadata(&fingerprint_file).is_ok() {
         file_access::remove_file(&fingerprint_file)?;
     }
-    let out = script_dir(script.build_dir, name);
+    let out = script_dir(target_script.build_dir, name);
     new_work_dir(&out)?;
     let run_dir = match &package.package.build_in {
         Some(dir) => package.dir.join(dir.as_str()),
@@ -257,7 +286,7 @@ pub(super) fn run_in_target(
             work_dir.to_path_buf()
         }
     };
-    let result = run(script, &out, &run_dir, output);
+    let result = run(script, &out, &run_dir, true, output);
     if package.package.build_in.is_none() {
         let removed = file_access::remove_dir_all(work_dir);
         result?;
@@ -266,7 +295,7 @@ pub(super) fn run_in_target(
         result?;
     }
     check_output(&out, name, script.build)?;
-    if other_files(package)? != script.others {
+    if other_files(package)? != target_script.others {
         return Err(BuildError::ScriptChangedPackage {
             package: name.clone(),
             details: vec![format!(
@@ -280,17 +309,63 @@ pub(super) fn run_in_target(
     }
     file_access::write(
         &fingerprint_file,
-        format!("fingerprint = {}\n", toml_string(&script.fingerprint)),
+        format!(
+            "fingerprint = {}\n",
+            toml_string(&target_script.fingerprint)
+        ),
     )?;
     Ok(())
 }
 
+/// Makes the script entry `entry` of `script`, of a package from the index
+/// or from Git at `commit`, if it does not exist yet, as in "Making an
+/// entry" in `doc/design/central-cache.md`, and records its use in its
+/// `.compiled`, also when it existed.
+///
+/// The script runs with `tmp/<entry>` as its output directory, in the new
+/// empty directory `tmp/<entry>.cwd`, or in the package's `build-in` in its
+/// read-only source entry. The `Building` line, with the rest `title`, is
+/// printed only when it runs, and with `--verbose` the line `Running`. What
+/// the script wrote is not printed, unless it fails. Its output is
+/// [checked](check_output) before the entry is renamed. While another
+/// process makes the entry, this prints once `Waiting for another KnapSaC
+/// process that runs the build script of <package> <commit>…`, with the
+/// first 8 digits of the commit, and waits.
+pub(super) fn run_in_cache(
+    script: &Script<'_>,
+    entry: &Entry,
+    commit: &Commit,
+    cache: &Cache,
+    title: &str,
+    output: &Output,
+) -> Result<(), BuildError> {
+    let package = script.package;
+    let name = &package.package.name;
+    let activity = format!("runs the build script of {name} {}…", &commit.as_str()[..8]);
+    cache.make_entry(entry, &activity, output, |tmp| {
+        output.status("Building", title);
+        file_access::create_dir_all(&tmp.entry)?;
+        let run_dir = match &package.package.build_in {
+            Some(dir) => package.dir.join(dir.as_str()),
+            None => {
+                file_access::create_dir_all(&tmp.cwd)?;
+                tmp.cwd.clone()
+            }
+        };
+        run(script, &tmp.entry, &run_dir, false, output)?;
+        check_output(&tmp.entry, name, script.build)
+    })?;
+    cache.record_use(entry, Use::Compiled)?;
+    Ok(())
+}
+
 /// Runs `script` in `dir` with the output directory `out`, and prints what
-/// it wrote, as [`run_in_target`] describes.
+/// it wrote if `show`, as [`run_in_target`] describes.
 fn run(
-    script: &TargetScript<'_>,
+    script: &Script<'_>,
     out: &Path,
     dir: &Path,
+    show: bool,
     output: &Output,
 ) -> Result<(), BuildError> {
     let package = script.package;
@@ -347,7 +422,7 @@ fn run(
             details,
         });
     }
-    if !said.is_empty() {
+    if show && !said.is_empty() {
         output.block(&said);
     }
     Ok(())

@@ -202,6 +202,69 @@ fn the_last_access_of_a_module_library_is_a_use_of_its_build() {
     assert_eq!(build_use(&cache), Some(filled.now - 2 * DAY));
 }
 
+fn script() -> Entry {
+    Entry::script(&package(), &commit(OLD), &ShortHash::of(b"identity"))
+}
+
+#[test]
+fn the_last_access_of_a_shared_library_is_a_use_of_its_script_entry() {
+    let dir = TestDir::new();
+    let cache = Cache::open(&root(&dir), &no_output()).unwrap();
+    let now = SystemTime::now();
+    let path = make(
+        &cache,
+        &script(),
+        &[
+            ("libfftw.so.3", "fftw"),
+            ("lib/libother.so.1", "other"),
+            ("lib/libdeep.so", "deep"),
+            ("twiddle.o", "object"),
+            ("libfftw.dylib.txt", "text"),
+        ],
+    );
+    std::os::unix::fs::symlink("libfftw.so.3", path.join("libfftw.so")).unwrap();
+    std::os::unix::fs::symlink("lib/libother.so.1", path.join("libother.so")).unwrap();
+    std::os::unix::fs::symlink("missing.so", path.join("libgone.so")).unwrap();
+    set_modified(&cache.use_path(&script(), Use::Compiled), now - 40 * DAY);
+    set_modified(&cache.use_path(&script(), Use::Ran), now - 30 * DAY);
+    set_accessed(&path.join("libfftw.so.3"), now - 20 * DAY);
+    set_accessed(&path.join("lib/libother.so.1"), now - 50 * DAY);
+    // Neither a library in a subdirectory nor another file counts.
+    set_accessed(&path.join("lib/libdeep.so"), now);
+    set_accessed(&path.join("twiddle.o"), now);
+    set_accessed(&path.join("libfftw.dylib.txt"), now);
+    let script_use = || {
+        let entries = cache.entries().unwrap();
+        assert_eq!(entries.len(), 1, "{entries:?}");
+        assert_eq!(entries[0].kind, EntryKind::Script);
+        assert_eq!(entries[0].path, script().path());
+        entries[0].last_use
+    };
+    assert_eq!(script_use(), Some(now - 20 * DAY));
+    // A library that a link directly in the entry points to counts.
+    set_accessed(&path.join("lib/libother.so.1"), now - 10 * DAY);
+    assert_eq!(script_use(), Some(now - 10 * DAY));
+    // Then `.ran` is the latest.
+    set_accessed(&path.join("lib/libother.so.1"), now - 60 * DAY);
+    set_accessed(&path.join("libfftw.so.3"), now - 60 * DAY);
+    assert_eq!(script_use(), Some(now - 30 * DAY));
+}
+
+#[test]
+fn removing_a_script_entry_removes_its_use_files_and_its_empty_directories() {
+    let dir = TestDir::new();
+    let cache = Cache::open(&root(&dir), &no_output()).unwrap();
+    make(&cache, &script(), &[("libfftw.a", "archive")]);
+    drop(cache);
+    let cache = for_removal(&dir);
+    let entries = cache.entries().unwrap();
+    assert_eq!(entries.len(), 1, "{entries:?}");
+    cache.remove(&entries).unwrap();
+    assert!(!exists(&cache.use_path(&script(), Use::Compiled)));
+    assert!(!exists(&cache.use_path(&script(), Use::Ran)));
+    assert!(!exists(&root(&dir).join("script")));
+}
+
 #[test]
 fn a_source_entry_used_only_to_check_module_clashes_counts_as_used() {
     let dir = TestDir::new();

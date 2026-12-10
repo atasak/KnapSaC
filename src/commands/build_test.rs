@@ -174,8 +174,18 @@ impl Setup {
     }
 
     fn run_with(&self, args: &Args<'_>, output: &Output) -> Result<(), crate::Error> {
+        self.run_in(&self.project_dir, args, output)
+    }
+
+    /// Runs `knapsac build` with `args` in the project in `project_dir`.
+    fn run_in(
+        &self,
+        project_dir: &Path,
+        args: &Args<'_>,
+        output: &Output,
+    ) -> Result<(), crate::Error> {
         let words: Vec<OsString> = args.options.iter().map(OsString::from).collect();
-        let options = split(&words, CommandKind::Build, &|_| false, &self.project_dir)
+        let options = split(&words, CommandKind::Build, &|_| false, project_dir)
             .unwrap()
             .options;
         let names: &[&str] = if args.targets.is_empty() {
@@ -192,7 +202,7 @@ impl Setup {
             .map(|name| name.parse::<ProfileChoice>().unwrap());
         let cache_root = self.cache_dir();
         let request = BuildRequest {
-            project_dir: &self.project_dir,
+            project_dir,
             cache_root: &cache_root,
             index: &no_index(),
             sac2c: &self.sac2c,
@@ -1583,4 +1593,318 @@ fn with_verbose_a_build_script_prints_its_variables_and_command_line() {
         setup.sac2c.path().display()
     );
     assert!(text.contains(&line), "{text}");
+}
+
+/// [`RECORDING_SCRIPT`] for a package in the cache, whose directory is the
+/// source entry `<test>/cache/src/<repo-key>/<commit>`: it writes
+/// `script.log` in the test directory too.
+fn cache_recording_script() -> String {
+    RECORDING_SCRIPT.replacen(
+        "$KNAPSAC_PACKAGE_DIR/..",
+        "$KNAPSAC_PACKAGE_DIR/../../../..",
+        1,
+    )
+}
+
+/// The `KnapSaC.toml` of `fft` with the build script `build.sh` and the
+/// lines of `rest` after `[library]`.
+fn fft_toml_with_script(rest: &str) -> String {
+    format!(
+        "[package]\nname = \"fft\"\nbuild = \"build.sh\"\n\n[library]\ndirs = \"src\"\n\n{rest}"
+    )
+}
+
+impl Setup {
+    /// The design's example, in which `fft` has the build script `build.sh`
+    /// with `script`.
+    fn with_fft_script(script: &str) -> Self {
+        Self::with(
+            "",
+            &[
+                ("KnapSaC.toml", &fft_toml_with_script("")),
+                ("build.sh", script),
+            ],
+        )
+    }
+
+    /// The only script entry in the cache.
+    fn script_entry(&self) -> PathBuf {
+        only_dir(&only_dir(&only_dir(&self.cache_dir().join("script"))))
+    }
+
+    /// The only source entry in the cache.
+    fn source_entry(&self) -> PathBuf {
+        only_dir(&only_dir(&self.cache_dir().join("src")))
+    }
+
+    /// Makes the project `other` in `other/`, whose module `Other` uses
+    /// `Fft`, and returns its directory.
+    fn other_project(&self) -> PathBuf {
+        let other = self.dir.dir("other");
+        write(
+            &other.join("KnapSaC.toml"),
+            &format!(
+                "[package]\nname = \"other\"\n\n[library]\ndirs = \"src\"\n\n[dependencies]\nfft = {{ git = \"{}\", version = \"0.3\" }}\n",
+                self.fft.display()
+            ),
+        );
+        write(
+            &other.join("src/Other.sac"),
+            "module Other;\nuse Fft: all;\n",
+        );
+        other
+    }
+}
+
+/// Sets the time of change of `path` to long ago, and returns that time.
+fn make_old(path: &Path) -> std::time::SystemTime {
+    let long_ago = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+    std::fs::File::options()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(long_ago)
+        .unwrap();
+    long_ago
+}
+
+fn modified(path: &Path) -> std::time::SystemTime {
+    file_access::metadata(path).unwrap().modified().unwrap()
+}
+
+#[test]
+fn the_build_script_of_a_package_in_the_cache_runs_once_into_its_script_entry() {
+    let setup = Setup::with_fft_script(&cache_recording_script());
+    let (result, text) = setup.run(&Args::default());
+    result.unwrap();
+    let entry = setup.script_entry();
+    let relative = entry.strip_prefix(setup.cache_dir()).unwrap();
+    let tmp = file_access::canonicalize(&setup.cache_dir().join("tmp"))
+        .unwrap()
+        .join(relative);
+    let mut cwd = tmp.clone().into_os_string();
+    cwd.push(".cwd");
+    let runs = setup.script_runs();
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    assert_eq!(
+        runs[0],
+        [
+            format!("args: {} -t seq", setup.sac2c.path().display()),
+            format!("pwd: {}", PathBuf::from(cwd).display()),
+            format!(
+                "out: {}",
+                setup.cache_dir().join("tmp").join(relative).display()
+            ),
+            "entries: 0".to_string(),
+            format!("package dir: {}", setup.source_entry().display()),
+            "package: fft".to_string(),
+            "target: seq".to_string(),
+        ]
+    );
+    // Before the modules of `fft`, and without its output.
+    let building = text
+        .find("Building fft 0.3.2 (build.sh)\n")
+        .unwrap_or_else(|| panic!("{text}"));
+    let compiling = text
+        .find("Compiling Twiddle")
+        .unwrap_or_else(|| panic!("{text}"));
+    assert!(building < compiling, "{text}");
+    assert!(!text.contains("hello from the build script"), "{text}");
+    assert_eq!(
+        file_access::read_to_string(&entry.join("made.txt")).unwrap(),
+        "made\n"
+    );
+    assert!(!file_access::exists(&setup.cache_dir().join("tmp").join(relative)).unwrap());
+    assert!(!file_access::exists(&setup.build_dir("seq", "default").join("script")).unwrap());
+    let compiled = PathBuf::from(format!("{}.compiled", entry.display()));
+    assert!(file_access::exists(&compiled).unwrap());
+    setup.compiled();
+
+    // A second build runs nothing, and still records the use of the entry.
+    let long_ago = make_old(&compiled);
+    let (result, text) = setup.run(&Args::default());
+    result.unwrap();
+    assert!(!text.contains("Building"), "{text}");
+    assert_eq!(setup.script_runs().len(), 0);
+    assert_eq!(setup.compiled(), Vec::<String>::new());
+    assert!(modified(&compiled) > long_ago);
+
+    // Neither does a build of another project that needs `fft`.
+    let other = setup.other_project();
+    let buffer = OutputBuffer::default();
+    let output = Output::to_writer(Verbosity::Normal, false, Box::new(buffer.clone()));
+    setup.run_in(&other, &Args::default(), &output).unwrap();
+    assert!(!buffer.text().contains("Building"), "{}", buffer.text());
+    assert_eq!(setup.script_runs().len(), 0);
+    assert_eq!(setup.compiled(), ["Other"]);
+}
+
+#[test]
+fn a_removed_script_entry_is_made_again_and_the_build_entries_are_kept() {
+    let setup = Setup::with_fft_script(&cache_recording_script());
+    setup.build(&[]);
+    assert_eq!(setup.script_runs().len(), 1);
+    let entry = setup.script_entry();
+    file_access::remove_dir_all(&entry).unwrap();
+
+    // `Matrix`, which uses `Fft`, is built again after the script has run.
+    write(
+        &setup.project_dir.join("src/linalg/Matrix.sac"),
+        "module Matrix;\nuse Fft: all;\nimport Utils: {f};\n// changed\n",
+    );
+    let (result, text) = setup.run(&Args::default());
+    result.unwrap();
+    assert_eq!(setup.script_runs().len(), 1);
+    assert_eq!(setup.compiled(), ["Matrix", "Solve", "bench"]);
+    let building = text
+        .find("Building fft 0.3.2 (build.sh)")
+        .unwrap_or_else(|| panic!("{text}"));
+    let compiling = text
+        .find("Compiling Matrix")
+        .unwrap_or_else(|| panic!("{text}"));
+    assert!(building < compiling, "{text}");
+    assert!(file_access::exists(&entry.join("made.txt")).unwrap());
+
+    // Also when nothing else is built.
+    file_access::remove_dir_all(&entry).unwrap();
+    assert_eq!(setup.build(&[]), Vec::<String>::new());
+    assert_eq!(setup.script_runs().len(), 1);
+}
+
+#[test]
+fn a_build_script_in_the_cache_that_writes_into_its_package_fails_on_the_read_only_source_entry() {
+    let setup = Setup::with_fft_script("echo 'int x;' > \"$KNAPSAC_PACKAGE_DIR/generated.c\"\n");
+    let (result, _) = setup.run(&Args::default());
+    let error = result.unwrap_err();
+    let crate::Error::Build(build_error @ BuildError::ScriptFailed { .. }) = &error else {
+        panic!("{error:?}");
+    };
+    let details = build_error.details();
+    // The error of the system is in the script's output.
+    assert!(
+        details
+            .iter()
+            .any(|line| line.contains("generated.c") && line.contains("ermission denied")),
+        "{details:?}"
+    );
+    assert!(!file_access::exists(&setup.source_entry().join("generated.c")).unwrap());
+    // No entry, nothing in `tmp/`, and no module of `fft` compiled.
+    assert!(!file_access::exists(&setup.cache_dir().join("script")).unwrap());
+    let in_tmp = only_dir(&only_dir(&setup.cache_dir().join("tmp/script")));
+    assert_eq!(
+        file_access::read_dir(&in_tmp).unwrap(),
+        Vec::<PathBuf>::new()
+    );
+    assert!(!setup.compiled().contains(&"Twiddle".to_string()));
+}
+
+#[test]
+fn a_package_in_the_cache_whose_modules_are_built_in_target_uses_its_script_entry() {
+    let setup = Setup::new();
+    let twiddle_remote = setup.dir.bare_remote(
+        "twiddle-remote",
+        &[
+            ("KnapSaC.toml", &toml("twiddle", "")),
+            ("src/Twiddle.sac", "module Twiddle;\n"),
+        ],
+    );
+    run_git(git_command().arg("--git-dir").arg(&twiddle_remote).args([
+        "config",
+        "uploadpack.allowFilter",
+        "true",
+    ]))
+    .unwrap();
+    setup.dir.tag(&twiddle_remote, "v0.1.0", false);
+    let fft_toml = fft_toml_with_script(&format!(
+        "[dependencies]\ntwiddle = {{ git = \"{}\", version = \"0.1\" }}\n",
+        twiddle_remote.display()
+    ));
+    let script = cache_recording_script();
+    setup.dir.new_commit(
+        &setup.fft,
+        &[
+            ("KnapSaC.toml", &fft_toml),
+            ("build.sh", &script),
+            ("src/Fft.sac", "module Fft;\nuse Twiddle: all;\n"),
+        ],
+    );
+    setup.dir.tag(&setup.fft, "v0.3.3", false);
+    // The project replaces `twiddle` with a local copy, so `Fft` is built
+    // in `target/`.
+    let twiddle = setup.dir.dir("twiddle");
+    write(&twiddle.join("KnapSaC.toml"), &toml("twiddle", ""));
+    write(&twiddle.join("src/Twiddle.sac"), "module Twiddle;\n");
+    setup.manifest("twiddle = { relative-path = \"../twiddle\" }\n");
+
+    let (result, text) = setup.run(&Args::default());
+    if let Err(error) = result {
+        panic!("{error}: {error:?}\n{text}");
+    }
+    assert!(text.contains("Building fft 0.3.3 (build.sh)\n"), "{text}");
+    let runs = setup.script_runs();
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    assert!(
+        runs[0][2].starts_with(&format!(
+            "out: {}",
+            setup.cache_dir().join("tmp/script").display()
+        )),
+        "{runs:?}"
+    );
+    assert!(file_access::exists(&setup.script_entry().join("made.txt")).unwrap());
+    let build_dir = setup.build_dir("seq", "default");
+    assert!(file_access::exists(&build_dir.join("modules/fft/Fft")).unwrap());
+    assert!(!file_access::exists(&build_dir.join("script")).unwrap());
+}
+
+#[test]
+fn two_processes_that_need_one_script_entry_run_its_script_once() {
+    // The script waits until the test creates `go` in the test directory,
+    // for at most 20 seconds.
+    let script = format!(
+        "{}i=0\nwhile [ ! -e \"$KNAPSAC_PACKAGE_DIR/../../../../go\" ] && [ $i -lt 400 ]; do\n  sleep 0.05\n  i=$((i + 1))\ndone\n",
+        cache_recording_script()
+    );
+    let setup = Setup::with_fft_script(&script);
+    let other = setup.other_project();
+    let first = OutputBuffer::default();
+    let second = OutputBuffer::default();
+    thread::scope(|scope| {
+        let building = scope.spawn(|| {
+            let output = Output::to_writer(Verbosity::Normal, false, Box::new(first.clone()));
+            setup.run_with(&Args::default(), &output)
+        });
+        wait_until("the first build runs the script", || {
+            first.text().contains("Building fft")
+        });
+        let waiting = scope.spawn(|| {
+            let output = Output::to_writer(Verbosity::Normal, false, Box::new(second.clone()));
+            setup.run_in(&other, &Args::default(), &output)
+        });
+        wait_until("the second build waits", || {
+            second
+                .text()
+                .contains("Waiting for another KnapSaC process that runs the build script of fft ")
+        });
+        setup.dir.file("go", "");
+        building.join().unwrap().unwrap();
+        waiting.join().unwrap().unwrap();
+    });
+    assert_eq!(setup.script_runs().len(), 1);
+    let commit = setup
+        .script_entry()
+        .parent()
+        .unwrap()
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    let text = second.text();
+    assert!(
+        text.contains(&format!(
+            "Waiting for another KnapSaC process that runs the build script of fft {}…\n",
+            &commit[..8]
+        )),
+        "{text}"
+    );
+    assert!(!text.contains("Building fft"), "{text}");
 }

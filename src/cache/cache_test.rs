@@ -181,6 +181,23 @@ fn the_paths_of_entries_follow_the_layout() {
         build_entry().path(),
         Path::new(&format!("build/{package}/Blas/{}", ShortHash::of(b"build")))
     );
+    let script = Entry::script(&package, &commit, &identity);
+    assert_eq!(
+        script.path(),
+        Path::new(&format!("script/{package}/{COMMIT}/{identity}"))
+    );
+    assert_eq!(
+        cache.use_path(&script, Use::Compiled),
+        cache
+            .root()
+            .join(format!("script/{package}/{COMMIT}/{identity}.compiled"))
+    );
+    assert_eq!(
+        cache.use_path(&script, Use::Ran),
+        cache
+            .root()
+            .join(format!("script/{package}/{COMMIT}/{identity}.ran"))
+    );
     let root = cache.root();
     assert_eq!(
         cache.tmp_paths(&source),

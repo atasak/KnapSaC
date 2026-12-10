@@ -597,6 +597,69 @@ tests that need a script entry, including that the output of a package in the
 cache is not shown, are 16I6's. No existing test was changed. No command was
 refused.
 
+### 16I6: Script entries in the cache (last part of 20I3)
+
+With this part, 20I3 is ticked too.
+
+- **`cache/mod.rs`:** a new `EntryKind::Script` and `Entry::script`
+  (`script/<package-key>/<commit>/<identity>`), which records `.compiled`
+  and `.ran` like a build entry.
+- **`build/script.rs`:** `script_entry` gives the script entry of a package
+  from the index or from Git with `build`. The common fields of a script
+  moved into a new `Script`, which `TargetScript` holds. `run_in_cache`
+  makes the entry through `make_entry`, with the activity `runs the build
+  script of fft a4e17c3b…`: it prints the `Building` line, runs the script
+  in `tmp/<entry>.cwd` (or `build-in`, in the read-only source entry) with
+  `tmp/<entry>` as `KNAPSAC_OUT_DIR`, does not print its output (only a
+  failure shows it), checks the output, and then records `.compiled`, also
+  when the entry existed.
+- **`build/compile.rs`:** the temporary solution of 16I5 is gone. A new job
+  `Job::ScriptEntry(<path of the entry>)`, which several builds with the same
+  identity share, for each needed package from the index or from Git with
+  `build`, also when its modules are built in `target/`. It takes no
+  `work/<n>/` slot, as a module in the cache. Units wait for it as for a
+  script in `target/`. The job always runs, so `.compiled` is set also when
+  nothing is built.
+- **`knapsac run`** also records `.ran` of the script entries of the
+  packages of every module that the program uses (`Program::entries` in
+  `commands/build.rs`). There is no test for it: the step names none, and it
+  is the same `record_use` as for build entries.
+- **`knapsac cache list` and `clean`** (`cache/manage.rs`,
+  `commands/cache.rs`): script entries are found under
+  `script/<package-key>/<commit>/`, their last use counts `.compiled`,
+  `.ran` and the last access of the regular files named `lib*.so*` or
+  `lib*.dylib` directly in the entry, or that a link with such a name
+  directly in it points to (the name of the link counts, not that of the
+  file it points to; a link to nothing is skipped). `clean` removes the
+  empty `script/<package-key>/<commit>/` and `script/<package-key>/`.
+- **Wording to check:** the singular of the warning is `removing 1 output of
+  a build script` (the design only gives the plural `2 outputs of build
+  scripts`), joined with `and` after the builds, as the design shows.
+- **Reading of the *Done when*:** "a dependent that uses them is built again
+  with it" is tested as a project module that changed and is built again
+  after the script entry is made again, while `Twiddle` and `Fft` are not
+  compiled.
+
+Tests: in `commands/build_test.rs`, new
+`the_build_script_of_a_package_in_the_cache_runs_once_into_its_script_entry`
+(arguments, variables and directories, the `Building` line without the
+output, a second build and one of another project that run nothing, and
+`.compiled` set when nothing is built),
+`a_removed_script_entry_is_made_again_and_the_build_entries_are_kept`,
+`a_build_script_in_the_cache_that_writes_into_its_package_fails_on_the_read_only_source_entry`,
+`a_package_in_the_cache_whose_modules_are_built_in_target_uses_its_script_entry`
+and `two_processes_that_need_one_script_entry_run_its_script_once` (the
+script waits for a file that the test creates once the second build waits).
+`Setup::run_with` now calls a new `run_in`, which takes the project's
+directory. In `cache/manage_test.rs`, new
+`the_last_access_of_a_shared_library_is_a_use_of_its_script_entry` and
+`removing_a_script_entry_removes_its_use_files_and_its_empty_directories`; in
+`commands/cache_test.rs`, new
+`script_entries_are_listed_removed_by_unused_days_and_counted_in_the_warning`;
+in `cache/cache_test.rs`, the paths of a script entry in
+`the_paths_of_entries_follow_the_layout`. `build/script_test.rs` only follows
+the new `Script` struct. No other test was changed. No command was refused.
+
 ## Review findings
 
 Findings from the current design check or full review.

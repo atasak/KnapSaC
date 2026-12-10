@@ -24,12 +24,13 @@ use super::graph::{
 use super::jobs::{lock, run_jobs};
 use super::location::{CacheBuild, Location, indirect_uses, modules_used, repository};
 use super::script::{
-    TargetScript, run_in_target, script_dir, script_fingerprint, script_fingerprint_path,
+    Script, TargetScript, run_in_cache, run_in_target, script_dir, script_entry,
+    script_fingerprint, script_fingerprint_path,
 };
 use crate::cache::keys::{PackageKey, RepoKey, ShortHash};
 use crate::cache::{Cache, Entry, Use};
 use crate::file_access;
-use crate::manifest::identifiers::{ModuleName, PackageName, ProfileName};
+use crate::manifest::identifiers::{Commit, ModuleName, PackageName, ProfileName};
 use crate::manifest::lock_file::{LockFile, PackageKind, Reference, Repository};
 use crate::output::Output;
 use crate::sac2c::arguments::Arguments;
@@ -77,6 +78,9 @@ enum Job {
     /// The build script of a package in `target/`, of the build with this
     /// index.
     Script(usize, PackageName),
+    /// The build script of a package in the cache, by the path of its
+    /// script entry, which several builds may need.
+    ScriptEntry(PathBuf),
     /// A module in the cache, by the path of its build entry, which several
     /// builds may need.
     Cache(PathBuf),
@@ -144,8 +148,13 @@ enum Job {
 /// job, when a unit of the graph is in its package and its output is
 /// missing: its fingerprint does not match, or its output directory does
 /// not exist. It runs in a `work/<n>/` too, unless it has
-/// `build-in`. Every unit waits for the scripts of its own package and of
-/// the packages of every module that it uses.
+/// `build-in`. The build script of a package from the index or from Git
+/// runs as one job too, into its
+/// [script entry](super::script::script_entry), which is made if it does
+/// not exist yet, once for every build with the same build identity, and
+/// whose use is recorded in its `.compiled`. Every unit
+/// waits for the scripts of its own package and of the packages of every
+/// module that it uses.
 ///
 /// The unit of [`Build::skip`] is not built, and gets neither a fingerprint
 /// nor a build entry, but the use of its package's source entry is
@@ -180,11 +189,21 @@ pub fn build_all(
     let mut in_cache: BTreeMap<PathBuf, (usize, &ModuleId, &CacheBuild)> = BTreeMap::new();
     let mut dependencies: BTreeMap<Job, BTreeSet<Job>> = BTreeMap::new();
     let mut scripts: BTreeMap<(usize, PackageName), TargetScript<'_>> = BTreeMap::new();
+    let mut entry_scripts: BTreeMap<PathBuf, (usize, CacheScript<'_>)> = BTreeMap::new();
+    let mut entry_of: BTreeMap<(usize, PackageName), PathBuf> = BTreeMap::new();
     for (index, build) in builds.iter().enumerate() {
-        for script in scripts_to_run(build, sac2c, &mut other)? {
-            let name = script.package.package.name.clone();
+        let (in_target, in_cache) = scripts_to_run(build, sac2c, &mut other)?;
+        for script in in_target {
+            let name = script.script.package.package.name.clone();
             dependencies.insert(Job::Script(index, name.clone()), BTreeSet::new());
             scripts.insert((index, name), script);
+        }
+        for script in in_cache {
+            let name = script.script.package.package.name.clone();
+            let path = cache.entry_path(&script.entry);
+            entry_of.insert((index, name), path.clone());
+            dependencies.insert(Job::ScriptEntry(path.clone()), BTreeSet::new());
+            entry_scripts.entry(path).or_insert((index, script));
         }
     }
     // A unit waits for the scripts that it needs. A script that is not a
@@ -193,7 +212,10 @@ pub fn build_all(
         needs.extend(
             script_packages(&builds[index], unit)
                 .into_iter()
-                .map(|package| Job::Script(index, package)),
+                .map(|package| match entry_of.get(&(index, package.clone())) {
+                    Some(path) => Job::ScriptEntry(path.clone()),
+                    None => Job::Script(index, package),
+                }),
         );
         needs
     };
@@ -265,12 +287,24 @@ pub fn build_all(
                 let title = format!(
                     "{} ({}){}",
                     describe_package(builds[*index].inputs.lock, name),
-                    script.build,
+                    script.script.build,
                     label(*index)
                 );
                 in_slot(*index, &|work_dir| {
                     run_in_target(script, work_dir, &title, output)
                 })?;
+                *index
+            }
+            Job::ScriptEntry(path) => {
+                let (index, cached) = &entry_scripts[path];
+                let script = &cached.script;
+                let title = format!(
+                    "{} ({}){}",
+                    describe_package(builds[*index].inputs.lock, &script.package.package.name),
+                    script.build,
+                    label(*index)
+                );
+                run_in_cache(script, &cached.entry, cached.commit, cache, &title, output)?;
                 *index
             }
             Job::Cache(dir) => {
@@ -335,18 +369,31 @@ fn script_packages(build: &Build<'_>, unit: &Unit) -> BTreeSet<PackageName> {
     packages
 }
 
-/// The build scripts that `build` runs in `target/`: those of the project
-/// and its path dependencies whose output is needed, because a unit of the
-/// graph is in the package, and missing, because the script's
+/// The build script of a package from the index or from Git, which
+/// [`run_in_cache`] runs.
+struct CacheScript<'a> {
+    /// The script.
+    script: Script<'a>,
+    /// Its script entry.
+    entry: Entry,
+    /// The commit of its package.
+    commit: &'a Commit,
+}
+
+/// The build scripts of `build` whose output is needed, because a unit of
+/// the graph is in the package: first those of the project and its path
+/// dependencies that run in `target/`, because the script's
 /// [fingerprint](script_fingerprint) does not match or its output directory
-/// does not exist. `other` keeps the SHA-256 of the
+/// does not exist, and then every one of a package from the index or from
+/// Git, whose script entry is made if it does not exist, and whose use is
+/// recorded. `other` keeps the SHA-256 of the
 /// [other files](fingerprint::other_files) of each package, as in
 /// [`fingerprint::fingerprints`].
 fn scripts_to_run<'a>(
     build: &Build<'a>,
     sac2c: &Sac2c,
     other: &mut BTreeMap<PackageName, [u8; 32]>,
-) -> Result<Vec<TargetScript<'a>>, BuildError> {
+) -> Result<(Vec<TargetScript<'a>>, Vec<CacheScript<'a>>), BuildError> {
     let inputs = build.inputs;
     let mut needed: BTreeSet<&PackageName> =
         build.graph.modules.keys().map(|id| &id.package).collect();
@@ -364,16 +411,28 @@ fn scripts_to_run<'a>(
             .words(),
     );
     let mut scripts = Vec::new();
+    let mut in_cache = Vec::new();
     for name in needed {
         let package = &inputs.packages[name];
         let Some(build_path) = &package.package.build else {
             continue;
         };
-        if let Some(PackageKind::Repository(_)) =
+        let script = Script {
+            package,
+            build: build_path,
+            target: inputs.identity.target(),
+            compile_c: compile_c.clone(),
+        };
+        if let Some(PackageKind::Repository(repository)) =
             inputs.lock.packages.get(name).map(|package| &package.kind)
         {
-            // Step 16I6 runs the scripts of packages from the index or from
-            // Git, in script entries in the cache.
+            let entry = script_entry(&inputs, name)
+                .expect("a package from a repository with a build script has a script entry");
+            in_cache.push(CacheScript {
+                script,
+                entry,
+                commit: &repository.commit,
+            });
             continue;
         }
         let others = match other.get(name) {
@@ -392,16 +451,13 @@ fn scripts_to_run<'a>(
             continue;
         }
         scripts.push(TargetScript {
-            package,
-            build: build_path,
-            target: inputs.identity.target(),
-            compile_c: compile_c.clone(),
+            script,
             build_dir: inputs.build_dir,
             fingerprint: value,
             others,
         });
     }
-    Ok(scripts)
+    Ok((scripts, in_cache))
 }
 
 /// Whether `unit` is the unit that `build` does not build.

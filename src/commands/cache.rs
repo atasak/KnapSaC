@@ -15,8 +15,8 @@ use crate::output::Output;
 /// What `knapsac cache clean` removes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Selection {
-    /// `--unused-days <n>`: the source and build entries whose last use is
-    /// more than `n` days ago.
+    /// `--unused-days <n>`: the source, build and script entries whose last
+    /// use is more than `n` days ago.
     UnusedDays(u64),
     /// `--all`: every entry.
     All,
@@ -57,7 +57,8 @@ pub fn list(root: &Path, unused_days: Option<u64>, output: &Output) -> Result<St
 /// `knapsac cache clean`: removes the entries that `selection` chooses,
 /// with the exclusive lock on `cache.lock`.
 ///
-/// Before it removes anything, it warns if build entries will be removed.
+/// Before it removes anything, it warns if build entries or script entries
+/// will be removed, with the number of each.
 /// It then removes the entries, everything in `tmp/` and the files in
 /// `locks/`, and prints `Removed <n> entries, <size>`. With `dry_run`, it
 /// prints `Cache: <root>` and the same warning, removes nothing, and returns
@@ -79,16 +80,26 @@ pub fn clean(
     if dry_run {
         output.note(format!("Cache: {}", root.display()));
     }
-    let builds = entries
-        .iter()
-        .filter(|entry| entry.kind == EntryKind::Build)
-        .count();
-    if builds > 0 {
+    let count = |kind: EntryKind| entries.iter().filter(|entry| entry.kind == kind).count();
+    let removed: Vec<String> = [
+        (
+            count(EntryKind::Build),
+            "build of modules",
+            "builds of modules",
+        ),
+        (
+            count(EntryKind::Script),
+            "output of a build script",
+            "outputs of build scripts",
+        ),
+    ]
+    .into_iter()
+    .filter(|(number, _, _)| *number > 0)
+    .map(|(number, one, more)| format!("{number} {}", if number == 1 { one } else { more }))
+    .collect();
+    if !removed.is_empty() {
         output.warning(
-            format!(
-                "removing {builds} {} of modules",
-                if builds == 1 { "build" } else { "builds" }
-            ),
+            format!("removing {}", removed.join(" and ")),
             &[
                 "Programs that were built earlier and use them do not start when run",
                 "directly, until `knapsac build` or `knapsac run` builds them again.",

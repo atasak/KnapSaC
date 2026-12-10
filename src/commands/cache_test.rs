@@ -208,6 +208,85 @@ fn clean_unused_days_removes_only_older_source_and_build_entries() {
     );
 }
 
+fn script(identity: &[u8]) -> Entry {
+    Entry::script(
+        &PackageKey::new(&PackageName::new("blas").unwrap(), &url()),
+        &Commit::new(COMMIT).unwrap(),
+        &ShortHash::of(identity),
+    )
+}
+
+#[test]
+fn script_entries_are_listed_removed_by_unused_days_and_counted_in_the_warning() {
+    let dir = TestDir::new();
+    let (used, compiled) = fill(&dir);
+    let cache = Cache::open(&root(&dir), &no_output()).unwrap();
+    // Two script entries of 1 byte, last used 20 days ago through `.ran`,
+    // and 21 days ago through its shared library.
+    let ran = SystemTime::now() - 20 * DAY;
+    let loaded = ran - DAY;
+    for identity in [&b"seq"[..], b"mt_pth"] {
+        let entry = script(identity);
+        let path = cache
+            .make_entry(&entry, "makes it", &no_output(), |tmp| {
+                file_access::create_dir(&tmp.entry)?;
+                file_access::write(&tmp.entry.join("libfftw.so"), "s")?;
+                Ok::<(), CacheError>(())
+            })
+            .unwrap();
+        set_modified(&cache.use_path(&entry, Use::Compiled), ran - 10 * DAY);
+        let (ran_file, library) = if identity == b"seq" {
+            (ran, ran - 10 * DAY)
+        } else {
+            (ran - 10 * DAY, loaded)
+        };
+        set_modified(&cache.use_path(&entry, Use::Ran), ran_file);
+        fs::File::options()
+            .write(true)
+            .open(path.join("libfftw.so"))
+            .unwrap()
+            .set_times(fs::FileTimes::new().set_accessed(library))
+            .unwrap();
+    }
+    drop(cache);
+    let [source_line, build_line, manifest_line] = lines(used, compiled);
+    let scripts = [(&b"mt_pth"[..], loaded), (b"seq", ran)]
+        .iter()
+        .map(|(identity, last_use)| {
+            format!(
+                "{}       1 B  {}\n",
+                format_date(*last_use),
+                script(identity).path().display()
+            )
+        })
+        .collect::<String>();
+    assert_eq!(
+        list(&root(&dir), None, &no_output()).unwrap(),
+        format!("{source_line}{scripts}{build_line}{manifest_line}Total: 5 entries, 2.0 KiB\n")
+    );
+
+    let (dry_run, buffer) = output();
+    clean(&root(&dir), Selection::UnusedDays(4), true, &dry_run).unwrap();
+    assert_eq!(
+        messages(&buffer),
+        format!(
+            "Cache: {}\nwarning: removing 1 build of modules and 2 outputs of build scripts\n{WARNING}",
+            root(&dir).display()
+        )
+    );
+
+    let (removing, buffer) = output();
+    clean(&root(&dir), Selection::UnusedDays(10), false, &removing).unwrap();
+    assert_eq!(
+        messages(&buffer),
+        format!(
+            "warning: removing 2 outputs of build scripts\n{WARNING}Removed 3 entries, 2.0 KiB\n"
+        )
+    );
+    assert!(!exists(&root(&dir).join("script")));
+    assert!(exists(&root(&dir).join(build().path())));
+}
+
 #[test]
 fn clean_all_removes_every_entry_and_keeps_the_lock_the_version_and_locks() {
     let dir = TestDir::new();

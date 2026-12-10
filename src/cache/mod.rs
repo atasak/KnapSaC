@@ -431,6 +431,8 @@ pub enum EntryKind {
     Source,
     /// `build/<package-key>/<module>/<build-key>`.
     Build,
+    /// `script/<package-key>/<commit>/<identity>`.
+    Script,
     /// `manifest/<repo-key>/<commit>`.
     Manifest,
     /// `scan/<package-key>/<commit>/<identity>.toml`.
@@ -445,7 +447,7 @@ impl EntryKind {
     pub fn uses(self) -> &'static [Use] {
         match self {
             EntryKind::Source => &[Use::Used],
-            EntryKind::Build => &[Use::Compiled, Use::Ran],
+            EntryKind::Build | EntryKind::Script => &[Use::Compiled, Use::Ran],
             EntryKind::Manifest | EntryKind::Scan | EntryKind::Index => &[],
         }
     }
@@ -457,11 +459,12 @@ impl EntryKind {
 pub enum Use {
     /// `src/…/<commit>.used`: a command used the source code.
     Used,
-    /// `build/…/<build-key>.compiled`: a project that needs the module was
-    /// built.
+    /// `build/…/<build-key>.compiled` and `script/…/<identity>.compiled`: a
+    /// project that needs the module, or a module or executable of the
+    /// package, was built.
     Compiled,
-    /// `build/…/<build-key>.ran`: `knapsac run` ran a program that uses the
-    /// module.
+    /// `build/…/<build-key>.ran` and `script/…/<identity>.ran`: `knapsac
+    /// run` ran a program that uses the module, or a module of the package.
     Ran,
 }
 
@@ -516,6 +519,20 @@ impl Entry {
                 package.as_str(),
                 module.as_str(),
                 build_key.as_str(),
+            ],
+        )
+    }
+
+    /// A script entry, `script/<package-key>/<commit>/<identity>`: the
+    /// output of a package's build script for one build identity.
+    pub fn script(package: &PackageKey, commit: &Commit, identity: &ShortHash) -> Self {
+        Self::new(
+            EntryKind::Script,
+            [
+                "script",
+                package.as_str(),
+                commit.as_str(),
+                identity.as_str(),
             ],
         )
     }
@@ -629,8 +646,8 @@ impl Cache {
     /// # Panics
     ///
     /// If the entry's kind does not record this use: only a source entry
-    /// records [`Use::Used`], and only a build entry [`Use::Compiled`] and
-    /// [`Use::Ran`].
+    /// records [`Use::Used`], and only a build entry and a script entry
+    /// [`Use::Compiled`] and [`Use::Ran`].
     pub fn use_path(&self, entry: &Entry, kind: Use) -> PathBuf {
         if !entry.uses().contains(&kind) {
             match entry.kind {

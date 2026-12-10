@@ -28,10 +28,11 @@ pub struct Listed {
     /// The path relative to the cache, such as `src/<repo-key>/<commit>`, or
     /// `index`.
     pub path: PathBuf,
-    /// The latest recorded use: for a source entry its `.used`, and for a
-    /// build entry the latest of its `.compiled`, its `.ran` and the last
-    /// access of its module libraries. `None` for the kinds that record no
-    /// use.
+    /// The latest recorded use: for a source entry its `.used`, for a build
+    /// entry the latest of its `.compiled`, its `.ran` and the last access
+    /// of its module libraries, and for a script entry the latest of its
+    /// `.compiled`, its `.ran` and the last access of its shared libraries.
+    /// `None` for the kinds that record no use.
     pub last_use: Option<SystemTime>,
     /// The size of its files in bytes, without directories.
     pub size: u64,
@@ -146,8 +147,9 @@ impl Cache {
         Ok(Some(cache))
     }
 
-    /// The entries of the cache, in the order of `knapsac cache list`: those
-    /// with a recorded use first, oldest first, and then manifest entries,
+    /// The entries of the cache, in the order of `knapsac cache list`: the
+    /// source, build and script entries first, oldest first by their
+    /// recorded use, and then manifest entries,
     /// scan entries and the copy of the index. Entries with the same order
     /// are sorted by path.
     ///
@@ -182,9 +184,10 @@ impl Cache {
     ///    directories above the entries that are empty now:
     ///    `src/<repo-key>/`, `manifest/<repo-key>/`,
     ///    `scan/<package-key>/<commit>/`, `scan/<package-key>/`,
-    ///    `build/<package-key>/<module>/`, `build/<package-key>/`, and `src/`,
-    ///    `manifest/`, `scan/` and `build/`. An empty directory inside an
-    ///    entry, such as that of a submodule, stays.
+    ///    `build/<package-key>/<module>/`, `build/<package-key>/`,
+    ///    `script/<package-key>/<commit>/`, `script/<package-key>/`, and
+    ///    `src/`, `manifest/`, `scan/`, `build/` and `script/`. An empty
+    ///    directory inside an entry, such as that of a submodule, stays.
     ///
     /// `cache.lock`, `version` and the directory `locks/` stay.
     ///
@@ -224,8 +227,15 @@ impl Cache {
             remove(&lock_file.0)?;
         }
         // `src/<repo-key>/`, `manifest/<repo-key>/`,
-        // `scan/<package-key>/<commit>/` and `build/<package-key>/<module>/`.
-        for (kind, levels) in [("src", 1), ("manifest", 1), ("scan", 2), ("build", 2)] {
+        // `scan/<package-key>/<commit>/`, `build/<package-key>/<module>/` and
+        // `script/<package-key>/<commit>/`.
+        for (kind, levels) in [
+            ("src", 1),
+            ("manifest", 1),
+            ("scan", 2),
+            ("build", 2),
+            ("script", 2),
+        ] {
             remove_empty_dirs(&self.root.join(kind), levels)?;
         }
         Ok(())
@@ -254,6 +264,11 @@ impl Cache {
         for (package, _) in dirs(&self.root.join("build"))? {
             for (module, _) in dirs(&package)? {
                 self.add_level(&mut walk, EntryKind::Build, &module)?;
+            }
+        }
+        for (package, _) in dirs(&self.root.join("script"))? {
+            for (commit, _) in dirs(&package)? {
+                self.add_level(&mut walk, EntryKind::Script, &commit)?;
             }
         }
         let index = self.root.join("index");
@@ -305,9 +320,9 @@ impl Cache {
         })
     }
 
-    /// The latest recorded use of a source or build entry. If no file
-    /// records it, which only happens if they were removed by hand, it is
-    /// the time of change of the entry itself.
+    /// The latest recorded use of a source, build or script entry. If no
+    /// file records it, which only happens if they were removed by hand, it
+    /// is the time of change of the entry itself.
     fn last_use(
         &self,
         kind: EntryKind,
@@ -330,6 +345,9 @@ impl Cache {
             prefix.push(module);
             prefix.push("Mod");
             library_accesses(path, prefix.as_encoded_bytes(), &mut times)?;
+        }
+        if kind == EntryKind::Script {
+            shared_library_accesses(path, &mut times)?;
         }
         match times.into_iter().max() {
             Some(time) => Ok(time),
@@ -371,6 +389,47 @@ fn library_accesses(
                 .file_name()
                 .is_some_and(|name| name.as_encoded_bytes().starts_with(prefix))
         {
+            times.push(
+                metadata
+                    .accessed()
+                    .map_err(io_error("read the time of last access of", &path))?,
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The times of last access of the shared libraries in a script entry: the
+/// regular files named `lib*.so*` or `lib*.dylib` directly in it, or that a
+/// symbolic link with such a name directly in it points to, because the
+/// system's loader reads the file that the link points to.
+fn shared_library_accesses(dir: &Path, times: &mut Vec<SystemTime>) -> Result<(), CacheError> {
+    for (path, metadata) in children(dir)? {
+        let is_library = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| {
+                name.strip_prefix("lib")
+                    .is_some_and(|rest| rest.contains(".so") || rest.ends_with(".dylib"))
+            });
+        if !is_library {
+            continue;
+        }
+        let metadata = if metadata.is_symlink() {
+            // A link that points to nothing is not a library.
+            match file_access::metadata(&path) {
+                Ok(target) => target,
+                Err(FileAccessError::Io { source, .. })
+                    if source.kind() == io::ErrorKind::NotFound =>
+                {
+                    continue;
+                }
+                Err(error) => return Err(error.into()),
+            }
+        } else {
+            metadata
+        };
+        if metadata.is_file() {
             times.push(
                 metadata
                     .accessed()

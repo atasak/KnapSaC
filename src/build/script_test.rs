@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::build::BuildError;
-use crate::build::script::{TargetScript, check_output, run_in_target, script_command};
+use crate::build::script::{Script, TargetScript, check_output, run_in_target, script_command};
 use crate::file_access::{self, FileAccessError};
 use crate::manifest::configuration::{Configuration, PackagePath};
 use crate::manifest::identifiers::PackageName;
@@ -184,10 +184,12 @@ fn a_package_outside_the_test_directory_is_refused_before_the_script_runs() {
     let target = Target::new("seq").unwrap();
     let build_dir = dir.dir("target").join("seq/default");
     let script = TargetScript {
-        package: &outside,
-        build: &build,
-        target: &target,
-        compile_c: words(&["sac2c", "-t", "seq"]),
+        script: Script {
+            package: &outside,
+            build: &build,
+            target: &target,
+            compile_c: words(&["sac2c", "-t", "seq"]),
+        },
         build_dir: &build_dir,
         fingerprint: String::new(),
         others: [0; 32],
