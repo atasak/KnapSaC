@@ -433,6 +433,70 @@ and `the_calls_of_the_design_s_example` (the new fields);
 The flaky `the_options_go_only_to_the_unit_s_call` failed once in the full
 run and passed when run again. No command was refused.
 
+### 20I2: Compiling C files
+
+All of the *Done when* is met, but the test with the installed `sac2c` did not
+run (see below). What changed:
+
+- **`sac2c/arguments.rs`**: `include_dirs` adds `-Xp -I<dir>` for each
+  directory, and `c_file` ends the arguments with `-cc <command> -o <object>
+  <C file>`.
+- **`Sac2c::run`** is split: `new_work_dir` makes the empty directory, and
+  `run_there` runs `sac2c` in an existing directory and keeps it, so that the
+  objects stay for the unit's own call.
+- **`build/compile.rs`**: `compile` makes the working directory, runs
+  `compile_c_files` and then the unit's own call in it, and removes it
+  afterwards, also after a failure. `compile_c_files` (shared with `knapsac
+  debug`) checks the include directories, and for each C file the C file and
+  the object, before `sac2c` runs; it creates the object's subdirectories and
+  uses `ccmod`, or `ccprog` for an executable. The C calls get the same
+  options as the unit's call (in the cache without those that only change the
+  output). A failed C call is `CompileFailed`, with that call and its output.
+  What the C calls write goes into the unit's block of output.
+- **`knapsac debug`**: `DebugUnit` holds the unit's `CFiles` and its
+  description. Before the call (also with `--command-only`), it prints the
+  header warnings, then compiles the C files in the debug directory with the
+  profile's options only, and passes `-Xp -I` after the options of the
+  command line, before `-o`. This settles 20I1's note.
+- **The stand-in `sac2c`** answers a call with `-cc` by writing `object of
+  <file>` to the object and an empty `.i` next to it, after the
+  `#compile-error` check.
+
+Decisions to check:
+
+- **The order in `knapsac debug`'s call:** `-Xp -I` comes after the options
+  of the command line and before KnapSaC's `-o`, which the design does not
+  place exactly.
+- **The header warnings in `knapsac debug`** are printed before the C files
+  are compiled, and also with `--command-only` (on standard error).
+- **The output of the C calls** of a unit in the cache is not shown, as for
+  its own call; in `target/` and in `knapsac debug` it is printed with the
+  unit's block.
+
+Tests: in `commands/build_test.rs`, new
+`the_calls_of_the_design_s_example_with_the_c_file_of_twiddle` (all calls,
+the `.o` and `.i` in the working directory of `Twiddle`'s call, none in its
+entry), `a_c_file_that_two_modules_name_is_compiled_for_each_and_an_executable_uses_ccprog`
+(also an object in a subdirectory), `a_c_file_that_does_not_compile_fails_the_build_and_leaves_no_entry`
+and `a_change_to_a_c_file_of_a_path_dependency_compiles_its_module_again`;
+`Setup::with` gives `fft` other files. In `build/compile_test.rs`, new
+`a_call_that_compiles_a_c_file_with_a_path_outside_the_test_directory_is_refused_before_sac2c_runs`
+(C file, object and include directory). In `tests/debug.rs`, new
+`command_only_leaves_the_objects_of_the_unit_in_its_directory` and
+`debug_passes_the_include_directories_after_the_options_and_prints_the_header_warnings_first`.
+In `tests/build.rs`, new
+`with_the_real_sac2c_a_program_calls_a_c_function_through_a_module_with_a_header`.
+No existing test was changed.
+
+**The tests with the installed `sac2c` did not run:** no `sac2c` is in
+`PATH`. With a link to the local `build_p/sac2c_p` in `PATH`, both this one
+and the existing
+`with_the_real_sac2c_a_program_uses_its_dependencies_modules_not_those_where_knapsac_runs`
+fail inside the sandbox with sac2c's `System failed to create temporary
+directory` (its `TMPDIR` from `sac2crc` cannot be written), before KnapSaC
+compiles anything. Please run them outside the sandbox with a `sac2c` in
+`PATH`. No command was refused.
+
 ## Review findings
 
 Findings from the current design check or full review.

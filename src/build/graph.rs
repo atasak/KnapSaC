@@ -295,7 +295,7 @@ pub(super) fn unit_file<'a>(
 
 /// A unit as the errors name it, such as `module Solve in package matrix` or
 /// `executable bench in package matrix`.
-pub(super) fn describe_unit(inputs: &GraphInputs<'_>, unit: &Unit) -> String {
+pub(crate) fn describe_unit(inputs: &GraphInputs<'_>, unit: &Unit) -> String {
     match unit {
         Unit::Module(id) => format!("module {} in package {}", id.module, id.package),
         Unit::Executable(name) => {

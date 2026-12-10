@@ -8,7 +8,6 @@
 //! says.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsString;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -32,7 +31,7 @@ use crate::manifest::lock_file::{LockFile, PackageKind, Reference, Repository};
 use crate::output::Output;
 use crate::sac2c::arguments::Arguments;
 use crate::sac2c::options::OptionClass;
-use crate::sac2c::{Sac2c, describe, written};
+use crate::sac2c::{Sac2c, describe, new_work_dir, written};
 
 /// One build of a command: what it builds for one target with one profile
 /// (see "Several builds in one command" in
@@ -86,16 +85,22 @@ enum Job {
 /// module that several builds need with the same build key is built once.
 ///
 /// A module in the cache is built as in "Making an entry" in
-/// `doc/design/central-cache.md`, with one call:
+/// `doc/design/central-cache.md`, with one call for each of its
+/// [C files](super::c_files::CFiles), and then its own:
 ///
 /// ```text
-/// sac2c -t <target> <options> -o <cache>/tmp/<entry> -T <dir1> -L <dir1> … <file>
+/// sac2c -t <target> <options> -Xp -I<inc1> … -cc ccmod -o <cwd>/<path>.o <srcdir>/<path>.c
+/// sac2c -t <target> <options> -Xp -I<inc1> … -o <cache>/tmp/<entry> -T <dir1> -L <dir1> … <file>
 /// ```
 ///
 /// `<options>` are those of the build without the ones that only change the
-/// output, and `<dir1>`, … the build entries of every module that it uses,
-/// directly or indirectly, sorted by name. The call runs in the empty
-/// directory `tmp/<entry>.cwd`. Afterwards, the tree of the module must
+/// output, `<inc1>`, … the include directories of its C files, and
+/// `<dir1>`, … the build entries of every module that it uses, directly or
+/// indirectly, sorted by name. The calls run in the empty directory
+/// `<cwd>`, `tmp/<entry>.cwd`, where the objects stay until the module's
+/// own call. An executable's C files get `ccprog` instead of `ccmod`. The C
+/// file, the object and the include directories are checked before
+/// `sac2c` runs. Afterwards, the tree of the module must
 /// exist, or the build fails with [`BuildError::NoTree`]. Then `build.toml`,
 /// with the inputs of the build key, is written in the entry. The use of
 /// every build entry is recorded in its `.compiled`, and that of the source
@@ -107,10 +112,11 @@ enum Job {
 /// `target/<target>/<profile>/bin/<executable>` for an executable:
 ///
 /// ```text
-/// sac2c -t <target> <options> -o <out> -T <dir1> -L <dir1> … <file>
+/// sac2c -t <target> <options> -Xp -I<inc1> … -o <out> -T <dir1> -L <dir1> … <file>
 /// ```
 ///
-/// `<options>` include those that only change the output. The call runs in
+/// `<options>` include those that only change the output. The call runs,
+/// after those of its C files, in
 /// `target/<target>/<profile>/work/<n>/`, which is emptied first, with `<n>`
 /// from 1 to `jobs`, one for each call that runs at the same time. Its
 /// fingerprint is removed before the call and written after it succeeds,
@@ -349,7 +355,6 @@ fn build_in_target(
     label: &str,
 ) -> Result<(), BuildError> {
     let inputs = &build.inputs;
-    let (file, dirs) = call_inputs(build, unit);
     compiling(output, build, unit, label);
     let used = used_by(build.graph, unit);
     let scanned = Scanned {
@@ -382,12 +387,8 @@ fn build_in_target(
             bin.join(name.as_str())
         }
     };
-    let arguments = Arguments::new(inputs.identity.target())
-        .options(inputs.options)
-        .output(&out)
-        .uses(&dirs)
-        .file(&file);
-    let said = compile(sac2c, &arguments, work_dir, output, inputs, unit, &out)?;
+    let base = Arguments::new(inputs.identity.target()).options(inputs.options);
+    let said = compile(sac2c, build, unit, base, &out, work_dir, output)?;
     if !said.is_empty() {
         output.block(&said);
     }
@@ -434,7 +435,6 @@ fn build_module(
         ..
     } = build;
     let unit = Unit::Module(id.clone());
-    let (file, dirs) = call_inputs(build, &unit);
     let commit = repository(inputs, id).map_or("", |repository| &repository.commit.as_str()[..8]);
     let activity = format!("compiles {} of {} {commit}…", id.module, id.package);
     cache.make_entry(&cached.entry, &activity, output, |tmp| {
@@ -444,14 +444,8 @@ fn build_module(
             .options
             .iter()
             .filter(|given| given.option().class != OptionClass::OutputOnly);
-        let arguments = Arguments::new(inputs.identity.target())
-            .options(options)
-            .output(&tmp.entry)
-            .uses(&dirs)
-            .file(&file);
-        compile(
-            sac2c, &arguments, &tmp.cwd, output, inputs, &unit, &tmp.entry,
-        )?;
+        let base = Arguments::new(inputs.identity.target()).options(options);
+        compile(sac2c, build, &unit, base, &tmp.entry, &tmp.cwd, output)?;
         let repository = repository(inputs, id).expect("a module in the cache has a repository");
         let uses: Vec<(&ModuleName, &ShortHash)> = modules_used(graph, id)
             .map(|used| match locations.get(used) {
@@ -487,40 +481,138 @@ fn compiling(output: &Output, build: &Build<'_>, unit: &Unit, label: &str) {
         "Compiling",
         format!("{name} ({}){label}", describe_package(inputs.lock, package)),
     );
-    for warning in build
-        .c_files
-        .get(unit)
-        .into_iter()
-        .flat_map(|c| &c.warnings)
-    {
+    print_warnings(output, c_files_of(build, unit));
+}
+
+/// The C files of `unit` of `build`, or none.
+fn c_files_of<'a>(build: &Build<'a>, unit: &Unit) -> &'a CFiles {
+    static NONE: CFiles = CFiles {
+        compile: Vec::new(),
+        include_dirs: Vec::new(),
+        warnings: Vec::new(),
+    };
+    build.c_files.get(unit).unwrap_or(&NONE)
+}
+
+/// Prints the warnings of `c_files`, before the call of their unit.
+pub(crate) fn print_warnings(output: &Output, c_files: &CFiles) {
+    for warning in &c_files.warnings {
         let details: Vec<&str> = warning.details.iter().map(String::as_str).collect();
         output.warning(&warning.message, &details);
     }
 }
 
-/// Calls `sac2c` with `arguments`, which compile `unit` with `-o <out>`, in
-/// the empty directory `work_dir`, and returns what it wrote. A call that
-/// fails is [`BuildError::CompileFailed`], and one that does not make the
-/// tree of a module is [`BuildError::NoTree`].
+/// Prepares the call of `sac2c` on `unit`, `description`, in `dir`, and
+/// returns what `sac2c` wrote: checks the include directories of
+/// `c_files`, and compiles each of its C files into its object in `dir`,
+/// with the arguments of `base`, which give the target and the options:
+///
+/// ```text
+/// sac2c -t <target> <options> -Xp -I<inc1> … -cc ccmod -o <dir>/<path>.o <srcdir>/<path>.c
+/// ```
+///
+/// `ccprog` instead of `ccmod` for an executable. The directories of
+/// `<path>` are created in `dir` first, and the C file and the object are
+/// checked before `sac2c` runs. A call that fails is
+/// [`BuildError::CompileFailed`].
+pub(crate) fn compile_c_files(
+    sac2c: &Sac2c,
+    base: &Arguments,
+    c_files: &CFiles,
+    unit: &Unit,
+    description: &str,
+    dir: &Path,
+    output: &Output,
+) -> Result<String, BuildError> {
+    for include_dir in &c_files.include_dirs {
+        file_access::check_path(include_dir)?;
+    }
+    let command = match unit {
+        Unit::Module(_) => "ccmod",
+        Unit::Executable(_) => "ccprog",
+    };
+    let mut said = String::new();
+    for c_file in &c_files.compile {
+        let object = dir.join(&c_file.object);
+        file_access::check_path(&c_file.source)?;
+        file_access::check_path(&object)?;
+        if let Some(parent) = object.parent() {
+            file_access::create_dir_all(parent)?;
+        }
+        let arguments = base.clone().include_dirs(&c_files.include_dirs).c_file(
+            command,
+            &object,
+            &c_file.source,
+        );
+        let result = sac2c.run_there(&arguments, dir, output)?;
+        let text = written(&result);
+        if !result.status.success() {
+            return Err(BuildError::CompileFailed {
+                unit: description.to_string(),
+                command: describe(&arguments),
+                status: result.status,
+                output: text,
+            });
+        }
+        said.push_str(&text);
+    }
+    Ok(said)
+}
+
+/// Compiles `unit` of `build` with `-o <out>`, in the new empty directory
+/// `work_dir`, which is removed afterwards, and returns what `sac2c` wrote.
+/// Its [C files](compile_c_files) are compiled first, in the same
+/// directory. `base` gives the target and the options. A call that fails
+/// is [`BuildError::CompileFailed`], and one that does not make the tree of
+/// a module is [`BuildError::NoTree`].
 fn compile(
     sac2c: &Sac2c,
-    arguments: &[OsString],
+    build: &Build<'_>,
+    unit: &Unit,
+    base: Arguments,
+    out: &Path,
     work_dir: &Path,
     output: &Output,
-    inputs: &GraphInputs<'_>,
-    unit: &Unit,
-    out: &Path,
 ) -> Result<String, BuildError> {
-    let result = sac2c.run(arguments, work_dir, output)?;
-    let said = written(&result);
+    new_work_dir(work_dir)?;
+    let result = compile_in(sac2c, build, unit, base, out, work_dir, output);
+    let removed = file_access::remove_dir_all(work_dir);
+    let said = result?;
+    removed?;
+    Ok(said)
+}
+
+/// [`compile`] in `work_dir`, which exists.
+fn compile_in(
+    sac2c: &Sac2c,
+    build: &Build<'_>,
+    unit: &Unit,
+    base: Arguments,
+    out: &Path,
+    work_dir: &Path,
+    output: &Output,
+) -> Result<String, BuildError> {
+    let inputs = &build.inputs;
+    let c_files = c_files_of(build, unit);
+    let description = describe_unit(inputs, unit);
+    let mut said = compile_c_files(sac2c, &base, c_files, unit, &description, work_dir, output)?;
+    let (file, dirs) = call_inputs(build, unit);
+    let arguments = base
+        .include_dirs(&c_files.include_dirs)
+        .output(out)
+        .uses(&dirs)
+        .file(&file);
+    let result = sac2c.run_there(&arguments, work_dir, output)?;
+    let text = written(&result);
     if !result.status.success() {
         return Err(BuildError::CompileFailed {
-            unit: describe_unit(inputs, unit),
-            command: describe(arguments),
+            unit: description,
+            command: describe(&arguments),
             status: result.status,
-            output: said,
+            output: text,
         });
     }
+    said.push_str(&text);
     if let Unit::Module(id) = unit {
         let tree = tree_of(inputs, out, &id.module);
         if !file_access::exists(&tree)? {

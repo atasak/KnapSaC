@@ -279,7 +279,7 @@ it, and describes what a package needs from KnapSaC for it.
   and the error for a header `sac.h` when the stand-in's `SACINCLUDES` names
   a directory with one.
 
-- [ ] 20I2: **Compiling C files** (20D2; after 20I1, 15I13). Compile the C
+- [x] 20I2: **Compiling C files** (20D2; after 20I1, 15I13). Compile the C
   files of each module and executable in its working directory before its own
   call, with `ccmod` or `ccprog`, and pass the include directories with
   `-Xp -I` to these calls and to the calls of the module, of the executable
@@ -298,10 +298,6 @@ it, and describes what a package needs from KnapSaC for it.
   is refused before `sac2c` runs. A test with
   the installed `sac2c` builds a program that calls a C function through a
   module with a `#pragma header`.
-  From 20I1: `Build::c_files` holds the C files and include directories of
-  each unit (`build/c_files.rs`). The header warnings are printed after the
-  `Compiling` line of a unit in the cache or `target/`, but not yet before
-  the call of `knapsac debug`, which this step should add with its `-Xp -I`.
 
 - [ ] 20I3: **Running build scripts** (20D3, 16D3; after 20I2, 16I3). Read
   `build` and `build-in` in `[package]`, with their checks. A package's script

@@ -441,3 +441,61 @@ fn with_the_real_sac2c_a_program_uses_its_dependencies_modules_not_those_where_k
     assert!(ran.status.success(), "{ran:?}");
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "1\n");
 }
+
+#[test]
+fn with_the_real_sac2c_a_program_calls_a_c_function_through_a_module_with_a_header() {
+    let Some(sac2c) = installed_sac2c() else {
+        return;
+    };
+    let dir = TestDir::new();
+    let project_dir = dir.dir("matrix");
+    file_access::write(
+        &project_dir.join("KnapSaC.toml"),
+        "[package]\nname = \"matrix\"\n\n[library]\ndirs = \"lib\"\n\n[[executable]]\nname = \"bench\"\nmain = \"src/bench.sac\"\n",
+    )
+    .unwrap();
+    let lib = project_dir.join("lib");
+    file_access::create_dir(&lib).unwrap();
+    file_access::write(
+        &lib.join("Twice.sac"),
+        "module Twice;\nexport all;\n\nexternal int twice(int x);\n    #pragma linkname \"twice\"\n    #pragma linkobj \"c/twice.o\"\n    #pragma header \"twice.h\"\n",
+    )
+    .unwrap();
+    file_access::create_dir(&lib.join("c")).unwrap();
+    file_access::write(
+        &lib.join("c/twice.c"),
+        "#include \"twice.h\"\n\nint twice(int x)\n{\n    return TWICE(x);\n}\n",
+    )
+    .unwrap();
+    // The generated C of `Twice` and of `bench` includes the header too.
+    file_access::write(
+        &lib.join("c/twice.h"),
+        "#define TWICE(x) (2 * (x))\nint twice(int x);\n",
+    )
+    .unwrap();
+    file_access::create_dir(&project_dir.join("src")).unwrap();
+    file_access::write(
+        &project_dir.join("src/bench.sac"),
+        "use Twice: all;\n\nint main()\n{\n    return twice(21) - 42;\n}\n",
+    )
+    .unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_knapsac"))
+        .args(["build", "-t", "seq", "--sac2c"])
+        .arg(&sac2c)
+        .current_dir(&project_dir)
+        .env("KNAPSAC_TEST_DIR", dir.path())
+        .env("NO_COLOR", "1")
+        .env_remove("KNAPSAC_SETTINGS")
+        .env_remove("KNAPSAC_SAC2C")
+        .env_remove("SAC_TREE_PATH")
+        .output()
+        .expect("the program starts");
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let bench = project_dir.join("target/seq/default/bin/bench");
+    let ran = Command::new(&bench)
+        .current_dir(&project_dir)
+        .output()
+        .expect("the program starts");
+    assert_eq!(ran.status.code(), Some(0), "{ran:?}");
+}

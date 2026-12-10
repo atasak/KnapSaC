@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
-use crate::build::compile::{Build, build_all};
-use crate::build::graph::{GraphInputs, ModuleGraph, ModuleId, module_graph, project_units};
+use crate::build::c_files::{CFile, CFiles};
+use crate::build::compile::{Build, build_all, compile_c_files};
+use crate::build::graph::{GraphInputs, ModuleGraph, ModuleId, Unit, module_graph, project_units};
 use crate::build::location::{CacheBuild, Location, locations};
 use sha2::{Digest, Sha256};
 
@@ -15,6 +16,7 @@ use crate::build::{BuildError, BuildIdentity, FORMAT};
 use crate::cache::Cache;
 use crate::cache::keys::PackageKey;
 use crate::file_access;
+use crate::file_access::FileAccessError;
 use crate::file_access::git::git_command;
 use crate::git::{Git, run_git};
 use crate::manifest::configuration::{Configuration, Package};
@@ -23,6 +25,7 @@ use crate::manifest::lock_file::{LockFile, PackageKind};
 use crate::output::Output;
 use crate::resolution::choice::{Keep, choose_versions};
 use crate::resolution::modules::{BuildPackage, check_modules};
+use crate::sac2c::arguments::Arguments;
 use crate::sac2c::command_line::{CommandKind, GivenOption, split};
 use crate::sac2c::{FoundModules, Sac2c, Target};
 use crate::testing::{TestDir, no_index, no_output};
@@ -536,6 +539,76 @@ fn a_failed_build_leaves_no_entry_and_nothing_in_tmp() {
     ] {
         assert!(!file_access::exists(&path).unwrap(), "{}", path.display());
     }
+}
+
+#[test]
+fn a_call_that_compiles_a_c_file_with_a_path_outside_the_test_directory_is_refused_before_sac2c_runs()
+ {
+    let setup = Setup::new();
+    let work = setup.dir.dir("work");
+    let src = setup.dir.dir("src");
+    write(&src.join("twiddle.c"), "int twiddle;\n");
+    let outside = Path::new("/knapsac-outside");
+    let base = Arguments::new(&Target::new("seq").unwrap());
+    let unit = Unit::Module(id("fft", "Twiddle"));
+    let c_files = |object: &str, source: PathBuf, include_dirs: Vec<PathBuf>| CFiles {
+        compile: vec![CFile {
+            object: PathBuf::from(object),
+            source,
+        }],
+        include_dirs,
+        warnings: Vec::new(),
+    };
+    let up = "../".repeat(work.components().count());
+    for c_files in [
+        // The C file.
+        c_files("twiddle.o", outside.join("twiddle.c"), vec![src.clone()]),
+        // The object.
+        c_files(
+            &format!("{up}knapsac-outside/twiddle.o"),
+            src.join("twiddle.c"),
+            vec![src.clone()],
+        ),
+        // An include directory.
+        c_files(
+            "twiddle.o",
+            src.join("twiddle.c"),
+            vec![src.clone(), outside.to_path_buf()],
+        ),
+    ] {
+        let error = compile_c_files(
+            &setup.sac2c,
+            &base,
+            &c_files,
+            &unit,
+            "module Twiddle in package fft",
+            &work,
+            &setup.output,
+        )
+        .unwrap_err();
+        assert!(
+            matches!(
+                error,
+                BuildError::FileAccess(FileAccessError::Outside { .. })
+            ),
+            "{error:?}"
+        );
+    }
+    assert!(!file_access::exists(&setup.dir.join("sac2c-calls.log")).unwrap());
+    // Inside, the same call runs.
+    let c_files = c_files("twiddle.o", src.join("twiddle.c"), vec![src.clone()]);
+    compile_c_files(
+        &setup.sac2c,
+        &base,
+        &c_files,
+        &unit,
+        "module Twiddle in package fft",
+        &work,
+        &setup.output,
+    )
+    .unwrap();
+    assert!(file_access::exists(&work.join("twiddle.o")).unwrap());
+    assert!(file_access::exists(&work.join("twiddle.i")).unwrap());
 }
 
 #[test]

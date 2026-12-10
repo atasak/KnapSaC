@@ -266,20 +266,35 @@ impl Sac2c {
         work_dir: &Path,
         output: &Output,
     ) -> Result<process::Output, Sac2cError> {
-        assert!(
-            work_dir.is_absolute(),
-            "the directory for sac2c is not absolute: {}",
-            work_dir.display()
-        );
-        if file_access::symlink_metadata(work_dir).is_ok() {
-            file_access::remove_dir_all(work_dir)?;
-        }
-        file_access::create_dir_all(work_dir)?;
-        let mut command = self.command(args, work_dir);
-        output.running(&command);
-        let result = command.output();
+        new_work_dir(work_dir)?;
+        let result = self.run_there(args, work_dir, output);
         file_access::remove_dir_all(work_dir)?;
-        result.map_err(|source| Sac2cError::Start {
+        result
+    }
+
+    /// Runs `sac2c` with `args` in `dir`, which must exist, and keeps the
+    /// directory with what `sac2c` left in it, such as the object of a C
+    /// file for the call that comes next (see "The working directory" in
+    /// `doc/design/building-and-running.md`). Otherwise as [`Sac2c::run`].
+    ///
+    /// # Panics
+    ///
+    /// If `dir` is not absolute, which would be a bug in KnapSaC.
+    pub fn run_there(
+        &self,
+        args: &[impl AsRef<OsStr>],
+        dir: &Path,
+        output: &Output,
+    ) -> Result<process::Output, Sac2cError> {
+        assert!(
+            dir.is_absolute(),
+            "the directory for sac2c is not absolute: {}",
+            dir.display()
+        );
+        file_access::check_path(dir)?;
+        let mut command = self.command(args, dir);
+        output.running(&command);
+        command.output().map_err(|source| Sac2cError::Start {
             command: describe(args),
             source,
         })
@@ -443,6 +458,25 @@ impl Sac2c {
         }
         Ok(value)
     }
+}
+
+/// Makes `work_dir` a new empty directory for calls of `sac2c`: a leftover
+/// from an interrupted run is removed first.
+///
+/// # Panics
+///
+/// If `work_dir` is not absolute, which would be a bug in KnapSaC.
+pub fn new_work_dir(work_dir: &Path) -> Result<(), Sac2cError> {
+    assert!(
+        work_dir.is_absolute(),
+        "the directory for sac2c is not absolute: {}",
+        work_dir.display()
+    );
+    if file_access::symlink_metadata(work_dir).is_ok() {
+        file_access::remove_dir_all(work_dir)?;
+    }
+    file_access::create_dir_all(work_dir)?;
+    Ok(())
 }
 
 /// How a call that failed ended, as the messages word it after the command:

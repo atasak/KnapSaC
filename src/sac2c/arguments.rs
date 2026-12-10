@@ -49,6 +49,27 @@ impl Arguments {
         self
     }
 
+    /// Adds `-Xp -I<dir>` for each of `dirs`, the include directories of the
+    /// file's C files and of the modules that it uses.
+    pub(crate) fn include_dirs(mut self, dirs: &[PathBuf]) -> Self {
+        for dir in dirs {
+            let mut flag = OsString::from("-I");
+            flag.push(dir);
+            self.0.push(OsString::from("-Xp"));
+            self.0.push(flag);
+        }
+        self
+    }
+
+    /// The arguments of a call that compiles the C file `source` into
+    /// `object`, with `-cc <command>`: `ccmod` for a module, `ccprog` for
+    /// an executable.
+    pub(crate) fn c_file(mut self, command: &str, object: &Path, source: &Path) -> Vec<OsString> {
+        self.0.push(OsString::from("-cc"));
+        self.0.push(OsString::from(command));
+        self.output(object).file(source)
+    }
+
     /// The arguments of a call that compiles `file`.
     pub(crate) fn file(mut self, file: &Path) -> Vec<OsString> {
         self.0.push(file.as_os_str().to_os_string());

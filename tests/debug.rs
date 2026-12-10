@@ -509,6 +509,117 @@ fn command_only_prints_the_call_without_making_it() {
     assert!(file_access::read_dir(&dir).unwrap().is_empty());
 }
 
+/// Gives `Matrix` the C file `c/matrix.c`, and returns the arguments
+/// `-Xp -I<dir>` of its include directories.
+fn matrix_with_a_c_file(fixture: &Fixture) -> String {
+    let linalg = fixture.project_dir.join("src/linalg");
+    file_access::write(
+        &linalg.join("Matrix.sac"),
+        "module Matrix;\n#pragma linkobj \"c/matrix.o\"\n",
+    )
+    .unwrap();
+    file_access::create_dir(&linalg.join("c")).unwrap();
+    file_access::write(&linalg.join("c/matrix.c"), "int matrix;\n").unwrap();
+    format!(
+        "-Xp -I{} -Xp -I{}",
+        linalg.join("c").display(),
+        linalg.display()
+    )
+}
+
+#[test]
+fn command_only_leaves_the_objects_of_the_unit_in_its_directory() {
+    let fixture = Fixture::new();
+    let include = matrix_with_a_c_file(&fixture);
+    let output = fixture.knapsac(&["debug", "Matrix", "--command-only"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let dir = fixture.build_dir("default").join("debug/matrix/Matrix");
+    let file = fixture.project_dir.join("src/linalg/Matrix.sac");
+    assert_eq!(
+        stdout(&output),
+        format!(
+            "cd {}\n{} -t default_sbi {include} -o {} {}\n",
+            dir.display(),
+            fixture.sac2c.display(),
+            dir.display(),
+            file.display()
+        )
+    );
+    assert_eq!(
+        fixture.last_call(),
+        format!(
+            "-t default_sbi {include} -cc ccmod -o {}/c/matrix.o {}",
+            dir.display(),
+            fixture.project_dir.join("src/linalg/c/matrix.c").display()
+        )
+    );
+    let mut files = file_access::read_dir(&dir.join("c")).unwrap();
+    files.sort();
+    assert_eq!(files, [dir.join("c/matrix.i"), dir.join("c/matrix.o")]);
+    assert_eq!(file_access::read_dir(&dir).unwrap(), [dir.join("c")]);
+}
+
+#[test]
+fn debug_passes_the_include_directories_after_the_options_and_prints_the_header_warnings_first() {
+    let fixture = Fixture::new();
+    let include = matrix_with_a_c_file(&fixture);
+    // `utils`, with a header `matrix.h` as `Matrix` has.
+    let utils = fixture.dir.dir("utils");
+    file_access::write(
+        &utils.join("KnapSaC.toml"),
+        "[package]\nname = \"utils\"\n\n[library]\ndirs = \"src\"\n",
+    )
+    .unwrap();
+    file_access::create_dir(&utils.join("src")).unwrap();
+    file_access::write(
+        &utils.join("src/Utils.sac"),
+        "module Utils;\n#pragma linkobj \"utils.o\"\n",
+    )
+    .unwrap();
+    file_access::write(&utils.join("src/utils.c"), "int utils;\n").unwrap();
+    file_access::write(&utils.join("src/matrix.h"), "int utils;\n").unwrap();
+    let linalg = fixture.project_dir.join("src/linalg");
+    file_access::write(&linalg.join("c/matrix.h"), "int matrix;\n").unwrap();
+    let toml = fixture.project_dir.join("KnapSaC.toml");
+    let text = file_access::read_to_string(&toml).unwrap();
+    file_access::write(
+        &toml,
+        text.replace(
+            "\n\n[profile.release]",
+            "\nutils = { relative-path = \"../utils\" }\n\n[profile.release]",
+        ),
+    )
+    .unwrap();
+    fixture.solve("use Utils: all;\n");
+
+    let output = fixture.knapsac(&["debug", "solve", "-d", "nocleanup"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let dir = fixture.build_dir("default").join("debug/exec/solve");
+    let matrix = fixture.module_dir("Matrix");
+    let utils_dir = fixture.build_dir("default").join("modules/utils/Utils");
+    let all = format!("{include} -Xp -I{}", utils.join("src").display());
+    assert_called(
+        &fixture,
+        &output,
+        &dir,
+        &format!(
+            "-t default_sbi -T {m} -L {m} -T {u} -L {u} -d nocleanup {all} -o {}/solve {}",
+            dir.display(),
+            fixture.project_dir.join("src/solve.sac").display(),
+            m = matrix.display(),
+            u = utils_dir.display()
+        ),
+    );
+    let warning = format!(
+        "warning: executable solve in package matrix gets two headers matrix.h, and uses the first\n  {} (matrix)\n  {} (utils)\n",
+        linalg.join("c/matrix.h").display(),
+        utils.join("src/matrix.h").display()
+    );
+    let text = stderr(&output);
+    let printed = text.find(&warning).unwrap_or_else(|| panic!("{text}"));
+    assert!(printed < text.find("Directory ").unwrap(), "{text}");
+}
+
 #[test]
 fn a_build_waits_until_the_call_of_sac2c_ends() {
     let fixture = Fixture::new();

@@ -66,6 +66,13 @@ impl Setup {
     /// executable's profile from `profiles`, which is added to
     /// `KnapSaC.toml`.
     fn with_profiles(profiles: &str) -> Self {
+        Self::with(profiles, &[])
+    }
+
+    /// The design's example, with `[profile.<name>]` tables as in
+    /// [`with_profiles`](Setup::with_profiles), and the files `fft` of the
+    /// package `fft`, which replace those with the same path.
+    fn with(profiles: &str, fft: &[(&str, &str)]) -> Self {
         let dir = TestDir::new();
         let lib = dir.dir("lib");
         write(&lib.join("tree/host/seq/libStdIOTree.so"), "tree");
@@ -81,15 +88,18 @@ impl Setup {
         dir.file("sac2c-prsc", "CC: gcc\n");
         let project_dir = dir.dir("matrix");
 
-        let fft = dir.bare_remote(
-            "fft",
-            &[
-                ("KnapSaC.toml", &toml("fft", "")),
-                ("src/Fft.sac", "module Fft;\nuse Twiddle: all;\n"),
-                ("src/Twiddle.sac", "module Twiddle;\n"),
-                ("src/Plot.sac", "module Plot;\nuse StdIO: all;\n"),
-            ],
-        );
+        let fft_toml = toml("fft", "");
+        let mut fft_files = vec![
+            ("KnapSaC.toml", fft_toml.as_str()),
+            ("src/Fft.sac", "module Fft;\nuse Twiddle: all;\n"),
+            ("src/Twiddle.sac", "module Twiddle;\n"),
+            ("src/Plot.sac", "module Plot;\nuse StdIO: all;\n"),
+        ];
+        for (path, contents) in fft {
+            fft_files.retain(|(other, _)| other != path);
+            fft_files.push((path, contents));
+        }
+        let fft = dir.bare_remote("fft", &fft_files);
         run_git(git_command().arg("--git-dir").arg(&fft).args([
             "config",
             "uploadpack.allowFilter",
@@ -465,6 +475,203 @@ fn two_headers_in_two_packages_are_a_warning_before_the_call_and_an_object_that_
         "{error:?}"
     );
     assert_eq!(setup.compiled(), Vec::<String>::new());
+}
+
+/// The files of `Twiddle` of the design's example, with its C file
+/// `twiddle.c` and its header `twiddle.h`.
+const TWIDDLE_WITH_C: [(&str, &str); 3] = [
+    (
+        "src/Twiddle.sac",
+        "module Twiddle;\n#pragma linkobj \"twiddle.o\"\n#pragma header \"twiddle.h\"\n",
+    ),
+    ("src/twiddle.c", "#include \"twiddle.h\"\n"),
+    ("src/twiddle.h", "int twiddle(int);\n"),
+];
+
+/// The directory `src/` of `fft` in its source entry, from the calls of
+/// `sac2c -M`.
+fn fft_src(calls: &[String]) -> PathBuf {
+    let fft = calls
+        .iter()
+        .filter_map(|line| line.strip_prefix("-t seq -M "))
+        .find(|file| file.ends_with("/src/Fft.sac"))
+        .unwrap();
+    Path::new(fft).parent().unwrap().to_path_buf()
+}
+
+/// Every file in `dir` and its subdirectories.
+fn files_under(dir: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for path in file_access::read_dir(dir).unwrap() {
+        if file_access::symlink_metadata(&path).unwrap().is_dir() {
+            files.extend(files_under(&path));
+        } else {
+            files.push(path);
+        }
+    }
+    files
+}
+
+#[test]
+fn the_calls_of_the_design_s_example_with_the_c_file_of_twiddle() {
+    let setup = Setup::with("", &TWIDDLE_WITH_C);
+    let (result, text) = setup.run(&Args::default());
+    result.unwrap_or_else(|error| panic!("{error}\n{text}"));
+    let calls = setup.calls();
+    let compiles: Vec<&str> = calls
+        .iter()
+        .map(String::as_str)
+        .filter(|line| line.contains(" -o "))
+        .collect();
+
+    let cache = setup.cache_dir();
+    let fft = only_dir(&cache.join("build"));
+    let twiddle = only_dir(&fft.join("Twiddle"));
+    let fft_module = only_dir(&fft.join("Fft"));
+    let tmp = |entry: &Path| cache.join("tmp").join(entry.strip_prefix(&cache).unwrap());
+    let src = fft_src(&calls);
+    let modules = setup.project_dir.join("target/seq/default/modules");
+    let (p, s) = (setup.project_dir.display(), src.display());
+    let (t, f) = (twiddle.display(), fft_module.display());
+    let m = modules.join("matrix/Matrix");
+    let so = modules.join("matrix/Solve");
+    let u = modules.join("utils/Utils");
+    let (m, so, u) = (m.display(), so.display(), u.display());
+    let twiddle_tmp = tmp(&twiddle);
+    let twiddle_cwd = format!("{}.cwd", twiddle_tmp.display());
+    assert_eq!(
+        compiles,
+        [
+            format!("-t seq -Xp -I{s} -cc ccmod -o {twiddle_cwd}/twiddle.o {s}/twiddle.c"),
+            format!(
+                "-t seq -Xp -I{s} -o {} {s}/Twiddle.sac",
+                twiddle_tmp.display()
+            ),
+            format!(
+                "-t seq -Xp -I{s} -o {} -T {t} -L {t} {s}/Fft.sac",
+                tmp(&fft_module).display()
+            ),
+            format!("-t seq -o {u} {}/src/Utils.sac", setup.utils.display()),
+            format!(
+                "-t seq -Xp -I{s} -o {m} -T {f} -L {f} -T {t} -L {t} -T {u} -L {u} {p}/src/linalg/Matrix.sac"
+            ),
+            format!(
+                "-t seq -Xp -I{s} -o {so} -T {f} -L {f} -T {m} -L {m} -T {t} -L {t} -T {u} -L {u} {p}/src/linalg/solve/Solve.sac"
+            ),
+            format!(
+                "-t seq -Xp -I{s} -o {p}/target/seq/default/bin/bench -T {f} -L {f} -T {m} -L {m} -T {so} -L {so} -T {t} -L {t} -T {u} -L {u} {p}/src/bench.sac"
+            ),
+        ]
+    );
+    // The call of `Twiddle` found the object and the `.i` in its working
+    // directory, but its entry holds neither.
+    let log = file_access::read_to_string(&setup.dir.join("sac2c.log")).unwrap();
+    let listing = format!("{twiddle_cwd}\ntwiddle.i\ntwiddle.o\nSAC_TREE_PATH unset\n");
+    assert!(log.contains(&listing), "{log}");
+    let files = files_under(&twiddle);
+    assert!(
+        files
+            .iter()
+            .all(|file| !file.to_string_lossy().ends_with(".o")
+                && !file.to_string_lossy().ends_with(".i")),
+        "{files:?}"
+    );
+    assert!(files.iter().any(|file| file.ends_with("libTwiddleMod.so")));
+    assert!(!file_access::exists(Path::new(&twiddle_cwd)).unwrap());
+}
+
+#[test]
+fn a_c_file_that_two_modules_name_is_compiled_for_each_and_an_executable_uses_ccprog() {
+    let setup = Setup::new();
+    let p = setup.project_dir.clone();
+    write(
+        &p.join("src/linalg/Matrix.sac"),
+        "module Matrix;\nuse Fft: all;\nimport Utils: {f};\n#pragma linkobj \"solve/common.o\"\n",
+    );
+    write(
+        &p.join("src/linalg/solve/Solve.sac"),
+        "module Solve;\nuse Matrix: all;\n#pragma linkobj \"common.o\"\n",
+    );
+    write(&p.join("src/linalg/solve/common.c"), "int common;\n");
+    write(
+        &p.join("src/bench.sac"),
+        "use Solve: all;\nuse StdIO: all;\n#pragma linkobj \"bench.o\"\n",
+    );
+    write(&p.join("src/bench.c"), "int bench;\n");
+    let (result, text) = setup.run(&Args::default());
+    result.unwrap_or_else(|error| panic!("{error}\n{text}"));
+    let calls = setup.calls();
+    let work = setup.build_dir("seq", "default").join("work/1");
+    let (w, p) = (work.display(), p.display());
+    let c_calls: Vec<&str> = calls
+        .iter()
+        .map(String::as_str)
+        .filter(|line| line.contains(" -cc "))
+        .collect();
+    let solve = format!("-Xp -I{p}/src/linalg/solve -Xp -I{p}/src/linalg");
+    assert_eq!(
+        c_calls,
+        [
+            format!("-t seq {solve} -cc ccmod -o {w}/solve/common.o {p}/src/linalg/solve/common.c"),
+            format!("-t seq {solve} -cc ccmod -o {w}/common.o {p}/src/linalg/solve/common.c"),
+            format!(
+                "-t seq -Xp -I{p}/src -Xp -I{p}/src/linalg/solve -Xp -I{p}/src/linalg -cc ccprog -o {w}/bench.o {p}/src/bench.c"
+            ),
+        ]
+    );
+    // The directory of the object in a subdirectory was made in `work/1`.
+    let log = file_access::read_to_string(&setup.dir.join("sac2c.log")).unwrap();
+    assert!(
+        log.contains(&format!("{w}\nsolve\nSAC_TREE_PATH unset\n")),
+        "{log}"
+    );
+}
+
+#[test]
+fn a_c_file_that_does_not_compile_fails_the_build_and_leaves_no_entry() {
+    let mut files = TWIDDLE_WITH_C;
+    files[1].1 = "#compile-error twiddle.c:1: error: expected ';'\n";
+    let setup = Setup::with("", &files);
+    let (result, _) = setup.run(&Args::default());
+    let error = result.unwrap_err();
+    let crate::Error::Build(BuildError::CompileFailed {
+        unit,
+        command,
+        output,
+        ..
+    }) = &error
+    else {
+        panic!("{error:?}");
+    };
+    assert_eq!(unit, "module Twiddle in package fft");
+    assert!(command.contains(" -cc ccmod -o "), "{command}");
+    assert!(command.ends_with("/src/twiddle.c"), "{command}");
+    assert_eq!(output, "#compile-error twiddle.c:1: error: expected ';'\n");
+    // Neither `Twiddle` nor anything after it is compiled.
+    let compiled = setup.compiled();
+    assert_eq!(compiled, ["twiddle"]);
+    let cache = setup.cache_dir();
+    let left = files_under(&cache.join("tmp"));
+    assert!(left.is_empty(), "{left:?}");
+    // No build entry exists.
+    assert!(!file_access::exists(&cache.join("build")).unwrap());
+}
+
+#[test]
+fn a_change_to_a_c_file_of_a_path_dependency_compiles_its_module_again() {
+    let setup = Setup::new();
+    write(
+        &setup.utils.join("src/Utils.sac"),
+        "module Utils;\nuse StdIO: all;\n#pragma linkobj \"utils.o\"\n",
+    );
+    write(&setup.utils.join("src/utils.c"), "int utils;\n");
+    setup.build(&[]);
+    assert_eq!(setup.build(&[]), Vec::<String>::new());
+    write(&setup.utils.join("src/utils.c"), "int utils = 1;\n");
+    assert_eq!(
+        setup.build(&[]),
+        ["utils", "Utils", "Matrix", "Solve", "bench"]
+    );
 }
 
 #[test]

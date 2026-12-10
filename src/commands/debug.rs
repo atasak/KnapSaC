@@ -11,6 +11,7 @@ use std::process::ExitStatus;
 
 use super::build::{BuildRequest, Built, DebugUnit, Roots, build_units};
 use super::run::keep_running_on_ctrl_c;
+use crate::build::compile::{compile_c_files, print_warnings};
 use crate::build::graph::{ModuleId, Unit};
 use crate::file_access;
 use crate::manifest::configuration::Package;
@@ -294,10 +295,14 @@ pub enum Debugged {
 /// `debug/exec/<name>/`, which is emptied first and kept afterwards:
 ///
 /// ```text
-/// sac2c -t <target> -T <dir1> -L <dir1> … <profile's options> <command line's options> [-o <out>] <file>
+/// sac2c -t <target> -T <dir1> -L <dir1> … <profile's options> <command line's options> -Xp -I<inc1> … [-o <out>] <file>
 /// ```
 ///
-/// `-o` is passed only if the command line has none: `<out>` is the
+/// `<inc1>`, … are the include directories of its
+/// [C files](crate::build::c_files::CFiles), whose warnings are printed
+/// first. The C files are compiled before, in the directory, with the
+/// profile's options, as [`build_all`](crate::build::compile::build_all)
+/// compiles them, also with `request.command_only`. `-o` is passed only if the command line has none: `<out>` is the
 /// directory for a module, and `<directory>/<name>` for an executable. The
 /// paths of `-o` and `-olib` on the command line, relative to the
 /// directory, are checked. The call has KnapSaC's standard input, output and
@@ -320,8 +325,22 @@ pub fn debug(request: &DebugRequest<'_>, output: &Output) -> Result<Debugged, cr
         file_access::remove_dir_all(&dir)?;
     }
     file_access::create_dir_all(&dir)?;
-    let arguments = arguments(&unit, request.build.options, &dir)?;
     let sac2c = request.build.sac2c;
+    print_warnings(output, &unit.c_files);
+    let base = Arguments::new(&unit.target).options(&unit.options);
+    let said = compile_c_files(
+        sac2c,
+        &base,
+        &unit.c_files,
+        &unit.unit,
+        &unit.description,
+        &dir,
+        output,
+    )?;
+    if !said.is_empty() {
+        output.block(&said);
+    }
+    let arguments = arguments(&unit, request.build.options, &dir)?;
     let line = shell_words(
         std::iter::once(sac2c.path().as_os_str()).chain(arguments.iter().map(OsString::as_os_str)),
     );
@@ -368,7 +387,8 @@ fn arguments(
     let mut arguments = Arguments::new(&unit.target)
         .uses(&unit.uses)
         .options(&unit.options)
-        .options(given);
+        .options(given)
+        .include_dirs(&unit.c_files.include_dirs);
     if !has_output {
         let out = match &unit.unit {
             Unit::Module(_) => dir.to_path_buf(),

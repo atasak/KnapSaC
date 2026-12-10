@@ -12,7 +12,9 @@ use super::debug::{UnitName, choose_unit};
 use super::run::choose_executable;
 use crate::build::c_files::{CFiles, c_files};
 use crate::build::compile::{Build, build_all, call_inputs};
-use crate::build::graph::{GraphInputs, ModuleGraph, ModuleId, Unit, module_graph, project_units};
+use crate::build::graph::{
+    GraphInputs, ModuleGraph, ModuleId, Unit, describe_unit, module_graph, project_units,
+};
 use crate::build::location::{Location, indirect_uses, locations};
 use crate::build::{BuildIdentity, check_project_dir};
 use crate::cache::{Cache, Entry};
@@ -132,6 +134,10 @@ pub(super) struct DebugUnit {
     /// The build directories of every module that it uses, directly or
     /// indirectly, for `-T` and `-L`, in their order.
     pub(super) uses: Vec<PathBuf>,
+    /// Its C files, include directories and their warnings.
+    pub(super) c_files: CFiles,
+    /// The unit as messages name it, such as `module Twiddle in package fft`.
+    pub(super) description: String,
 }
 
 /// The executable of [`Roots::One`], once it is built.
@@ -218,6 +224,8 @@ pub(super) fn build_units(
             target: request.targets[0].clone(),
             options: plan.builds[0].options.clone(),
             uses,
+            c_files: all_c_files[0].get(unit).cloned().unwrap_or_default(),
+            description: describe_unit(&inputs[0], unit),
         }
     });
     let program = plan.program.as_ref().map(|name| {
