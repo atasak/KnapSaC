@@ -47,6 +47,20 @@ lapack = { git = "https://gitlab.com/sac/numerics.git" }
 
   A later version of KnapSaC may allow names or sources that this one does
   not, and such an entry must not break the whole index for older versions.
+- **An index read from a URL names only remote repositories:** a `git` with
+  `https`, `ssh` or `git`, or an scp-like URL (see
+  [the central cache](central-cache.md#urls)). A `file://` URL or a path
+  there would make KnapSaC read a repository on the user's own machine that
+  the index's maintainers chose. Such an entry is invalid, so it is skipped
+  as above, and only an error when a dependency asks for its name:
+
+  ```text
+  error: the index entry for fft is invalid: an index from a URL names only remote repositories, not /srv/git/fft
+  ```
+
+  An index read from a file, with `KNAPSAC_INDEX` (see
+  [its location](#its-location)), may also name local repositories, which the
+  tests of the program use.
 
 ## Its location
 
@@ -119,7 +133,10 @@ never reads the index.
   error that names the URL and the reason.
 - **The copy is replaced as a whole.** KnapSaC takes the lock
   `<cache>/locks/index.lock` before it reads `url` and `etag`, and holds it
-  while it downloads. It writes the new file to `tmp/` and renames it over the
+  while it downloads. When it has to wait for the lock, it prints once
+  `Waiting for another KnapSaC process that downloads the package index`, as
+  for the [other locks](central-cache.md#using-the-cache-at-the-same-time).
+  It writes the new file to `tmp/` and renames it over the
   copy. Another process therefore reads either the old copy or the new one, and
   never sends an `ETag` that belongs to another copy.
 - **The copy is written first, then `url`, then its `ETag`**, each in the same
@@ -127,9 +144,12 @@ never reads the index.
   has the old `url` or the old `ETag`, and the next request downloads the file
   again. The other order could leave the old copy with the new `ETag`, which
   the server would then never replace. When the URL has changed, KnapSaC
-  removes `etag` before it writes the copy, so that an `ETag` of the old URL is
-  never sent to the new one. If the server sends no `ETag`, KnapSaC removes
-  `etag` after it writes `url`.
+  removes `url` and `etag` before it writes the copy. If it is then
+  interrupted, the cache has a copy without `url`, which counts as no copy.
+  Otherwise the copy of the new URL would have the old `url`, and be used as
+  the fallback for the old URL, with an `ETag` of the old URL sent to the new
+  one. If the server sends no `ETag`, KnapSaC removes `etag` after it writes
+  `url`.
 - **A downloaded file that cannot be read** does not replace the copy. KnapSaC
   uses the copy with the warning for a server that cannot be reached, which
   also names the reason. Without a copy, it stops with an error.
@@ -158,8 +178,8 @@ its repository is now, so a repository can move without changing the package.
 The [lock file](versions-and-lock-file.md#the-lock-file) refers to packages by
 name, and stores the URL that the index gave.
 
-- **The index decides where a package is.** If it gives another URL than the
-  lock file, KnapSaC uses the new URL, and checks that the locked tag there
+- **The index decides where a package is.** If it gives another repository
+  than the lock file, a URL with another normalized form, KnapSaC uses the new URL, and checks that the locked tag there
   still points to the locked commit. If it does, KnapSaC writes the new URL to
   the lock file and prints:
 
@@ -173,6 +193,13 @@ name, and stores the URL that the index gave.
   `--locked`, the new URL is an error, like any other change to the lock file,
   which suggests `knapsac update <name>` (see
   [`--locked`](versions-and-lock-file.md#when-the-lock-file-changes)).
+- **Another spelling of the same URL is not a move.** KnapSaC compares the
+  [normalized URLs](central-cache.md#keys), so a URL that differs only by a
+  trailing `.git` or `/`, or the case of its scheme or host, is the same
+  repository, with the same entries in the cache. KnapSaC then writes the
+  index's spelling to the lock file, without `Moving` and without checking
+  the tag again. With `--locked`, it is not an error: KnapSaC uses the lock
+  file's spelling and leaves the file as it is.
 - **The keys of the cache stay based on the URL** (see
   [the central cache](central-cache.md#keys)). A moved repository is therefore
   downloaded and built again once, and the old entries are removed as they age.

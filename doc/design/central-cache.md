@@ -71,7 +71,7 @@ directory, and hide the mistake that every other command reports.
 ├── src/<repo-key>/<commit>/             the files of a repository at one commit
 ├── src/<repo-key>/<commit>.used         when a command last used it
 ├── manifest/<repo-key>/<commit>/        the KnapSaC.toml files of a repository at one commit
-├── scan/<package-key>/<commit>/<identity>.toml   the modules that each module of a package uses
+├── scan/<package-key>/<commit>/<identity>.toml   the modules, objects and libraries that each module of a package uses
 ├── build/<package-key>/<module>/<build-key>/   one build of one module
 ├── build/<package-key>/<module>/<build-key>.compiled   when something that needs it was last built
 ├── build/<package-key>/<module>/<build-key>.ran        when knapsac run last ran a program that uses it

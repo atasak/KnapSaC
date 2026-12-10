@@ -428,7 +428,7 @@ it, and describes what a package needs from KnapSaC for it.
   tests reach `sac2c` (the 5 known failures of R2 may stay until 16I9), and
   the work instructions say how.
 
-- [ ] 16D5: **The design after the full review** (16D3, 16D4). Write the
+- [x] 16D5: **The design after the full review** (16D3, 16D4). Write the
   decisions of the full review into the design: the checks of a unit's own
   objects come before the build unless its own package has a build script,
   and only the header checks wait for a script's output, and only when it adds
@@ -452,12 +452,15 @@ it, and describes what a package needs from KnapSaC for it.
 - [ ] 16I8: **Fixes to the index** (16D5; after 16I7). Remove `url` with
   `etag` before writing the copy of another URL (R3). Refuse `file://` URLs
   and paths in an index read from a URL (R11). Compare normalized URLs in
-  `print_changes`, and write the index's spelling without `Moving` (R14).
+  `print_changes`, and write the index's spelling without `Moving`, or with
+  `--locked` keep the lock file's (R14). Test the index lock's waiting
+  message (R8).
   *Done when:* tests show an `index.toml` of another URL with its old `url`
   not being used as the fallback, an index from a URL with a local entry
   giving an error only when its name is asked for, the same entry accepted
-  from a file location, and a URL that differs only by `.git` rewriting the
-  lock file without `Moving`.
+  from a file location, the index lock's waiting message, and a URL that
+  differs only by `.git` rewriting the lock file without `Moving`, and with
+  `--locked` leaving it unchanged without an error.
 
 - [ ] 16I9: **Fixes to C files and build scripts** (16D5; after 20I5). Check
   a unit's own objects before the build, and only its headers before its
@@ -472,7 +475,8 @@ it, and describes what a package needs from KnapSaC for it.
   for SaC's `int` in `twice.h`, and the import of `-` in `bench.sac` (R2).
   *Done when:* tests show a missing object of a package without a script that
   uses one with a script failing before anything is compiled; a header clash
-  with a script's output failing just before the call; a loop giving the
+  with a script's output failing just before the call, and a warning found
+  before the build not printed again then; a loop giving the
   design's message; a script that leaves a read-only directory being run
   again; the help text; and the user has run
   `cargo test --test build with_the_real_sac2c` outside the sandbox, with each

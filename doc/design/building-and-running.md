@@ -557,10 +557,20 @@ A package does not declare its C files. KnapSaC finds them from the objects of
   the keys of the modules that are used.
 
 These are errors, found with the [checks of the graph](#checks), before
-anything is compiled. For a package with a build script, KnapSaC can only check
-them after the script has run, so it checks them just before each module's
-call, and an error fails that module (see
-[what a build script makes](#what-a-build-script-makes)).
+anything is compiled. A [build script's output](#what-a-build-script-makes) is
+only known after the script has run, so two kinds of checks wait for it, and
+an error then fails only that module or executable:
+
+- **The objects of a module or executable whose own package has a build
+  script** are checked just before its call, because the script may make
+  them. Those of a package without a script are checked before the build,
+  also when it uses a package with one.
+- **The headers** are checked before the build, with the include directories
+  known then. When a script's output holds headers, the checks are made again
+  just before the call of each module and executable that gets it as an
+  include directory. They then report only the errors and warnings that
+  involve a header of that output, so nothing found before the build is
+  reported twice.
 
 - **An object with neither a C file nor the object itself** next to the SaC file:
 

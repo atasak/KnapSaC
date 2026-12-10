@@ -138,7 +138,8 @@ brings it.
   entries in the central cache. A source entry holds the files of a repository
   at one commit, a build entry one build of one module, a manifest entry only
   the `KnapSaC.toml` files of a repository at one commit, and a scan entry the
-  modules that each module of a package uses and the objects that it links,
+  modules that each module of a package uses, the objects that it links and
+  its libraries,
   and a script entry the output of a package's build script. An entry is only visible when it
   is complete ([the central cache](design/central-cache.md#layout)).
 - **Use files**: the files next to the entries in the central cache that record
