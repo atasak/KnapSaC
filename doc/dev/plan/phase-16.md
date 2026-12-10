@@ -410,6 +410,24 @@ it, and describes what a package needs from KnapSaC for it.
 
 - [x] **Full review** (*Procedures* in doc/dev/claude.md).
 
+- [ ] 16I11: **A `sac2c` for the AI** (stands alone; from *Manual code
+  review*). The tests whose names start with `with_the_real_sac2c` need a
+  `sac2c` in `PATH`, and so far only the user could run them. The local build
+  in `/home/niek/sac/sac2c/build_p/` fails inside the sandbox with `System
+  failed to create temporary directory`, because its `sac2crc` sets `TMPDIR`
+  to `/tmp` (`setup/sac2crc.pre.in:404`), where the sandbox allows no writing.
+  The tests also need `sac2c`'s standard library, which is not built here
+  yet. Find how this `sac2c` runs inside the sandbox without changing the
+  sandbox's settings, for example with a temporary directory of `sac2c` in
+  `$TMPDIR`, and build or find its standard library. Write in *Tests* in
+  `doc/dev/claude.md` how the AI runs these tests, and add the run to
+  [all checks](../procedures/all-checks.md) if it is reliable. If it needs a
+  change to the sandbox's settings or to files outside the working
+  directories, ask the user, who decides. *Done when:* the AI runs
+  `cargo test --test build with_the_real_sac2c` inside the sandbox and the
+  tests reach `sac2c` (the 5 known failures of R2 may stay until 16I9), and
+  the work instructions say how.
+
 - [ ] 16D5: **The design after the full review** (16D3, 16D4). Write the
   decisions of the full review into the design: the checks of a unit's own
   objects come before the build unless its own package has a build script,

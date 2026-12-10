@@ -8,8 +8,6 @@ Delete an item when it is planned or decided.
 The user's own review points. Each design check and full review discusses them
 together with its findings.
 
-- You should have access to sac2c somehow as well
-
 ## Workflow
 
 These parts of the workflow that we adapted may be useful later:
