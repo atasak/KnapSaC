@@ -17,8 +17,15 @@ for each one whether it becomes a question or stays an error. Candidates:
 - *Another source* could ask which source the project declares.
 - *A moved or missing tag* could ask whether to accept the new commit, instead
   of suggesting `knapsac update <name>`.
-- *A module in two packages* and *a module that `sac2c` finds itself* probably
-  stay errors, because only a maintainer can fix them.
+- *A module in two packages* probably stays an error, because only a
+  maintainer can fix it.
+- *A module that `sac2c` finds itself* cannot stay an error when the installed
+  module and the package's are the same library, such as an installed
+  standard library and the `stdlib` package of [phase 22](phase-22.md): no
+  maintainer can fix that. Decide what KnapSaC does then, such as offer the
+  installed one, or let the package's module take its place, and how it knows
+  that they are the same library. Phase 22's tests use a second `sac2crc`
+  without the standard library until then.
 
 **When KnapSaC asks:** only with a terminal, as
 [`knapsac init`](../../design/configuration-file.md#a-directory-that-is-not-empty)

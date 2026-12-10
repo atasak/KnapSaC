@@ -44,6 +44,65 @@ directory, and in its copy of IntegrationTests replaces the URL above with that
 repository. A test branch that KnapSaC would prefer without `real-directories`
 was considered and dropped: other users could not use it.
 
+**The standard library's package.** The standard library is one package,
+`stdlib`, without executables:
+
+```toml
+[package]
+name = "stdlib"
+
+[library]
+dirs = "src"
+
+[features]
+default = ["ext"]
+ext = ["EXT_STDLIB"]
+fulltypes = ["FULLTYPES"]
+```
+
+- **One package, not a core and an extension package.** KnapSaC builds only
+  the modules that something uses (see
+  [only what is needed](../../design/building-and-running.md#only-what-is-needed)),
+  so a project that uses no extension module never builds one. Two packages
+  would depend on each other, core through `Array → ArrayTransformApl` and
+  extension through `ArrayTransformApl → ArrayBasics`, and each release would
+  have to keep their versions in step.
+- **All 60 SaC files in `src/` are modules**, the ones that
+  `cmake/sac-core-ext.txt` lists, so `dirs = "src"` takes in exactly these.
+  The 15 `.xsac` files, which CMake only copies to a `.sac` name before it
+  compiles them, are renamed to `.sac`, and so are their lines in
+  `sac-core-ext.txt`.
+- **`EXT_STDLIB` and `FULLTYPES` become features** of the package, which a
+  project that depends on it chooses, as with Cargo's features. 22D3 designs
+  them. `EXT_STDLIB` only adds imports to the modules that re-export others:
+  `ArrayTransformApl` to `Array`, `Color8`, `Complex` and `Quaternion` to
+  `Structures`, `ComplexMath` to `Numerical`, and `ComplexIO` and `FibreIO`
+  to `StdIO`. The extension modules exist without it too. CMake turns it on
+  by default (`BUILD_EXT`), so `ext` is a default feature: without it, a
+  program that uses an APL function through `Array` would stop compiling.
+  `FULLTYPES` adds `byte`, `short`, `longlong`, `ubyte`, `ushort` and
+  `ulonglong` to the types of the macros in `include/builtin.mac` and
+  `templates.mac`, with conversions to them, their bounds in `Constants`, and
+  reading and printing them in `FibreIO`. CMake leaves it off by default,
+  because every type multiplies the generated code, so `fulltypes` is not a
+  default feature. The source keeps its macro names.
+- **The CMake build keeps working on the branch.** 16I12 builds the standard
+  library from `vendor/stdlib` with CMake, for the other tests with the real
+  `sac2c`, and upstream can only merge a branch that does not break the build
+  that its users have. `KnapSaC.toml` and the build script are added next to
+  it. Whether CMake goes later is for upstream to decide.
+- **The tests with the package use a `sac2c` that finds no installed
+  standard library.** Otherwise every module of the package is also found
+  through `sac2crc`, which is an
+  [error](../../design/versions-and-lock-file.md#a-module-that-sac2c-finds-itself).
+  `dev/scripts/with_sac2c.sh` also writes a second `sac2crc`, without the
+  standard library, with a second wrapper directory, whose path it exports in
+  `KNAPSAC_SAC2C_WITHOUT_STDLIB`. A test with the package puts that directory
+  first in the `PATH` of KnapSaC, and is skipped when the variable is not set.
+  This is a stopgap: [phase 21](phase-21.md) decides what KnapSaC does when an
+  installed module and a package's module are the same library, after which
+  the second `sac2crc` may go.
+
 - [x] **Design steps** (*Steps and phases* in doc/dev/claude.md).
 
 - [x] 22D1: **Where the packages live** (stands alone). The two repositories
@@ -61,7 +120,7 @@ was considered and dropped: other users could not use it.
   users. *Done when:* the work instructions and this phase say this, and I
   approve.
 
-- [ ] 22D2: **The standard library's package** (22D1). One package with
+- [x] 22D2: **The standard library's package** (22D1). One package with
   `EXT_STDLIB` always on, unless this step finds a reason to split: a core
   and an extension package would form a cycle through `Array`, which imports
   `ArrayTransformApl` with `EXT_STDLIB`. The 15 `.xsac` files, which CMake
@@ -73,15 +132,30 @@ was considered and dropped: other users could not use it.
   *Done when:* this phase describes the package's configuration, and I
   approve.
 
-- [ ] 22D3: **Preprocessor options of a package** (22D2). The standard
-  library's SaC files include `builtin.mac` and `templates.mac` from
-  `include/` through `-cppI`, and `-DEXT_STDLIB` and `-DFULLTYPES` decide what
-  `Array`, `Structures`, `Numerical` and `Constants` import. Only the
-  project's profiles give options, the same for every module, so a
-  dependency cannot give its own modules a `-cppI` or a `-D`. Design how a
-  package does this, with its effect on build keys and fingerprints, or
-  record the gap in unplanned work with the workaround of relative includes.
-  *Done when:* the design says this, and I approve.
+- [ ] 22D3: **Preprocessor options of a package: features and include
+  directories** (22D2). Only the project's profiles give options, the same
+  for every module, so a dependency cannot give its own modules a `-D` or a
+  `-cppI`. The standard library needs both: its features (see *The standard
+  library's package*), and `-cppI include` for `builtin.mac` and
+  `templates.mac`. Decided for the features, after Cargo's:
+  a `[features]` table maps a feature's name to the macros that it defines
+  with `-D`, for the package's own modules only; `default` lists the default
+  features. A dependency chooses them with `features = [...]` and
+  `default-features = false`. A package's features in a build are the union
+  of what everything in the build asks for, because each module is built once
+  per build, so features must only add; the user guide says so, and that a
+  feature that adds re-exported names can make them clash elsewhere. The
+  project's own features come from `--features` and `--no-default-features`
+  of `build`, `run` and `debug`. A feature that the chosen version does not
+  define is an error after the versions are chosen, not a reason to choose
+  another version. The macros of a package's features are part of the build
+  keys and fingerprints of its modules; the lock file does not change.
+  Features that turn on other features, and optional dependencies, go to
+  unplanned work. Design the details, such as names, messages, the order of
+  the `-D` options against the project's, and the help; and how a package
+  gives its modules an include directory, or record that gap in unplanned
+  work with the workaround of relative includes. *Done when:* the design
+  pages and the user guide say this, and I approve.
 
 - [ ] 22D4: **The C code and the build script** (22D2). Check the standard
   library's C files against [C files](../../design/building-and-running.md#c-files):
@@ -146,10 +220,21 @@ packages use until then.
   remove the local builds from `all_checks.py` and from the row in
   `all-checks.md`, and tick the step. No decisions are open.
 
+- [ ] 22I4: **Features and include directories of a package** (22D3; after
+  16I12). Implement in KnapSaC what 22D3 designs, with its tests and the
+  user guide. 22D3 may split this step. *Done when:* 22D3 says.
+
 - [ ] 22I1: **The standard library as a package** (22D1, 22D2, 22D3, 22D4,
-  22D5; after 20I5). Write the configuration and build script of the
-  standard library on its branch `knapsac`, as the design says. *Done when:*
-  this phase's design says.
+  22D5; after 20I5, 22I4). On the standard library's branch `knapsac`: rename
+  the 15 `.xsac` files and their lines in `cmake/sac-core-ext.txt` to `.sac`,
+  and write `KnapSaC.toml` and the build script, as *The standard library's
+  package* and the design say. In KnapSaC: the second `sac2crc` of
+  `dev/scripts/with_sac2c.sh`, without the standard library, and
+  `KNAPSAC_SAC2C_WITHOUT_STDLIB`. *Done when:* the CMake build of the branch
+  still builds every module for `seq`; a test with the real `sac2c` builds
+  the package with and without `fulltypes`, and with
+  `default-features = false`, and is skipped without
+  `KNAPSAC_SAC2C_WITHOUT_STDLIB`; and the rest of this phase's design says.
 
 - [ ] 22I2: **The integration tests as a package** (22D1, 22D5; after 22I1).
   Write the configuration of IntegrationTests on its branch `knapsac`, with a
