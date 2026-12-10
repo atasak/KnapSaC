@@ -13,82 +13,105 @@ each target in `TARGETS` (`seq`, `seq_checks` and `mt_pth` by default), in its
 own build tree. Its modules are in `src/auxiliary`, `numerical`, `random`,
 `stdio`, `structures`, `system` and `utrace`, split into core and extension
 modules by `cmake/sac-core-ext.txt`. About 130 C files are compiled with
-`sac2c -Xp -I… -cc ccrmod`, with `-DHAVE_CONFIG_H` and a `config.h` that
-`cmake/config.cmake` generates. Each `.xsac` file is copied to a `.sac` file
-before it is compiled, `stdio/src/FibreIO` has a Flex and a Bison file, and
+`sac2c -Xp -I… -cc ccrmod`, with a `-DHAVE_CONFIG_H` that is left over:
+`cmake/config.cmake` no longer generates a `config.h`. Each `.xsac` file is
+only copied to a `.sac` file before it is compiled, `stdio/src/FibreIO` has a
+Flex and a Bison file, and
 CUDA targets add `bench.cu`. IntegrationTests has eight programs in `src/`,
 built by a `Makefile` with `-maxwlur 9 -maxwlmp 1`, as `seq`, with
 `-check p` and with `-t mt_pth`. `test.sh` runs them with the arguments of the
 `SEQ`, `CHECK` and `MT` lines at the top of each program, and checks neither
 their output nor their exit codes.
 
-- [ ] **Design steps** (*Steps and phases* in doc/dev/claude.md).
+- [x] **Design steps** (*Steps and phases* in doc/dev/claude.md).
 
-**Where the packages live:** the `KnapSaC.toml` files and other changes go
-into the two repositories, which belong to SacBase. Decide whether they are
-branches of forks, proposed upstream, or copies in this repository, and which
-commit of each one the tests use, so that a change upstream does not break
-KnapSaC's checks.
+- [ ] 22D1: **Where the packages live** (stands alone). The two repositories
+  are submodules in `vendor/`, which pin the commits that the tests use. The
+  changes go into a branch `knapsac` of each upstream repository, so that
+  others can try them before they are merged. Describe in the work
+  instructions how commits are made in a submodule (only on `knapsac`, staged
+  by path, the submodule's commit pushed before the commit of KnapSaC that
+  points to it, with `git push --recurse-submodules=check`), and how a test
+  uses the submodules without the network: a clone in `$TMPDIR` as a local
+  Git remote, or a path dependency. IntegrationTests depends on the standard
+  library with `branch = "knapsac"`, which becomes a version when both are
+  merged. The `knapsac-test` branch of the starting points is dropped: it
+  would only work without `real-directories`, so it could not serve other
+  users. *Done when:* the work instructions and this phase say this, and I
+  approve.
 
-**Splitting the standard library:** one package, or one per directory of
-`src/`, or a core and an extension package following `sac-core-ext.txt`.
-Write down the dependencies between them, and which split the configuration
-can express.
+- [ ] 22D2: **The standard library's package** (22D1). One package with
+  `EXT_STDLIB` always on, unless this step finds a reason to split: a core
+  and an extension package would form a cycle through `Array`, which imports
+  `ArrayTransformApl` with `EXT_STDLIB`. The 15 `.xsac` files, which CMake
+  only copies to a `.sac` name, are renamed to `.sac`. Decide what happens to
+  `FULLTYPES`, to the CMake build on the branch, and how the tests use a
+  `sac2c` that finds no installed standard library (see
+  [a module that `sac2c` finds itself](../../design/versions-and-lock-file.md#a-module-that-sac2c-finds-itself)):
+  `dev/scripts/with_sac2c.sh` now adds the one in `target/stdlib/build`.
+  *Done when:* this phase describes the package's configuration, and I
+  approve.
 
-**The standard library and `sac2c`:** `sac2c` finds an installed standard
-library itself, through `sac2crc`. A package with the same modules runs into
-[a module that `sac2c` finds itself](../../design/versions-and-lock-file.md#a-module-that-sac2c-finds-itself).
-Decide how the tests use a `sac2c` without an installed standard library, or
-how the design allows a package to take its place.
+- [ ] 22D3: **Preprocessor options of a package** (22D2). The standard
+  library's SaC files include `builtin.mac` and `templates.mac` from
+  `include/` through `-cppI`, and `-DEXT_STDLIB` and `-DFULLTYPES` decide what
+  `Array`, `Structures`, `Numerical` and `Constants` import. Only the
+  project's profiles give options, the same for every module, so a
+  dependency cannot give its own modules a `-cppI` or a `-D`. Design how a
+  package does this, with its effect on build keys and fingerprints, or
+  record the gap in unplanned work with the workaround of relative includes.
+  *Done when:* the design says this, and I approve.
 
-**Generated SaC files:** the `.xsac` copies and the Flex and Bison output are
-generated before `sac2c` sees them. Check whether a
-[build script](../../design/building-and-running.md#build-scripts) may make
-SaC files, or only objects and libraries, and whether Flex and Bison are
-allowed as tools that it runs. This is the most likely gap.
+- [ ] 22D4: **The C code and the build script** (22D2). Check the standard
+  library's C files against [C files](../../design/building-and-running.md#c-files):
+  CMake compiles them with `-cc ccrmod` and they include `sac.h`, while
+  KnapSaC uses `ccmod`; `-DHAVE_CONFIG_H` is left over, because `config.h`
+  is no longer generated; headers such as `File.h` are found next to the C
+  files. Write the build script: Flex and Bison make the C of
+  `lex.FibreScan.o` and `FibreScan.tab.o`, and on CUDA targets `nvcc` makes
+  `bench.o` from `bench.cu`. *Done when:* this phase describes the build
+  script and every gap is a design change or in unplanned work, and I
+  approve.
 
-**C code:** the C files, the generated `config.h`, the include directories of
-`include/` and of the build, and `-DHAVE_CONFIG_H`. Check them against
-[C files](../../design/building-and-running.md#c-files) and the libraries for
-`linkwith`. Decide what happens to `bench.cu` on CUDA targets.
+- [ ] 22D5: **Targets and options** (22D2). The standard library builds for
+  `seq`, `seq_checks` and `mt_pth` with `-maxoptcyc 2 -linksetsize 500` and
+  warning flags of `-Xc`. IntegrationTests builds its programs with
+  `-maxwlur 9 -maxwlmp 1` as `seq`, `seq` with `-check p` (not the target
+  `seq_checks`), and `-t mt_pth`. Check that targets, profiles and the
+  [options for `sac2c`](../../design/sac2c-options.md) cover these, and which
+  options of the standard library are needed rather than tuning.
+  *Done when:* this phase says how each variant is built, and I approve.
 
-**Targets and options:** Stdlib builds for several targets, and
-IntegrationTests for three variants. Check that targets, profiles and the
-[options for `sac2c`](../../design/sac2c-options.md) cover them, including
-`-check p`, `-maxwlur` and `-linksetsize`.
+- [ ] 22D6: **Running the integration tests** (22D1, 22D5). The programs
+  take the arguments of the `SEQ`, `CHECK` and `MT` lines at their start
+  (`nbody`'s `-CHECK` is switched off), and `test.sh` runs the `MT` variant
+  with `SAC_PARALLEL=4` and checks neither output nor exit codes. Decide how
+  they are run (`knapsac run`, a script in `dev/`, or a new test command),
+  what is checked, where it runs (the checks, or its own script, because it
+  needs a real `sac2c`), and how it keeps to the
+  [rules for tests](../claude.md#tests) and
+  [restricted file access](../../design/file-access.md). *Done when:* this
+  phase says this, and I approve.
 
-**Running the integration tests:** KnapSaC has no `knapsac test`. Decide how
-the programs and their arguments are run: with `knapsac run`, a script in
-`dev/`, or a test command, which would be a new design. Also decide whether
-the run checks output or only exit codes, where it runs (the checks, or
-separately, because it needs the network and a real `sac2c`), and how it keeps
-to the [rules for tests](../claude.md#tests) and
-[restricted file access](../../design/file-access.md).
-
-**A test branch of dependencies:** without `real-directories`, KnapSaC uses
-the branch `knapsac-test` of a dependency's repository if it exists, and its
-default branch otherwise, so that the two packages can be tested from branches
-with their `KnapSaC.toml` before it is upstream. Decide how this fits the
-versions of the lock file, and how a test sees which branch was used.
-
-**Gaps:** every gap that the refactor finds becomes a design change in this
-phase, or an entry in [unplanned work](../unplanned-work.md) with the
-workaround that the packages use until then.
+Every gap that these steps find becomes a design change in this phase, or an
+entry in [unplanned work](../unplanned-work.md) with the workaround that the
+packages use until then.
 
 - [ ] **Design check** (*Procedures* in doc/dev/claude.md).
 
-- [ ] 22I1: **The standard library as packages** (this phase's design; after
-  20I5). Write the configuration and build scripts of the standard library,
-  as the design says. *Done when:* this phase's design says.
+- [ ] 22I1: **The standard library as a package** (22D1, 22D2, 22D3, 22D4,
+  22D5; after 20I5). Write the configuration and build script of the
+  standard library on its branch `knapsac`, as the design says. *Done when:*
+  this phase's design says.
 
-- [ ] 22I2: **The integration tests as a package** (this phase's design; after
-  22I1). Write the configuration of IntegrationTests, with a dependency on the
-  standard library. *Done when:* this phase's design says.
+- [ ] 22I2: **The integration tests as a package** (22D1, 22D5; after 22I1).
+  Write the configuration of IntegrationTests on its branch `knapsac`, with a
+  dependency on the standard library. *Done when:* this phase's design says.
 
-- [ ] 22I3: **Running the integration tests** (this phase's design; after
-  22I2). Run the programs of IntegrationTests with KnapSaC, as the design
-  says, and add the run to the checks or to its own script. *Done when:* this
-  phase's design says.
+- [ ] 22I3: **Running the integration tests** (22D6; after 22I2). Run the
+  programs of IntegrationTests with KnapSaC, as the design says, and add the
+  run to the checks or to its own script. *Done when:* this phase's design
+  says.
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
 
