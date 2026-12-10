@@ -99,6 +99,32 @@ packages use until then.
 
 - [ ] **Design check** (*Procedures* in doc/dev/claude.md).
 
+- [ ] 16I12: **`sac2c` and its standard library from `vendor/`** (after
+  16I11; moved from phase 16). Build `sac2c` from the submodule
+  `vendor/sac2c`, and with it the standard library from `vendor/stdlib`, into
+  `target/sac/`. `dev/scripts/with_sac2c.sh` uses these builds by default
+  and builds them first when they are missing, so that `cargo clean` only
+  costs time. `KNAPSAC_SAC2C_BUILD` and `KNAPSAC_STDLIB_BUILD` still name
+  other builds, such as `/home/niek/sac/sac2c/build_p/`. `~/.sac2crc` stays
+  inside the working directories. *Done when:* without these builds in
+  `target/`, `dev/scripts/with_sac2c.sh cargo test with_the_real_sac2c`
+  builds them inside the sandbox and the tests reach `sac2c`, with no
+  failures that the user's local builds do not also give, nothing outside the
+  working directories is written, and `all_checks.py` no longer gives the
+  real `sac2c` tests the user's local builds.
+
+  *Note:* the script and the documents are done (bcd8c63). `sac2c` was built
+  in `target/sac/sac2c` inside the sandbox, with the files for `~/.sac2crc`
+  in `target/sac/home/.sac2crc`; the user stopped the standard library's
+  build at 72%, because the first build is not needed until this phase, and
+  should run overnight, while the user sleeps. Until then, `all_checks.py`
+  gives the real `sac2c` tests the user's local builds through
+  `KNAPSAC_SAC2C_BUILD` and `KNAPSAC_STDLIB_BUILD` (af4984f). Left: run
+  `dev/scripts/with_sac2c.sh cargo test --no-fail-fast with_the_real_sac2c`
+  in the background, check the result, fix the script if the build fails,
+  remove the local builds from `all_checks.py` and from the row in
+  `all-checks.md`, and tick the step. No decisions are open.
+
 - [ ] 22I1: **The standard library as a package** (22D1, 22D2, 22D3, 22D4,
   22D5; after 20I5). Write the configuration and build script of the
   standard library on its branch `knapsac`, as the design says. *Done when:*

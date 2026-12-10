@@ -463,38 +463,6 @@ it, and describes what a package needs from KnapSaC for it.
   differs only by `.git` rewriting the lock file without `Moving`, and with
   `--locked` leaving it unchanged without an error.
 
-- [ ] 16I12: **`sac2c` and its standard library from `vendor/`** (after
-  16I11). Build `sac2c` from the submodule `vendor/sac2c`, and with it the
-  standard library from `vendor/stdlib`, into `target/` (for example
-  `target/sac/`). `dev/scripts/with_sac2c.sh` uses these builds by default
-  and builds them first when they are missing, so that `cargo clean` only
-  costs time. `KNAPSAC_SAC2C_BUILD` and `KNAPSAC_STDLIB_BUILD` still name
-  other builds, such as `/home/niek/sac/sac2c/build_p/`. The standard
-  library's build writes `~/.sac2crc`, outside the working directories: find
-  how to keep it inside them, for example with `HOME` in `$TMPDIR` or a CMake
-  option, and ask the user if that is not possible. Update *Tests* in
-  `doc/dev/claude.md`, and say in [all checks](../procedures/all-checks.md)
-  that the first run builds them. `vendor/integrationtests` is phase 22's.
-  *Done when:* without these builds in `target/`,
-  `dev/scripts/with_sac2c.sh cargo test with_the_real_sac2c` builds them
-  inside the sandbox and the tests reach `sac2c`, with only the six known
-  failures that 16I9 fixes, and nothing outside the working directories is
-  written.
-
-  *Note:* the script and the documents are done and committed. Left: check
-  the *Done when*. The first build from `vendor/` ran in the background:
-  `sac2c` in `target/sac/sac2c` was built inside the sandbox, with the files
-  for `~/.sac2crc` in `target/sac/home/.sac2crc`; the standard library in
-  `target/sac/stdlib` was still building, with the tests after it, in
-  `target/claude/implement/16I12-run2.log`. The user stopped it at 72%: the
-  first build is not needed yet, and runs later, overnight, probably in
-  phase 22, where this step moves. Until then, `all_checks.py` gives the
-  real `sac2c` tests the user's local builds through `KNAPSAC_SAC2C_BUILD`
-  and `KNAPSAC_STDLIB_BUILD`; this step removes that. Left: run
-  `dev/scripts/with_sac2c.sh cargo test --no-fail-fast with_the_real_sac2c`
-  in the background, check that it has only the known failures, fix the
-  script if the build fails, and tick the step. No decisions are open.
-
 - [ ] 16I9: **Fixes to C files and build scripts** (16D5; after 20I5). Check
   a unit's own objects before the build, and only its headers before its
   call when a script's output adds headers (R9). Match only `NotFound` in
