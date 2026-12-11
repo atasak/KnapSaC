@@ -54,7 +54,7 @@ for PubGrub, which 14D1 makes.
   that are tried. Apply the rules for sources: the project decides, the
   warning for requirements that are not checked, and two sources for one name
   found in the result. Report conflicts as in the design's examples, with
-  KnapSaC's own walk of the `DerivationTree`. Until [phase 16](../plan/phase-16.md), a
+  KnapSaC's own walk of the `DerivationTree`. Until [phase 16](phase-16.md), a
   dependency from the index is an error that says the index is not supported
   yet. *Done when:* tests with local repositories show each
   example of a conflict in the design except module clashes, with two Git URLs

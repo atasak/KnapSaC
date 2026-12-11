@@ -22,7 +22,6 @@
 # Development
 
 - [Implementation plan](dev/plan/index.md)
-    - [Phase 16: the package index, build scripts and C code](dev/plan/phase-16.md)
     - [Phase 22: the standard library and the integration tests as packages](dev/plan/phase-22.md)
     - [Phase 17: help](dev/plan/phase-17.md)
     - [Phase 18: editing dependencies](dev/plan/phase-18.md)
@@ -37,6 +36,7 @@
     - [Phase 13: the central cache](dev/done/phase-13.md)
     - [Phase 14: version resolution](dev/done/phase-14.md)
     - [Phase 15: building and running](dev/done/phase-15.md)
+    - [Phase 16: the package index, build scripts and C code](dev/done/phase-16.md)
 - [To review](dev/to_review.md)
 - [Unplanned work](dev/unplanned-work.md)
 - [Design draft](dev/design-draft.md)

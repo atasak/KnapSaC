@@ -5,7 +5,7 @@ This phase turns [SacBase/Stdlib](https://github.com/SacBase/Stdlib) and
 KnapSaC packages. It has two aims: to find out whether the package
 configuration can describe real SaC projects, and to use the two packages as
 integration tests that show that KnapSaC works as intended. It comes after
-[phase 16](phase-16.md), because the standard library compiles C code and
+[phase 16](../done/phase-16.md), because the standard library compiles C code and
 generates files, which needs C files and build scripts.
 
 What is known about the two repositories now: Stdlib is built with CMake, for

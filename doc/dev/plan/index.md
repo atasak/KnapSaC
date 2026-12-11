@@ -24,7 +24,7 @@ to dependency versions that work.
 | [13: the central cache](../done/phase-13.md) | Versions of packages are downloaded into the central cache |
 | [14: version resolution](../done/phase-14.md) | The versions of all dependencies are chosen and locked |
 | [15: building and running](../done/phase-15.md) | Dependencies are built in the cache, and projects are built and run with `sac2c` |
-| [16: the package index, build scripts and C code](phase-16.md) | Dependencies can refer to packages in the index on the SaC website, and packages can compile their own C code, from C files or with a build script, before `sac2c` builds them |
+| [16: the package index, build scripts and C code](../done/phase-16.md) | Dependencies can refer to packages in the index on the SaC website, and packages can compile their own C code, from C files or with a build script, before `sac2c` builds them |
 | [22: the standard library and the integration tests as packages](phase-22.md) | The standard library and the integration tests of SacBase are KnapSaC packages, and the integration tests run with KnapSaC |
 | [17: help](phase-17.md) | The help is complete |
 | [18: editing dependencies](phase-18.md) | `knapsac add` and `knapsac remove` change the dependencies in `KnapSaC.toml` |
