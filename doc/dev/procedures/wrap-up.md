@@ -3,7 +3,10 @@
 This completes a phase after its *All checks* item. In Claude Code: `/wrap-up`.
 
 1. **Check that the phase is complete.** Every item except *Wrap-up* is ticked,
-   and [To review](../to_review.md) has no entries left for this phase.
+   and [To review](../to_review.md) is empty: no review findings, and no entries
+   under *Steps*, whichever phase they came from. The only exception is the
+   entry of an open step in a later phase. If entries are left, stop and
+   review them with the user first (see [the review](review.md)).
 2. **Clean up** both `target/claude/design/` and `target/claude/implement/`.
    Remove only files that the AI created in this phase's sessions. Keep files that
    a planned step or another phase still needs, and files that someone else

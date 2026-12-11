@@ -17,6 +17,11 @@ findings* are discussed by the [design check](design-check.md) and the
   decide it twice.
 - **Open the code or a commit** only to answer the user's question, or to check a
   claim that a recommendation depends on.
+- **Take your own recommendation first** for every point in the groups of
+  [What needs the user](finish-step.md#what-needs-the-user) that the user does
+  not decide, and for every point that a later step or finding already handled.
+  Remove them before the walk, and tell the user in one line per entry what
+  was removed. Only the remaining points are walked through.
 
 ## Walk through the steps
 
@@ -28,7 +33,7 @@ Then give its points:
 - **To check:** what only the user can judge, and how to check it, such as a
   command to run with `KNAPSAC_TEST_DIR` (see [Tests](../claude.md#tests)).
 - **Decisions to review:** what the step decided, why, and a recommendation to
-  keep or change it. Always name changed or removed tests.
+  keep or change it. Name changed or removed tests that now check less.
 - **Left undone:** a part of the *Done when* that is not met, and a check that
   did not run, with whether the given reason holds.
 - **Already planned:** a point that a later step handles. Name that step. It

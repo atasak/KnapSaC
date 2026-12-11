@@ -51,3 +51,4 @@
     - [Wrap-up](dev/procedures/wrap-up.md)
     - [Running a phase](dev/procedures/implement.md)
     - [Reviewing the handed-over steps](dev/procedures/review.md)
+    - [Workflow updates](dev/workflow-updates.md)

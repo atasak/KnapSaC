@@ -103,8 +103,11 @@ about the parallel one.
   examples again.
 - **Put ideas for later in [unplanned work](unplanned-work.md).** Delete an item
   when it is planned or decided.
-- **[To review](to_review.md)** holds review findings, and steps that I asked to
-  review together. Remove entries once they have been dealt with.
+- **[To review](to_review.md)** holds review findings, and the points of
+  finished steps that need me (see
+  [What needs the user](procedures/finish-step.md#what-needs-the-user)).
+  Remove entries once they have been dealt with. A phase is not wrapped up
+  while it has entries (see [the wrap-up](procedures/wrap-up.md)).
 - **Update `doc/SUMMARY.md`** when a page is added, moved or removed.
 - **Add new terms to the [glossary](../glossary.md)** in the step whose design
   brings them, and remove terms that are no longer used.

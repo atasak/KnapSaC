@@ -50,9 +50,41 @@ not apply to a check that did not run, or whose tool is missing
 - Tick an implementation step when its *Done when* is met and its checks pass,
   except for the failures allowed [above](#the-checks). Tick a design step only
   after the user approves it. Remove any note about unfinished work.
-- If the user asked for several steps at once, describe each one under *Steps* in
-  [To review](../to_review.md): what it did, what to check, any decisions, and
-  anything left undone. Always name tests that were changed or removed.
+- If the user asked for several steps at once, give each one an entry under
+  *Steps* in [To review](../to_review.md), with only the points that need the
+  user (see [below](#what-needs-the-user)). A step without such points gets no
+  entry. Everything else, such as what changed, new tests, names and small
+  decisions, goes in the commit message.
+
+### What needs the user
+
+A point goes in [To review](../to_review.md) only if it is one of these:
+
+- **Only the user can do or check it,** such as a run outside the sandbox, a
+  build of theirs, or a claim that the step could not test and that something
+  depends on.
+- **A decision about behaviour that the design leaves open,** which users of
+  KnapSaC see and which is not just a consequence of the design or of an
+  existing pattern. The design does not change for it without the user (see
+  [Small and big decisions](implement.md#small-and-big-decisions)).
+- **A changed or removed test that now checks less,** with its reason.
+- **Something left broken or undone:** a part of the *Done when* that is not
+  met, a check that did not run, a flaky test, or a bug found and not fixed,
+  with the step that will handle it, if one is planned.
+- **A refused command that was needed,** and what was done instead.
+
+**For these groups, the AI takes its own recommendation,** without asking the
+user's opinion. They go in the commit message, not in
+[To review](../to_review.md):
+
+- what changed, new tests, moved tests, and tests that only follow a new field,
+  name or wording;
+- names, private helpers, the layout of modules, refactoring and file sizes;
+- wording of messages in the style of the existing ones;
+- small decisions that follow from the design, the conventions or an existing
+  pattern;
+- points that a later step or a review finding already handles;
+- refused commands that were not needed.
 
 ## The commit
 

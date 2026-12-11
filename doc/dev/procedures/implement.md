@@ -16,7 +16,9 @@ work. In Claude Code: `/implement`.
   such as "do 11I3", or "apply the stash `11I5: …` and finish 11I5 with this
   decision". The subagent reads the [work instructions](../claude.md), does the
   step, and [finishes](finish-step.md) it. It does not stop for a review, but
-  describes the step under *Steps* in [To review](../to_review.md).
+  writes the points that need the user under *Steps* in
+  [To review](../to_review.md) (see
+  [What needs the user](finish-step.md#what-needs-the-user)).
 - **The report** to the orchestrator is short: done, with the commit, or
   waiting, with the question, the options, a recommendation and the stash's
   message. It also names every refused command, exactly as it was run, and what
@@ -42,8 +44,10 @@ work. In Claude Code: `/implement`.
 The test: would undoing it later cost more than a small fix, or does it change
 something outside the step?
 
-- **A small decision** is made by the step, and listed with the step in
-  [To review](../to_review.md):
+- **A small decision** is made by the step. It goes in
+  [To review](../to_review.md) only if it is in
+  [What needs the user](finish-step.md#what-needs-the-user), and otherwise in
+  the commit message:
     - names inside the step's code that are not in the design or the glossary;
     - the shape of a test, or more tests;
     - changing or removing an existing test, each with its reason. Never to get
