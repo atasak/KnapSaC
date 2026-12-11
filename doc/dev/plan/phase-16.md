@@ -501,7 +501,7 @@ it, and describes what a package needs from KnapSaC for it.
   *Done when:* a test shows `knapsac clean` removing a `target/` with a
   read-only directory in a script's output.
 
-- [ ] 16I14: **The flaky test of the index lock** (after 16I8; found in
+- [x] 16I14: **The flaky test of the index lock** (after 16I8; found in
   16I8). In one full `cargo test`,
   `waiting_for_the_lock_of_the_index_is_said_once`
   (`src/index/index_test.rs`) found a second `Waiting for another KnapSaC

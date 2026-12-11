@@ -484,13 +484,7 @@ fn an_interrupted_copy_of_another_url_is_never_the_fallback_of_the_old_one() {
         "{error:?}"
     );
     assert_eq!(fake.requests(), [request(URL)]);
-    // Another test that starts a process while the lock is taken can make
-    // it wait briefly, so only the warning is checked.
-    assert!(
-        !setup.buffer.text().contains("warning"),
-        "{}",
-        setup.buffer.text()
-    );
+    assert_eq!(setup.buffer.text(), "");
 }
 
 /// An index with a package in a repository on this machine, `fft`, one

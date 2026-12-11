@@ -516,3 +516,23 @@ fn open_lock_file_creates_the_file_and_keeps_its_contents() {
     open_lock_file(&path).unwrap();
     assert_eq!(read_to_string(&path).unwrap(), "kept\n");
 }
+
+#[test]
+fn a_dropped_lock_is_released_while_a_child_process_holds_a_copy_of_its_file() {
+    let dir = TestDir::new();
+    let path = dir.join("a.lock");
+    let file = open_lock_file(&path).unwrap();
+    file.lock().unwrap();
+    // The child gets the file as its standard input, and keeps it open until
+    // it is killed.
+    let mut child = process::Command::new("sleep")
+        .arg("60")
+        .stdin(file.try_clone().unwrap())
+        .spawn()
+        .unwrap();
+    drop(HeldLock::new(file));
+    let attempt = open_lock_file(&path).unwrap().try_lock();
+    child.kill().unwrap();
+    child.wait().unwrap();
+    attempt.unwrap();
+}

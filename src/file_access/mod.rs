@@ -403,6 +403,44 @@ pub fn open_lock_file(path: &Path) -> Result<fs::File, FileAccessError> {
         .map_err(io_error("open the lock file", path))
 }
 
+/// A lock that is held on a file from [`open_lock_file`], until this is
+/// dropped.
+///
+/// Dropping it unlocks the file before closing it. Closing alone is not
+/// enough: a child process that is started while the file is open holds a
+/// copy of it, with the lock, until it runs its program, and a program
+/// that gets the file, for example as its standard input, holds it until
+/// it ends.
+///
+/// ```
+/// use knapsac::file_access::{HeldLock, open_lock_file};
+/// use knapsac::testing::TestDir;
+///
+/// let dir = TestDir::new();
+/// let path = dir.join("build.lock");
+/// let file = open_lock_file(&path).unwrap();
+/// file.lock().unwrap();
+/// drop(HeldLock::new(file));
+/// open_lock_file(&path).unwrap().try_lock().unwrap();
+/// ```
+#[derive(Debug)]
+pub struct HeldLock(fs::File);
+
+impl HeldLock {
+    /// Holds the lock on `file`, which the caller has locked.
+    pub fn new(file: fs::File) -> HeldLock {
+        HeldLock(file)
+    }
+}
+
+impl Drop for HeldLock {
+    fn drop(&mut self) {
+        // If this fails, closing the file below still releases the lock,
+        // once no child process holds a copy of it.
+        let _ = self.0.unlock();
+    }
+}
+
 /// Sets the time of change of a file to now, after the check, and creates the
 /// file, empty, if it is missing. Its contents are left as they are.
 pub fn touch(path: &Path) -> Result<(), FileAccessError> {

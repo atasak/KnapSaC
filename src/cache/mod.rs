@@ -37,11 +37,11 @@ mod package_test;
 mod cache_test;
 
 use std::ffi::{OsStr, OsString};
-use std::fs::{File, Metadata, TryLockError};
+use std::fs::{Metadata, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::file_access::{self, FileAccessError};
+use crate::file_access::{self, FileAccessError, HeldLock};
 use crate::git::GitError;
 use crate::manifest::configuration::PackagePath;
 use crate::manifest::identifiers::{Commit, ModuleName, PackageName, RefName};
@@ -582,7 +582,7 @@ pub struct Cache {
     root: PathBuf,
     /// How `cache.lock` is held: exclusively only to remove entries.
     mode: Mode,
-    _lock: File,
+    _lock: HeldLock,
 }
 
 impl Cache {
@@ -669,10 +669,10 @@ impl Cache {
     }
 
     /// Takes the lock of the copy of the package index,
-    /// `locks/index.lock`, which is held until the file is dropped. While
+    /// `locks/index.lock`, which is held until the result is dropped. While
     /// another process holds it, this prints once `Waiting for another
     /// KnapSaC process that downloads the package index`, and waits.
-    pub(crate) fn lock_index(&self, output: &Output) -> Result<File, CacheError> {
+    pub(crate) fn lock_index(&self, output: &Output) -> Result<HeldLock, CacheError> {
         let path = self.root.join("locks/index.lock");
         create_parent(&path)?;
         lock(
@@ -899,8 +899,9 @@ enum Mode {
 
 /// Opens and locks a lock file. While another process holds a lock that
 /// conflicts, this prints once `Waiting for another KnapSaC process that
-/// <activity>`, and waits without a time limit.
-fn lock(path: &Path, mode: Mode, activity: &str, output: &Output) -> Result<File, CacheError> {
+/// <activity>`, and waits without a time limit. The lock is held until the
+/// result is dropped.
+fn lock(path: &Path, mode: Mode, activity: &str, output: &Output) -> Result<HeldLock, CacheError> {
     let file = file_access::open_lock_file(path)?;
     let lock_error = |source| CacheError::Lock {
         path: path.to_path_buf(),
@@ -925,7 +926,7 @@ fn lock(path: &Path, mode: Mode, activity: &str, output: &Output) -> Result<File
         }
         Err(TryLockError::Error(source)) => return Err(lock_error(source)),
     }
-    Ok(file)
+    Ok(HeldLock::new(file))
 }
 
 /// Whether a path exists, without following a symbolic link.

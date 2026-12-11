@@ -13,11 +13,11 @@ mod library_test;
 #[cfg(test)]
 mod project_test;
 
-use std::fs::{File, TryLockError};
+use std::fs::TryLockError;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::file_access::{self, FileAccessError};
+use crate::file_access::{self, FileAccessError, HeldLock};
 use crate::manifest::configuration::{Configuration, ConfigurationError, FILE_NAME, Package};
 use crate::output::Output;
 
@@ -82,7 +82,7 @@ impl ProjectError {
 #[derive(Debug)]
 pub struct ProjectLock {
     project_dir: PathBuf,
-    _lock: File,
+    _lock: HeldLock,
 }
 
 impl ProjectLock {
@@ -122,7 +122,7 @@ impl ProjectLock {
         }
         Ok(ProjectLock {
             project_dir: project_dir.to_path_buf(),
-            _lock: file,
+            _lock: HeldLock::new(file),
         })
     }
 

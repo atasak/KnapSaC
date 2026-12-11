@@ -161,19 +161,10 @@ impl Setup {
         std::fs::write(self.lock_path(), text.replacen(from, to, 1)).unwrap();
     }
 
-    /// The messages since the last call, without the line that says that a
-    /// lock is waited for.
-    ///
-    /// Another test that starts `git` at the moment a lock is taken can make
-    /// it wait briefly: the new process holds a copy of every open file,
-    /// with its lock, until it runs `git`, which closes them.
+    /// The messages since the last call.
     fn messages(&self) -> String {
         let text = self.buffer.text();
-        let new: String = text[self.seen.get()..]
-            .lines()
-            .filter(|line| !line.starts_with("Waiting for another KnapSaC process"))
-            .map(|line| format!("{line}\n"))
-            .collect();
+        let new = text[self.seen.get()..].to_string();
         self.seen.set(text.len());
         new
     }
