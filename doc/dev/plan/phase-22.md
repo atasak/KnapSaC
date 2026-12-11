@@ -26,9 +26,8 @@ their output nor their exit codes.
 **Where the packages live.** Both packages are in a branch `knapsac` of their
 upstream repository, checked out in the submodules `vendor/stdlib` and
 `vendor/integrationtests`. How commits and pushes are made there is in
-*Submodules* in the work instructions (for now in
-[the design draft](../design-draft.md#submodules), while phase 16 runs). IntegrationTests is the project, so it
-may depend on a branch:
+[*Submodules*](../claude.md#submodules) in the work instructions.
+IntegrationTests is the project, so it may depend on a branch:
 
 ```toml
 [dependencies]
@@ -38,10 +37,10 @@ stdlib = { git = "https://github.com/SacBase/Stdlib.git", branch = "knapsac" }
 Once both branches are merged, this becomes a `version`, as soon as Stdlib tags
 a release with a `KnapSaC.toml`; its current tags have none, so KnapSaC skips
 them with a warning. Once Stdlib is in the package index, the `git` URL goes.
-A test with the packages needs no network: it pushes the commit checked out in
-`vendor/stdlib` as branch `knapsac` to a bare repository in its test
-directory, and in its copy of IntegrationTests replaces the URL above with that
-repository. A test branch that KnapSaC would prefer without `real-directories`
+A test with the packages needs no network: it fetches the commit checked out
+in `vendor/stdlib` as branch `knapsac` into a bare repository in its test
+directory, and in its clone of IntegrationTests replaces the URL above with
+that repository, as *Submodules* says. A test branch that KnapSaC would prefer without `real-directories`
 was considered and dropped: other users could not use it.
 
 **The standard library's package.** The standard library is one package,
@@ -104,11 +103,29 @@ fulltypes = ["FULLTYPES"]
   [error](../../design/versions-and-lock-file.md#a-module-that-sac2c-finds-itself).
   `dev/scripts/with_sac2c.sh` also writes a second `sac2crc`, without the
   standard library, with a second wrapper directory, whose path it exports in
-  `KNAPSAC_SAC2C_WITHOUT_STDLIB`. A test with the package puts that directory
+  `KNAPSAC_SAC2C_WITHOUT_STDLIB`. Its wrapper sets `SAC2CRC` to the second
+  file in its own text, also when `KNAPSAC_STDLIB_BUILD` names another build:
+  the first `SAC2CRC`, which the script exports, would otherwise reach it
+  through the environment. A test with the package puts that directory
   first in the `PATH` of KnapSaC, and is skipped when the variable is not set.
   This is a stopgap: [phase 21](phase-21.md) decides what KnapSaC does when an
   installed module and a package's module are the same library, after which
   the second `sac2crc` may go.
+- **The test of 22I1,** `with_the_real_sac2c_builds_the_standard_library` in
+  `tests/build.rs`, builds the package as the project. Its setup clones
+  `vendor/stdlib` into its `TestDir`, as
+  [*Submodules*](../claude.md#submodules) says, and runs `knapsac build`
+  three times in the clone's root: without options, with
+  `--features fulltypes`, and with `--no-default-features`. So every module
+  is built, and `cpp-include` is used in `target/`. Each build is for `seq`
+  and has `--jobs 4`, because the default of one job would make the test
+  needlessly slow. CUDA is left out until the decision in *22D4* in
+  `to_review.md`.
+- **The two tests with the standard library never run at the same time,**
+  because `sac2c` uses a lot of memory: this one is in `tests/build.rs`, the
+  one of *Running the integration tests* in `tests/run.rs`, and `cargo test`
+  runs the test files one after another. Each file has only threads of its
+  own in parallel. No lock is needed.
 
 **The C code and the build script.** KnapSaC compiles the standard
 library's C files itself, as [C files](../../design/building-and-running.md#c-files)
@@ -201,9 +218,8 @@ gives no options to its own modules. It needs none.
   `mt_pth`) only choose which variants are installed. Its only parts that
   depend on the target are the `#ifdef SAC_BACKEND_CUDA` of `Benchmarking`
   and the build script's `bench.o`; `MTClock`'s C file is compiled for every
-  target. The test of 22I1 builds it for `seq`, and for `cuda` when `sac2c`
-  has it; IntegrationTests builds it for `seq`, `seq` with `-check p`, and
-  `mt_pth`.
+  target. The test of 22I1 builds it for `seq`; IntegrationTests builds it
+  for `seq`, `seq` with `-check p`, and `mt_pth`.
 - **CMake's `-maxoptcyc 2 -linksetsize 500` are dropped.** Both only make
   the build faster: `-maxoptcyc` limits the optimisation cycles (`sac2c`'s
   default is 10), and `-linksetsize` is the number of functions in each
@@ -255,21 +271,24 @@ does with the `Makefile`'s programs.
   local remotes. A script would repeat this in shell, and a test command
   would add a feature to KnapSaC for this test alone. `knapsac run` builds
   only the executable that it runs, which is what the test is about.
-- **Its setup** is the one of *Where the packages live*: the files of
-  `vendor/integrationtests`, without `.git` and without a `KnapSaC.lock`,
-  are copied into the `TestDir`, the commit checked out in `vendor/stdlib`
-  is pushed as branch `knapsac` to a bare repository there, and the `git`
-  URL of the dependency on `stdlib` is replaced with that repository. It
-  puts `KNAPSAC_SAC2C_WITHOUT_STDLIB` first in the `PATH` of KnapSaC, as
-  the test of 22I1 does, and is skipped when the variable is not set.
+- **Its setup** is the one of [*Submodules*](../claude.md#submodules): the
+  commit checked out in `vendor/integrationtests` is cloned into the
+  `TestDir`, without `.git` and without a `KnapSaC.lock`; the commit checked
+  out in `vendor/stdlib` is fetched as branch `knapsac` into a bare
+  repository there; and the `git` URL of the dependency on `stdlib` is
+  replaced with that repository. It puts `KNAPSAC_SAC2C_WITHOUT_STDLIB`
+  first in the `PATH` of KnapSaC, as the test of 22I1 does, and is skipped
+  when the variable is not set. Each `knapsac run` has `--jobs 4`, as in
+  that test.
 - **The arguments come from the programs**, from the lines `SEQ`, `CHECK`
   and `MT` at their start, as in `test.sh`, not from the test. The programs
   are the `[[executable]]`s of `KnapSaC.toml`, so a program that upstream
   adds is run too. A variant is built and run only when its line exists:
   `SEQ` with `-t seq`, `CHECK` with `-t seq -check p`, and `MT` with
   `-t mt_pth`, each as `knapsac run <name> -t … -- <arguments>` in the
-  copy's root. A line that does not start with its word, such as `nbody`'s
-  `-CHECK`, does not count. So `-check p` builds and runs five programs,
+  clone's root. A line counts only when it starts with its word and a
+  space, as `test.sh`'s `s/^SEQ //` reads it, so neither `nbody`'s `-CHECK`
+  nor a line such as `SEQUENCE` counts. So `-check p` builds and runs five programs,
   without `fft`, `fmg` and `nbody`, which have no `CHECK` line: the
   programs that `test.sh` runs with it. The `Makefile` also builds `fmg_p`,
   which `test.sh` never runs.
@@ -374,7 +393,7 @@ does with the `Makefile`'s programs.
   [restricted file access](../../design/file-access.md). *Done when:* this
   phase says this, and I approve.
 
-- [ ] 22D7: **The fixes from the design check** (22D1 to 22D6). Change the
+- [x] 22D7: **The fixes from the design check** (22D1 to 22D6). Change the
   documents as the design check decided:
   - **Submodules:** move *Submodules* from the design draft into the work
     instructions, and change the reference at the start of this phase. The
@@ -408,7 +427,8 @@ does with the `Makefile`'s programs.
     `MT` line counts only with a space after the word.
   - **The tests' time:** the test of 22I1 builds a copy of the standard
     library as the project. The tests of 22I1 and 22I3 give an explicit
-    `--jobs`, and a shared lock keeps them from running at the same time.
+    `--jobs`, and they never run at the same time: they are in two test
+    files, which `cargo test` runs one after another, so no lock is needed.
 
   *Done when:* the documents say this, I approve, and the design check is
   repeated for this step.
@@ -417,7 +437,12 @@ Every gap that these steps find becomes a design change in this phase, or an
 entry in [unplanned work](../unplanned-work.md) with the workaround that the
 packages use until then.
 
-- [ ] **Design check** (*Procedures* in doc/dev/claude.md).
+- [x] **Design check** (*Procedures* in doc/dev/claude.md).
+  The check found R1 to R9, which the user decided as recommended. 22D7 holds
+  the design changes, and 22I4, 22I1 and 22I3 were revised for the code. In
+  22D7, a shared lock between the tests of 22I1 and 22I3 became two test
+  files, which `cargo test` runs one after another. The user approved 22D7
+  and waived repeating the check for it.
 
 - [ ] 16I12: **`sac2c` and its standard library from `vendor/`** (after
   16I11; moved from phase 16). Build `sac2c` from the submodule
@@ -495,10 +520,10 @@ packages use until then.
   `KNAPSAC_STDLIB_BUILD` names another build; and
   `KNAPSAC_SAC2C_WITHOUT_STDLIB`. CUDA is left out until the decision in
   *22D4* in `to_review.md`. *Done when:* the CMake build of the branch
-  still builds every module for `seq`; a test with the real `sac2c` builds
-  a copy of the package as the project with an explicit `--jobs`, with and
-  without `fulltypes` and with `--no-default-features`, under the lock that
-  it shares with 22I3, and is skipped without
+  still builds every module for `seq`;
+  `with_the_real_sac2c_builds_the_standard_library` builds a clone of the
+  package as the project, as *The standard library's package* says, and is
+  skipped without
   `KNAPSAC_SAC2C_WITHOUT_STDLIB`; its time is noted in the commit; and the
   rest of this phase's design says. If the test is too slow for the checks,
   stop and ask.
@@ -511,9 +536,7 @@ packages use until then.
 
 - [ ] 22I3: **Running the integration tests** (22D6, 22D7; after 22I2).
   Write `with_the_real_sac2c_runs_the_integration_tests` in `tests/run.rs`,
-  as *Running the integration tests* says, with both packages taken from
-  their submodules' commits as 22D7 says, an explicit `--jobs`, and the lock
-  that it shares with 22I1. *Done when:*
+  as *Running the integration tests* says. *Done when:*
   `dev/scripts/with_sac2c.sh cargo test --no-fail-fast with_the_real_sac2c`
   runs every variant that has its line, 21 runs of the eight programs, each
   exiting with 0; the test is skipped without

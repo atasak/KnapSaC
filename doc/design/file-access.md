@@ -153,8 +153,8 @@ programs that `knapsac run` starts use files without these checks. KnapSaC
 does not restrict them, but:
 
 - **checks every path that it gives `sac2c`**: the source file, the working
-  directory, `-o`, `-T`, `-L`, the directories of `-Xp -I` and `-E`, and the C
-  file and the `-o` of each call with `-cc ccmod` or `-cc ccprog`. It also
+  directory, `-o`, `-T`, `-L`, the directories of `-cppI`, `-Xp -I` and `-E`,
+  and the C file and the `-o` of each call with `-cc ccmod` or `-cc ccprog`. It also
   checks the source and the destination of each object that it
   [copies from a build script's output](building-and-running.md#what-a-build-script-makes). For
   [`knapsac debug`](building-and-running.md#knapsac-debug), which passes the
@@ -183,8 +183,12 @@ What is not checked:
   [the configuration file](configuration-file.md#library)), but it does not
   check what `sac2c` reads.
 - **A program that `knapsac run` starts, and a build script,** can do
-  anything. Tests only run programs and build scripts that they wrote, which
-  write only in their test directory.
+  anything. Tests only run programs and build scripts whose source is pinned
+  in KnapSaC's repository: their own, or those of a submodule in `vendor/`,
+  such as the standard library's build script and the programs of
+  IntegrationTests. Every path that KnapSaC gives them is in the test
+  directory. What they run themselves, such as `flex` and `bison` in a build
+  script, is not checked.
 
 ## Not chosen
 

@@ -103,12 +103,19 @@ of its executables, also with `-M` (see
   `build-in`: no `..`, not a symbolic link nor with one on its way from the
   package's directory, and not, nor containing or inside, `target/` or
   `.git/`. A list is not empty, and has no entry twice.
-- **The absolute path must not contain whitespace, nor the characters that the
+- **No whitespace, nor the characters that the
   [cache's location](central-cache.md#location) forbids,** because `sac2c`
-  passes `-cppI` to the shell without quotes. This only concerns a path
-  dependency, as the project's directory and the cache's location are
-  [checked already](building-and-running.md#paths). The error names the
-  package, the directory and the character.
+  passes `-cppI` to the shell without quotes. This is checked twice:
+    - **Each entry, when the file is read.** An entry with such a character
+      makes the file invalid, so a version of a Git package with it is
+      [skipped with a warning](versions-and-lock-file.md#versions-are-tags),
+      and the project or a path dependency gets an error.
+    - **The whole absolute path, before the build,** for every package. The
+      rest of the path holds the directory of a path dependency, or of a
+      package in its repository from `[packages]`, which no other check
+      covers.
+
+  The error names the package, the directory and the character.
 
 A file that the package includes could instead be given with a relative path,
 such as `#include "../../include/builtin.mac"`, because the preprocessor first
@@ -366,6 +373,15 @@ The project chooses its own with `--features` and `--no-default-features` of
   `The features of matrix are fast and small.`
   A longer chain is written as for a dependency on a package without a library,
   such as `matrix → solvers depends on stdlib with it.`
+
+  Only the commands that build, `knapsac build`, `knapsac run` and
+  `knapsac debug`, report it, before they scan any module, because the
+  macros are part of the scan key. `knapsac update` does not look at
+  features.
+- **`default` is not allowed in a dependency's `features`, nor in
+  `--features`,** because it is not a feature's name. In `features` it makes
+  the file invalid, as any other wrong field does. The default features are turned on by leaving out
+  `default-features = false` or `--no-default-features`, not by naming them.
 - **The macros of a package's features are part of the
   [build keys](building-and-running.md#build-keys) and
   [fingerprints](building-and-running.md#fingerprints-what-changed-in-target)
@@ -468,8 +484,11 @@ A dependency comes from one of three places:
 - **The project decides where a package comes from** when declarations
   disagree (see [versions](versions-and-lock-file.md#where-a-package-comes-from)).
 
-Modules that `sac2c` finds through `sac2crc`, such as the standard library, are
-not declared.
+Modules that `sac2c` finds through `sac2crc`, such as an installed standard
+library, are not declared. A standard library that is a package, such as
+`stdlib` of [SacBase/Stdlib](https://github.com/SacBase/Stdlib), is declared
+like any other, and must then not also be installed (see
+[a module that `sac2c` finds itself](versions-and-lock-file.md#a-module-that-sac2c-finds-itself)).
 
 ## Not in the first version
 

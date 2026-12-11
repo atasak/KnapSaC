@@ -209,6 +209,47 @@ about the parallel one.
   `git clean`, `git checkout --` or `git restore`. The working tree may contain
   my own changes. Leave them alone.
 
+## Submodules
+
+- **`vendor/` holds three submodules**, which pin the commits that the checks
+  use: `vendor/sac2c` (a tag of `sac2c`), `vendor/stdlib`
+  ([SacBase/Stdlib](https://github.com/SacBase/Stdlib)) and
+  `vendor/integrationtests`
+  ([SacBase/IntegrationTests](https://github.com/SacBase/IntegrationTests)).
+- **Changes to the standard library and IntegrationTests go into their branch
+  `knapsac`**, in the upstream repository, so that others can try them before
+  they are merged. Never commit in `vendor/sac2c`: changes to `sac2c` go
+  upstream separately, and the submodule moves to a newer tag.
+- **Commit in a submodule only on `knapsac`**, and stage files by path, as in
+  KnapSaC itself. A step commits in the submodule first. KnapSaC's commit for
+  the step then stages `vendor/<name>` by path, so that it points to the new
+  commit.
+- **I do every push, the submodule's first.** Push its branch `knapsac`, then
+  KnapSaC. This repository has `push.recurseSubmodules` set to `check`, so
+  that `git push` refuses when a commit that KnapSaC points to is not on the
+  submodule's remote.
+- **Tests use the submodules without the network, and write only into their
+  own repositories.** A build without `real-directories` refuses remotes that
+  are not local (see [restricted file access](../design/file-access.md#git)).
+  A test therefore takes each package from the commit that its submodule has
+  checked out, so that it uses exactly the pinned commit, also one that is not
+  pushed yet, and never uncommitted changes:
+    - First it checks that `git -C vendor/<name> rev-parse --show-toplevel`
+      is the submodule itself. In a clone where the submodule is not set up,
+      `vendor/<name>` is an empty directory, and Git would find KnapSaC's own
+      repository instead.
+    - It makes a bare repository in its test directory, and fetches the
+      submodule's `HEAD` into it as `refs/heads/knapsac`, with the test
+      directory's own Git environment. The command runs in the bare
+      repository and only reads from the submodule, so none of the
+      submodule's hooks run and nothing in it changes.
+    - For the project, IntegrationTests, it clones the submodule into its
+      test directory, after the same check, and removes the clone's `.git`.
+      In its copy, it replaces the `git` URL of the standard library with
+      the bare repository, and keeps `branch = "knapsac"`. Like a user's
+      build, this uses the central cache and a branch locked to a commit; a
+      path dependency would skip both.
+
 ## Work sessions
 
 - **Use a fresh context for each implementation step.** I clear the context after

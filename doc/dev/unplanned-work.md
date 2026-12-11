@@ -75,6 +75,16 @@ phases, and in what order:
   [linking by absolute path](../design/sac-compiler-integration.md#later-change-link-by-absolute-path),
   so that the linker cannot choose a library with the same name from another
   directory.
+- **Whitespace in the include directories of C files.** The
+  [C files](../design/building-and-running.md#c-files) of a package in the
+  cache get `-Xp -I<dir>` with a directory in its source entry, whose path
+  holds the package's directory from
+  [`[packages]`](../design/configuration-file.md#packages). As far as known,
+  nothing checks that directory for whitespace and the characters that the
+  [cache's location](../design/central-cache.md#location) forbids, as
+  `cpp-include` is checked. Not confirmed yet: first find out whether
+  `sac2c` passes `-Xp` to the shell without quotes, then check the directory
+  when the root's `KnapSaC.toml` is read, or the whole path before the build.
 - **An update check**, which reminds the user of newer versions, or runs from
   time to time. It never changes the lock file without the developer's consent.
 - **Editor integration for `KnapSaC.toml`**, such as a language server or a

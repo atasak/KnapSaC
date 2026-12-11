@@ -14,7 +14,10 @@ built modules to `sac2c` with `-T` and `-L`. How `sac2c` uses these is on
    check the lock file, choosing versions again if it no longer fits (see
    [versions](versions-and-lock-file.md#when-the-lock-file-changes)).
 2. **Make the source entries** of the locked packages that are not in the
-   [central cache](central-cache.md) yet.
+   [central cache](central-cache.md) yet, and decide the
+   [features](configuration-file.md#which-features-are-on) of every package.
+   A feature that a package does not define is an error here, before any
+   module is scanned, because the macros are part of the scan key.
 3. **Ask `sac2c` about itself:** its version, its configuration for the
    [target](#targets), and the trees that it finds through `sac2crc`.
 4. **Make the module graph:** which modules each module and program uses, from
@@ -132,8 +135,9 @@ complete (see [making an entry](central-cache.md#making-an-entry)).
   [features](configuration-file.md#features) in the build, sorted;
   `cpp-include`, the package's
   [preprocessor include directories](configuration-file.md#preprocessor-include-directories)
-  as `KnapSaC.toml` gives them, which the build key does not need because the
-  commit holds them; `sac2c-version`, the output of
+  as `KnapSaC.toml` gives them, always as a list, also when the file gives
+  one string, and empty without the field, which the build key does not need
+  because the commit holds them; `sac2c-version`, the output of
   `sac2c -V`; `configuration`, the whole SHA-256 of the output of
   `sac2c -t <target> -prsc` in hexadecimal; a `[[tree]]` table for each tree,
   with its `path`, its `size` and its time of change `modified`, in UTC; and
@@ -183,7 +187,7 @@ inputs, written in a fixed order:
 | The build keys of the modules that it uses directly | The modules that it was compiled against. Their keys cover what they use in turn. |
 
 The `-M` results of the package are part of the key through the commit, the
-target, the options and the version of `sac2c`. A module that uses a module built in
+target, the options, the macros of the features and the version of `sac2c`. A module that uses a module built in
 `target/` is itself built in `target/`, so every module that a key refers to has
 a key.
 
@@ -303,12 +307,19 @@ switching a Git branch back does not rebuild anything.
 
 `fingerprints/modules/<package>/<Module>.toml` holds the fingerprint, and the
 `-M` result of the file: `scan-key`, the hash that names a
-[scan entry](#the-module-graph), `source`, the SHA-256 of the file's contents, `uses`,
+[scan entry](#the-module-graph), `source`, the SHA-256 of the file's contents,
+`others`, the SHA-256 of the other files of its package, `uses`,
 the modules that the file uses, `objects`, the objects that it links, and
-`libraries`, the libraries of `linkwith`. If neither the file's contents nor the scan key
-changed, KnapSaC reuses that result without calling `sac2c -M`. The scan key
-counts because the result depends on the options, such as `-D`, and the
-options on the command line have no directory of their own.
+`libraries`, the libraries of `linkwith`. If neither the file's contents, the
+other files nor the scan key changed, KnapSaC reuses that result without
+calling `sac2c -M`. The scan key counts because the result depends on the
+options, such as `-D`, and the options on the command line have no directory
+of their own. The other files count because a file that the module includes,
+such as a macro file in a
+[preprocessor include directory](configuration-file.md#preprocessor-include-directories),
+can add a `use`, an `import` or a `#pragma linkobj`. So a change to any file
+of the package scans all its modules in `target/` again, as it already builds
+them again. A missing `others` counts as a change.
 `fingerprints/bin/<executable>.toml` holds the same for an executable.
 
 ## The module graph
@@ -939,8 +950,9 @@ only way in which a dependency runs code of its own when it is built.
 
 Without [`real-directories`](file-access.md#sac2c-and-the-programs-that-are-run),
 KnapSaC checks the paths that it gives the script, but not what the script
-does, as for `sac2c`. Tests only run build scripts that they wrote, which use
-only `KNAPSAC_OUT_DIR` and the package's directory.
+does, as for `sac2c`. Tests only run build scripts whose source is pinned in
+KnapSaC's repository, their own or a submodule's in `vendor/` (see
+[restricted file access](file-access.md#sac2c-and-the-programs-that-are-run)).
 
 ### In parallel
 
@@ -1150,7 +1162,7 @@ they need, as described above. The options may be given in any order (see
 | `-t <name>` | A [target](#targets). It can be given several times, to build several targets at once. `-target <name>` is the same. |
 | Other options with one dash | [Options for `sac2c`](sac2c-options.md). |
 | `--profile <name>` | The [profile](sac2c-options.md#profiles) for the library and every executable. `default` means no profile. |
-| `--features <names>` | [Features](configuration-file.md#features) of the project to turn on, separated by commas, such as `--features ext,fulltypes`. It can be given several times. Each name is checked against the project's `[features]`. |
+| `--features <names>` | [Features](configuration-file.md#features) of the project to turn on, separated by commas, such as `--features ext,fulltypes`. Spaces around a name are removed. It can be given several times, and a name given twice counts once. An empty name and `default` are errors. Each name is checked against the project's `[features]`. |
 | `--no-default-features` | Turn off the project's default features, unless a dependency on the project asks for them. |
 | `--debug` | Allow `sac2c`'s [debug options](sac2c-options.md#classes-of-options), `-d` and `-#`. |
 | `--jobs <n>` | Run up to `n` calls of `sac2c` [at once](#in-parallel). The default is 1. |
