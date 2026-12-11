@@ -374,6 +374,45 @@ does with the `Makefile`'s programs.
   [restricted file access](../../design/file-access.md). *Done when:* this
   phase says this, and I approve.
 
+- [ ] 22D7: **The fixes from the design check** (22D1 to 22D6). Change the
+  documents as the design check decided:
+  - **Submodules:** move *Submodules* from the design draft into the work
+    instructions, and change the reference at the start of this phase. The
+    user sets `git config push.recurseSubmodules check`.
+  - **The packages in a test:** a test writes only into its own
+    repositories. It checks that `git -C vendor/stdlib rev-parse --show-toplevel`
+    is the submodule, then fetches the submodule's `HEAD` into its bare
+    repository as `refs/heads/knapsac`, with the test directory's own Git
+    environment. It takes IntegrationTests from its commit too: a clone in
+    the test directory, after the same check, without the clone's `.git`.
+  - **Restricted file access:** add the `-cppI` directories to the paths
+    that KnapSaC checks before it gives them to `sac2c`. Tests run only
+    programs and build scripts whose source is pinned in this repository,
+    their own or a submodule in `vendor/`, and every path that KnapSaC gives
+    them is in the test directory (`file-access.md` and
+    `building-and-running.md`).
+  - **`cpp-include`:** its value is checked for whitespace and the forbidden
+    characters when `KnapSaC.toml` is read, so that a version with a bad
+    value is invalid and skipped with a warning; and the full path is checked
+    for every package, not only a path dependency.
+  - **`-M` results in `target/`** are reused only if the hash of the
+    package's other files is unchanged too.
+  - **Smaller points:** the features' macros in the sentence about what the
+    `-M` results depend on; where "no such feature" is reported, before
+    scanning; the standard library as a declared package next to "modules
+    that `sac2c` finds through `sac2crc`"; `default` as a feature name is an
+    error, in `features` and in `--features`; `--features` is split on
+    commas with spaces trimmed, an empty item is an error and a duplicate is
+    ignored; only `build`, `run` and `debug` report a missing feature;
+    `cpp-include` in `build.toml` is always a list; and a `SEQ`, `CHECK` or
+    `MT` line counts only with a space after the word.
+  - **The tests' time:** the test of 22I1 builds a copy of the standard
+    library as the project. The tests of 22I1 and 22I3 give an explicit
+    `--jobs`, and a shared lock keeps them from running at the same time.
+
+  *Done when:* the documents say this, I approve, and the design check is
+  repeated for this step.
+
 Every gap that these steps find becomes a design change in this phase, or an
 entry in [unplanned work](../unplanned-work.md) with the workaround that the
 packages use until then.
@@ -419,8 +458,8 @@ packages use until then.
   has it. `dev/scripts/with_sac2c.sh` passes no `-DCUDA` now, so CMake finds
   CUDA by itself.
 
-- [ ] 22I4: **Features and include directories of a package** (22D3; after
-  16I12). In KnapSaC: `cpp-include` in `[package]`, `[features]`, and
+- [ ] 22I4: **Features and include directories of a package** (22D3, 22D7;
+  after 16I12). In KnapSaC: `cpp-include` in `[package]`, `[features]`, and
   `features` and `default-features` of a dependency, with their checks, as
   [the configuration file](../../design/configuration-file.md#features)
   says; a package's features in a build as the union of every declaration and
@@ -428,8 +467,10 @@ packages use until then.
   with the error for a feature that the locked version does not define; the
   `-cppI` and `-D` of a package in its calls of `sac2c`, also with `-M` and in
   `knapsac debug`; the macros in the build key, with format `3`, and in
-  `build.toml`; the scan key of scan entries and fingerprints; and the
-  fingerprint's new input. The user guide is not written yet (17I2), so only
+  `build.toml`; the scan key of scan entries and fingerprints; the
+  fingerprint's new input; the check of the `-cppI` directories as paths
+  given to `sac2c`; and the reuse of a `-M` result in `target/` only when the
+  package's other files are unchanged too. The user guide is not written yet (17I2), so only
   its plan in `doc/dev/docs.md` has the page *Features*. *Done when:* tests
   show, with a stand-in for `sac2c`, that a dependency's module gets `-D`
   for its default features, for a feature that another declaration asks for,
@@ -438,22 +479,29 @@ packages use until then.
   turns its defaults off; that `-cppI` reaches the package's own modules and
   `-M`, but not a module that uses them, nor the C files; that other features
   give another build key and scan key, and build a module in `target/`
-  again; and that a missing feature, a bad name, a macro with `SAC_`, and a
-  `cpp-include` directory outside the package or with whitespace in its path
-  are errors with the messages of the design.
+  again; that a change to an included file in `target/` scans the module
+  again; and that a missing feature, a bad name, `default` as a feature, a
+  bad item of `--features`, a macro with `SAC_`, and a `cpp-include`
+  directory outside the package or with whitespace in its path, also in a
+  Git package, are errors or warnings with the messages of the design.
 
 - [ ] 22I1: **The standard library as a package** (22D1, 22D2, 22D3, 22D4,
-  22D5; after 20I5, 22I4). On the standard library's branch `knapsac`: rename
+  22D5, 22D7; after 20I5, 22I4). On the standard library's branch `knapsac`: rename
   the 15 `.xsac` files and their lines in `cmake/sac-core-ext.txt` to `.sac`,
   and write `KnapSaC.toml` and `knapsac-build-c.sh`, as *The standard
   library's package*, *The C code and the build script*, *Targets and options* and the design say. In KnapSaC: the second `sac2crc` of
-  `dev/scripts/with_sac2c.sh`, without the standard library, and
-  `KNAPSAC_SAC2C_WITHOUT_STDLIB`. *Done when:* the CMake build of the branch
+  `dev/scripts/with_sac2c.sh`, without the standard library, with a second
+  wrapper that sets `SAC2CRC` to it in its own text, also when
+  `KNAPSAC_STDLIB_BUILD` names another build; and
+  `KNAPSAC_SAC2C_WITHOUT_STDLIB`. CUDA is left out until the decision in
+  *22D4* in `to_review.md`. *Done when:* the CMake build of the branch
   still builds every module for `seq`; a test with the real `sac2c` builds
-  the package with and without `fulltypes`, and with
-  `default-features = false`, and is skipped without
-  `KNAPSAC_SAC2C_WITHOUT_STDLIB`; the test also builds `Benchmarking` for
-  the target `cuda` when `sac2c` has it, and skips that part otherwise; and the rest of this phase's design says.
+  a copy of the package as the project with an explicit `--jobs`, with and
+  without `fulltypes` and with `--no-default-features`, under the lock that
+  it shares with 22I3, and is skipped without
+  `KNAPSAC_SAC2C_WITHOUT_STDLIB`; its time is noted in the commit; and the
+  rest of this phase's design says. If the test is too slow for the checks,
+  stop and ask.
 
 - [ ] 22I2: **The integration tests as a package** (22D1, 22D5; after 22I1).
   Write the configuration of IntegrationTests on its branch `knapsac`, with a
@@ -461,9 +509,11 @@ packages use until then.
   packages live* says, and the profile `tests` on its eight executables, as
   *Targets and options* says. *Done when:* this phase's design says.
 
-- [ ] 22I3: **Running the integration tests** (22D6; after 22I2). Write
-  `with_the_real_sac2c_runs_the_integration_tests` in `tests/run.rs`, as
-  *Running the integration tests* says. *Done when:*
+- [ ] 22I3: **Running the integration tests** (22D6, 22D7; after 22I2).
+  Write `with_the_real_sac2c_runs_the_integration_tests` in `tests/run.rs`,
+  as *Running the integration tests* says, with both packages taken from
+  their submodules' commits as 22D7 says, an explicit `--jobs`, and the lock
+  that it shares with 22I1. *Done when:*
   `dev/scripts/with_sac2c.sh cargo test --no-fail-fast with_the_real_sac2c`
   runs every variant that has its line, 21 runs of the eight programs, each
   exiting with 0; the test is skipped without
