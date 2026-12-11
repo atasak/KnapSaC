@@ -71,7 +71,7 @@ directory, and hide the mistake that every other command reports.
 ├── src/<repo-key>/<commit>/             the files of a repository at one commit
 ├── src/<repo-key>/<commit>.used         when a command last used it
 ├── manifest/<repo-key>/<commit>/        the KnapSaC.toml files of a repository at one commit
-├── scan/<package-key>/<commit>/<identity>.toml   the modules, objects and libraries that each module of a package uses
+├── scan/<package-key>/<commit>/<scan-key>.toml   the modules, objects and libraries that each module of a package uses
 ├── build/<package-key>/<module>/<build-key>/   one build of one module
 ├── build/<package-key>/<module>/<build-key>.compiled   when something that needs it was last built
 ├── build/<package-key>/<module>/<build-key>.ran        when knapsac run last ran a program that uses it
@@ -111,14 +111,17 @@ directory, and hide the mistake that every other command reports.
   `KnapSaC.toml` files of a repository at one commit, which
   [choosing versions](versions-and-lock-file.md#choosing-versions) needs (see
   [below](#reading-the-configuration-of-a-version)).
-- **A scan entry**, `scan/<package-key>/<commit>/<identity>.toml`, is a file
+- **A scan entry**, `scan/<package-key>/<commit>/<scan-key>.toml`, is a file
   with the modules that each module of a package uses, the objects of
   `linkobj` that it links and its libraries of `linkwith`, according to
   `sac2c -M`
   (see [the module graph](building-and-running.md#the-module-graph)).
-  `<identity>` is the first 16 hexadecimal digits of the SHA-256 of the
-  [build identity](building-and-running.md#build-keys), because the result
-  depends on the target, the options and `sac2c`. It is made like the other
+  `<scan-key>` is the first 16 hexadecimal digits of the SHA-256 of the
+  [build identity](building-and-running.md#build-keys), the macros of the
+  package's [features](configuration-file.md#features) and its
+  [preprocessor include directories](configuration-file.md#preprocessor-include-directories),
+  because the result depends on the target, the options, `sac2c`, `-D` and
+  `-cppI`. It is made like the other
   entries, but as a file: in `tmp/<entry>`, and then renamed.
 - **A build entry**, `build/<package-key>/<module>/<build-key>/`, holds one
   build of one module: its tree, its module library and a `build.toml` that
@@ -131,8 +134,8 @@ directory, and hide the mistake that every other command reports.
   output of a package's
   [build script](building-and-running.md#build-scripts) for one build
   identity, such as objects, headers and
-  [libraries](building-and-running.md#libraries). `<identity>` is as in a scan
-  entry.
+  [libraries](building-and-running.md#libraries). `<identity>` is the first
+  16 hexadecimal digits of the SHA-256 of the build identity.
 - **Use is recorded** for the commands that
   [remove entries](#removing-entries), with empty files next to each entry.
   KnapSaC sets a file's time of change to record a use, and creates the files

@@ -128,7 +128,12 @@ complete (see [making an entry](central-cache.md#making-an-entry)).
   from. KnapSaC does not read it. It has a field for each input, in the order
   of the table: `format`; `package-key`, `commit` and `dir`; `module`;
   `target`; `options`, a list with each option as the build gave it, without
-  those that only change the output; `sac2c-version`, the output of
+  those that only change the output; `macros`, the macros of the package's
+  [features](configuration-file.md#features) in the build, sorted;
+  `cpp-include`, the package's
+  [preprocessor include directories](configuration-file.md#preprocessor-include-directories)
+  as `KnapSaC.toml` gives them, which the build key does not need because the
+  commit holds them; `sac2c-version`, the output of
   `sac2c -V`; `configuration`, the whole SHA-256 of the output of
   `sac2c -t <target> -prsc` in hexadecimal; a `[[tree]]` table for each tree,
   with its `path`, its `size` and its time of change `modified`, in UTC; and
@@ -136,13 +141,15 @@ complete (see [making an entry](central-cache.md#making-an-entry)).
   `Fft` in [the example](#an-example):
 
   ```toml
-  format = 2
+  format = 3
   package-key = "fft-8c21d07e95a3b146"
   commit = "a4e17c3b90d25f68e1b7c4a09d3f62e85b1c7a40"
   dir = "."
   module = "Fft"
   target = "seq"
   options = []
+  macros = []
+  cpp-include = []
   sac2c-version = """
   sac2c 2.1.0
   """
@@ -164,11 +171,12 @@ inputs, written in a fixed order:
 
 | Input | Why |
 |---|---|
-| The format of the builds, now `2` | A later KnapSaC that builds differently gets new keys. |
+| The format of the builds, now `3` | A later KnapSaC that builds differently gets new keys. |
 | The package key, the commit and the package's directory | The source code. |
 | The module's name | Each module has its own entry. |
 | The target | `-t`. |
 | The [options for `sac2c`](#options-for-sac2c), in their order, except those that [only change the output](sac2c-options.md#classes-of-options) | They change the code that `sac2c` makes. |
+| The macros of the package's [features](configuration-file.md#features) in the build, sorted | `-D` changes what the preprocessor keeps. |
 | The output of `sac2c -V` | The version of `sac2c`. |
 | The SHA-256 of the output of `sac2c -t <target> -prsc` | The configuration for the target, such as the C compiler and its flags, and the search paths. |
 | The path, size and time of change of every tree that `sac2c` finds through `sac2crc` | A standard library that is built again gives new builds. KnapSaC lists these trees anyway, to check [module names](versions-and-lock-file.md#a-module-that-sac2c-finds-itself). |
@@ -181,7 +189,11 @@ a key.
 
 The inputs that do not depend on the module, the format, the target, the
 options, the version and configuration of `sac2c` and the trees, form the
-**build identity**, which `target/` uses too.
+**build identity**, which `target/` uses too. The macros of the package's
+features are not part of it, because they differ per package. The package's
+[preprocessor include directories](configuration-file.md#preprocessor-include-directories)
+need no input: the commit holds `KnapSaC.toml`, and their absolute paths
+follow from the package key and the commit.
 
 ### In `target/`
 
@@ -263,6 +275,11 @@ KnapSaC keeps a **fingerprint** of each module and executable that it builds in
 fingerprint is the SHA-256 of:
 
 - the build identity, which includes the target and the options;
+- the macros of the package's [features](configuration-file.md#features) in
+  the build, sorted, and its
+  [preprocessor include directories](configuration-file.md#preprocessor-include-directories)
+  as absolute paths, in their order. `KnapSaC.toml` is not one of the other
+  files below, so they must be named here;
 - the contents of the module's file;
 - the contents of the **other files of its package**: every file in the
   package's directory except `target/`, `.git/`, `KnapSaC.toml`,
@@ -285,13 +302,13 @@ file. KnapSaC compares contents, not times of change, so restoring a file or
 switching a Git branch back does not rebuild anything.
 
 `fingerprints/modules/<package>/<Module>.toml` holds the fingerprint, and the
-`-M` result of the file: `identity`, the hash of the build identity that
-names a scan entry, `source`, the SHA-256 of the file's contents, `uses`,
+`-M` result of the file: `scan-key`, the hash that names a
+[scan entry](#the-module-graph), `source`, the SHA-256 of the file's contents, `uses`,
 the modules that the file uses, `objects`, the objects that it links, and
-`libraries`, the libraries of `linkwith`. If neither the file's contents nor the build
-identity changed, KnapSaC reuses that result without calling `sac2c -M`. The
-identity counts because the result depends on the options, such as `-D`, and
-the options on the command line have no directory of their own.
+`libraries`, the libraries of `linkwith`. If neither the file's contents nor the scan key
+changed, KnapSaC reuses that result without calling `sac2c -M`. The scan key
+counts because the result depends on the options, such as `-D`, and the
+options on the command line have no directory of their own.
 `fingerprints/bin/<executable>.toml` holds the same for an executable.
 
 ## The module graph
@@ -302,10 +319,12 @@ is in `X.sac` in the library of its package (see
 that a file uses with:
 
 ```text
-sac2c -t <target> <options> -M <file>
+sac2c -t <target> [-cppI <dir> …] [-D <macro> …] <options> -M <file>
 ```
 
-`<options>` are the options of the build, without those that
+`-cppI` and `-D` are the package's own, as in the
+[call that builds the module](#one-call-per-module). `<options>` are the
+options of the build, without those that
 [only change the output](sac2c-options.md#classes-of-options), so that `-v`
 cannot add lines to the output that KnapSaC reads. From its output, it takes
 `lib<X>Tree<variant><ext>` as a use of module `X`.
@@ -319,10 +338,15 @@ only decide the third [include directory](#c-files) of the module: the
 linker gets `-l<name>` from `sac2c` itself.
 
 - **For a package in the cache**, the results go in a **scan entry**,
-  `scan/<package-key>/<commit>/<identity>.toml`, a file with the modules that
-  each module of the package uses. `<identity>` is a hash of the
-  [build identity](#build-keys), because the result depends on the target, the
-  options and `sac2c` (see [the central cache](central-cache.md#layout)). It
+  `scan/<package-key>/<commit>/<scan-key>.toml`, a file with the modules that
+  each module of the package uses. `<scan-key>` is a hash of the
+  [build identity](#build-keys), the macros of the package's
+  [features](configuration-file.md#features) and its
+  [preprocessor include directories](configuration-file.md#preprocessor-include-directories),
+  absolute, because the result depends on the target, the options, `sac2c`,
+  `-D` and `-cppI` (see [the central cache](central-cache.md#layout)). A
+  module in `target/` uses the same scan key for the `-M` result in its
+  fingerprint. It
   has a table for each module, named after it, with `uses`, the modules that
   it uses, `objects`, the objects that it links, and `libraries`, the
   libraries of `linkwith`, such as `libraries = ["m"]`. It is made for all modules of the package at
@@ -336,7 +360,7 @@ linker gets `-l<name>` from `sac2c` itself.
   output, as `exit-code` and `output` instead of `uses`, `objects` and
   `libraries`. Only when a build uses that module does KnapSaC stop with an error,
   which shows the recorded output. A later command gives the same error without
-  calling `sac2c` again, which is right, because the identity covers
+  calling `sac2c` again, which is right, because the scan key covers
   everything that the result depends on. A module that nothing uses never
   gives an error.
 - **This only applies when `sac2c -M` exits normally** with an exit code
@@ -457,11 +481,20 @@ of `linkobj` are found next to the source file.
 For a module `M` of a package, built in output directory `<out>`:
 
 ```text
-sac2c -t <target> <options> [-Xp -I<inc> …] [-E <lib> …] -o <out> -T <dir1> -L <dir1> -T <dir2> -L <dir2> … <file>
+sac2c -t <target> [-cppI <dir> …] [-D <macro> …] <options> [-Xp -I<inc> …] [-E <lib> …] -o <out> -T <dir1> -L <dir1> -T <dir2> -L <dir2> … <file>
 ```
 
 `-Xp -I<inc>` comes only with [C files](#c-files), and `-E <lib>` only with
 [libraries](#libraries) that build scripts make.
+
+- **`-cppI <dir>`** are the package's
+  [preprocessor include directories](configuration-file.md#preprocessor-include-directories),
+  absolute, in their order, and **`-D <macro>`** the macros of its
+  [features](configuration-file.md#features) in the build, sorted, each once.
+  They come before `<options>`, so the preprocessor searches the package's own
+  directories before those of a `-cppI` in the options. A macro that both
+  define gets the definition of the options, and the preprocessor warns if
+  they differ.
 
 - **`<options>`** are the [options for `sac2c`](#options-for-sac2c), as given.
   The example below has none. `sac2c -M` gets them too, because `-D` changes
@@ -624,7 +657,9 @@ Only the files directly in each directory count, for these two checks. A file
 counts if it is a regular file or a symbolic link to one.
 
 A C file that fails to compile fails the module, as a failed call of `sac2c`
-does (see [output and failures](#output-and-failures)). C flags of the package
+does (see [output and failures](#output-and-failures)). The C files get
+neither the macros of the package's [features](configuration-file.md#features)
+nor its preprocessor include directories. C flags of the package
 itself, and an object made from several C files, need a
 [build script](#build-scripts).
 
@@ -672,8 +707,9 @@ set -e
   | `KNAPSAC_TARGET` | The [target](#targets). |
 
   It gets nothing that the [build identity](#build-keys) does not cover, such
-  as the name of the profile or the directories of other packages, because
-  one entry in the cache serves every build with the same identity.
+  as the name of the profile, the directories of other packages or the
+  package's [features](configuration-file.md#features), because one entry in
+  the cache serves every build with the same identity.
 - **It runs in an empty directory,** the [working directory](#the-working-directory)
   of its call, or in the directory of `build-in` if the package gives one.
 - **It must not change the package's files,** also not in `build-in`, and
@@ -1096,7 +1132,7 @@ the cache, and directories in `target/` (see
 ## `knapsac build`
 
 ```text
-knapsac build [-t <name>]… [<sac2c option>…] [--profile <name>] [--debug] [--jobs <n>] [--locked]
+knapsac build [-t <name>]… [<sac2c option>…] [--profile <name>] [--features <names>]… [--no-default-features] [--debug] [--jobs <n>] [--locked]
 ```
 
 Builds every module of the project's library and every executable, with what
@@ -1108,6 +1144,8 @@ they need, as described above. The options may be given in any order (see
 | `-t <name>` | A [target](#targets). It can be given several times, to build several targets at once. `-target <name>` is the same. |
 | Other options with one dash | [Options for `sac2c`](sac2c-options.md). |
 | `--profile <name>` | The [profile](sac2c-options.md#profiles) for the library and every executable. `default` means no profile. |
+| `--features <names>` | [Features](configuration-file.md#features) of the project to turn on, separated by commas, such as `--features ext,fulltypes`. It can be given several times. Each name is checked against the project's `[features]`. |
+| `--no-default-features` | Turn off the project's default features, unless a dependency on the project asks for them. |
 | `--debug` | Allow `sac2c`'s [debug options](sac2c-options.md#classes-of-options), `-d` and `-#`. |
 | `--jobs <n>` | Run up to `n` calls of `sac2c` [at once](#in-parallel). The default is 1. |
 | `--locked` | Fail instead of changing the lock file (see [versions](versions-and-lock-file.md#when-the-lock-file-changes)). |
@@ -1116,7 +1154,7 @@ they need, as described above. The options may be given in any order (see
 ## `knapsac run`
 
 ```text
-knapsac run [<executable>] [-t <name>] [<sac2c option>…] [--profile <name>] [--debug] [--jobs <n>] [--locked] [-- <argument>…]
+knapsac run [<executable>] [-t <name>] [<sac2c option>…] [--profile <name>] [--features <names>]… [--no-default-features] [--debug] [--jobs <n>] [--locked] [-- <argument>…]
 ```
 
 Builds one executable, with only what it needs, and runs it.
@@ -1141,7 +1179,7 @@ given.
 ## `knapsac debug`
 
 ```text
-knapsac debug [<unit>] [-t <name>] [<sac2c option>…] [--profile <name>] [--jobs <n>] [--locked] [--command-only]
+knapsac debug [<unit>] [-t <name>] [<sac2c option>…] [--profile <name>] [--features <names>]… [--no-default-features] [--jobs <n>] [--locked] [--command-only]
 ```
 
 Makes one call of `sac2c` on one module or program, with any option that
@@ -1173,8 +1211,9 @@ Makes one call of `sac2c` on one module or program, with any option that
     To pass it only to the call on the unit, use `knapsac debug <unit> -d …`.
   ```
 - **Then KnapSaC calls `sac2c` on `<unit>`'s file** with `-t <target>`, the
-  `-T` and `-L` of the modules that it uses, the profile's options, the
-  options on the command line, and then, as in the [call of a
+  `-T` and `-L` of the modules that it uses, the `-cppI` and `-D` of its
+  package as in the [call of a build](#one-call-per-module), the profile's
+  options, the options on the command line, and then, as in the [call of a
   build](#one-call-per-module), the `-Xp -I` of the
   [include directories](#c-files) and the `-E` of its
   [libraries](#libraries). Its C files are compiled first, and the objects of its

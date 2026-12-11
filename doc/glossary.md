@@ -89,6 +89,18 @@ brings it.
   `relative-path = "…"` or `absolute-path = "…"`, instead of through the
   package index. A Git dependency gives a version, a `branch` or a `rev`
   ([the configuration file](design/configuration-file.md#dependencies)).
+- **Feature, default features**: a named set of macros in `[features]` of
+  `KnapSaC.toml`, which KnapSaC defines with `-D` for the package's own SaC
+  files when the feature is on. A dependency chooses features with
+  `features = [...]` and `default-features = false`, and the project with
+  `--features` and `--no-default-features`. A package's features in a build
+  are the union of what every declaration asks for
+  ([the configuration file](design/configuration-file.md#features)).
+- **Preprocessor include directories**: the directories of `cpp-include` in
+  `[package]`, which KnapSaC passes with `-cppI` to the calls of `sac2c` on
+  the package's own SaC files. Not the same as the include directories of
+  `-Xp -I`, which are for C
+  ([the configuration file](design/configuration-file.md#preprocessor-include-directories)).
 - **`[packages]`**: the table in the root `KnapSaC.toml` of a repository that
   lists the directories of its packages, at each commit
   ([the configuration file](design/configuration-file.md#packages)).
@@ -150,8 +162,12 @@ brings it.
   the source code, the module, the build identity and the keys of the modules
   that it uses. The build identity is the part that does not depend on the
   module: the format of the builds, the target, the options, the version and
-  configuration of `sac2c`, and the trees that `sac2c` finds
+  configuration of `sac2c`, and the trees that `sac2c` finds. The macros of
+  the package's features are in the key, but not in the identity
   ([building](design/building-and-running.md#build-keys)).
+- **Scan key**: the hash that names a scan entry, from the build identity,
+  the macros of the package's features and its preprocessor include
+  directories ([building](design/building-and-running.md#the-module-graph)).
 
 ## Building
 

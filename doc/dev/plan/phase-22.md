@@ -50,6 +50,7 @@ was considered and dropped: other users could not use it.
 ```toml
 [package]
 name = "stdlib"
+cpp-include = "include"
 
 [library]
 dirs = "src"
@@ -72,9 +73,9 @@ fulltypes = ["FULLTYPES"]
   The 15 `.xsac` files, which CMake only copies to a `.sac` name before it
   compiles them, are renamed to `.sac`, and so are their lines in
   `sac-core-ext.txt`.
-- **`EXT_STDLIB` and `FULLTYPES` become features** of the package, which a
-  project that depends on it chooses, as with Cargo's features. 22D3 designs
-  them. `EXT_STDLIB` only adds imports to the modules that re-export others:
+- **`EXT_STDLIB` and `FULLTYPES` become
+  [features](../../design/configuration-file.md#features)** of the package,
+  which a project that depends on it chooses. `EXT_STDLIB` only adds imports to the modules that re-export others:
   `ArrayTransformApl` to `Array`, `Color8`, `Complex` and `Quaternion` to
   `Structures`, `ComplexMath` to `Numerical`, and `ComplexIO` and `FibreIO`
   to `StdIO`. The extension modules exist without it too. CMake turns it on
@@ -85,7 +86,12 @@ fulltypes = ["FULLTYPES"]
   `templates.mac`, with conversions to them, their bounds in `Constants`, and
   reading and printing them in `FibreIO`. CMake leaves it off by default,
   because every type multiplies the generated code, so `fulltypes` is not a
-  default feature. The source keeps its macro names.
+  default feature. The source keeps its macro names. No C file uses either
+  macro, so the C files need neither.
+- **`cpp-include = "include"`** gives the modules the
+  [preprocessor include directory](../../design/configuration-file.md#preprocessor-include-directories)
+  with `builtin.mac`, `templates.mac` and the other macro files, which CMake
+  gives with `-cppI`. The `#include` lines stay as they are.
 - **The CMake build keeps working on the branch.** 16I12 builds the standard
   library from `vendor/stdlib` with CMake, for the other tests with the real
   `sac2c`, and upstream can only merge a branch that does not break the build
@@ -132,7 +138,7 @@ fulltypes = ["FULLTYPES"]
   *Done when:* this phase describes the package's configuration, and I
   approve.
 
-- [ ] 22D3: **Preprocessor options of a package: features and include
+- [x] 22D3: **Preprocessor options of a package: features and include
   directories** (22D2). Only the project's profiles give options, the same
   for every module, so a dependency cannot give its own modules a `-D` or a
   `-cppI`. The standard library needs both: its features (see *The standard
@@ -223,8 +229,27 @@ packages use until then.
   open.
 
 - [ ] 22I4: **Features and include directories of a package** (22D3; after
-  16I12). Implement in KnapSaC what 22D3 designs, with its tests and the
-  user guide. 22D3 may split this step. *Done when:* 22D3 says.
+  16I12). In KnapSaC: `cpp-include` in `[package]`, `[features]`, and
+  `features` and `default-features` of a dependency, with their checks, as
+  [the configuration file](../../design/configuration-file.md#features)
+  says; a package's features in a build as the union of every declaration and
+  of `--features` and `--no-default-features` of `build`, `run` and `debug`,
+  with the error for a feature that the locked version does not define; the
+  `-cppI` and `-D` of a package in its calls of `sac2c`, also with `-M` and in
+  `knapsac debug`; the macros in the build key, with format `3`, and in
+  `build.toml`; the scan key of scan entries and fingerprints; and the
+  fingerprint's new input. The user guide is not written yet (17I2), so only
+  its plan in `doc/dev/docs.md` has the page *Features*. *Done when:* tests
+  show, with a stand-in for `sac2c`, that a dependency's module gets `-D`
+  for its default features, for a feature that another declaration asks for,
+  and none with `default-features = false` from every declaration; that
+  `--features` reaches the project's executables and `--no-default-features`
+  turns its defaults off; that `-cppI` reaches the package's own modules and
+  `-M`, but not a module that uses them, nor the C files; that other features
+  give another build key and scan key, and build a module in `target/`
+  again; and that a missing feature, a bad name, a macro with `SAC_`, and a
+  `cpp-include` directory outside the package or with whitespace in its path
+  are errors with the messages of the design.
 
 - [ ] 22I1: **The standard library as a package** (22D1, 22D2, 22D3, 22D4,
   22D5; after 20I5, 22I4). On the standard library's branch `knapsac`: rename

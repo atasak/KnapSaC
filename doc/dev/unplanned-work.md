@@ -93,6 +93,18 @@ phases, and in what order:
   for a module that cannot be found.
 - **Options for `sac2c` for a single package**, instead of for the whole
   build (see [building](../design/building-and-running.md#options-for-sac2c)).
+  A package can now give its own SaC files only macros, through its features,
+  and `-cppI`, through `cpp-include`.
+- **More of Cargo's [features](../design/configuration-file.md#features):**
+  features that turn on other features, or features of a dependency, such as
+  `ext = ["fulltypes", "stdlib/fulltypes"]`; optional dependencies, which a
+  feature turns on; `--features <package>/<feature>` to choose a dependency's
+  features on the command line; `--all-features`; macros with a value; and
+  the features in the environment of a build script, as Cargo's
+  `CARGO_FEATURE_<NAME>`, with the macros of the features in the key of a
+  script entry. The C files of a package do not get the macros either; a C
+  file that needs one now gets it from a build script. Until then, a package
+  turns on related macros by listing all of them in one feature.
 - **Workspaces** of several packages that are built together, as in Cargo.
   Until then, packages that are developed together use path dependencies.
 - **A command that bundles an executable** with all the dynamically linked

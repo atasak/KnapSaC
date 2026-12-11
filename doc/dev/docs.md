@@ -81,8 +81,9 @@ In this order, in `doc/guide/`:
 |---|---|
 | *Installing* | KnapSaC with `cargo install --features real-directories` (see [restricted file access](../design/file-access.md#the-feature-real-directories)), and the `sac2c` and `git` it needs; `--sac2c` and `KNAPSAC_SAC2C`. |
 | *Your first package* | `knapsac init`, the files it makes, where the SaC sources go, `knapsac build` and `knapsac run`. |
-| *The package* | `KnapSaC.toml`, the library and the executables. |
+| *The package* | `KnapSaC.toml`, the library and the executables; `cpp-include` for macro files that the SaC files include. |
 | *Dependencies* | Dependencies from the package index, from Git with `version`, `branch` or `rev`, and from a path; the lock file and `knapsac update`. |
+| *Features* | `[features]` and `default`, `#ifdef` in the SaC files, choosing features with `features`, `default-features = false`, `--features` and `--no-default-features`. That a package's features are the union of what every package asks for, so a feature must only add; and that a feature that adds re-exported names can make them clash in a package that did not ask for it. |
 | *Building* | Profiles, options of `sac2c`, `knapsac debug`, `target/` and `knapsac clean`. |
 | *C code and build scripts* | The C files of a package, its build script and the libraries for `linkwith`. |
 | *The central cache* | What it holds, `knapsac cache list` and `knapsac cache clean`. |

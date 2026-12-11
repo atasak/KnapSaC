@@ -56,6 +56,7 @@ several packages, and on `utils`, which is next to the project on this machine.
 | `name` | yes | The package's name. A dependency on the package uses this name. |
 | `build` | no | The package's [build script](building-and-running.md#build-scripts), a file in the package. |
 | `build-in` | no | Only with `build`: the directory in the package where the build script runs. Without it, the script runs in an empty directory. |
+| `cpp-include` | no | The package's [preprocessor include directories](#preprocessor-include-directories): a directory, or a list of directories. |
 
 ```toml
 [package]
@@ -77,6 +78,44 @@ build-in = "c"
   must not be, contain or lie inside `target/` or `.git/`. The script may
   read files there, but must not change them (see
   [build scripts](building-and-running.md#build-scripts)).
+
+### Preprocessor include directories
+
+```toml
+[package]
+name = "stdlib"
+cpp-include = "include"
+```
+
+`cpp-include` names the directories in which the C preprocessor that runs on
+the package's SaC files looks for the files of `#include`, such as macro
+files. KnapSaC passes each with `-cppI <dir>`, as an absolute path, to every
+call of `sac2c` on one of the package's modules, and, for the project, on one
+of its executables, also with `-M` (see
+[one call per module](building-and-running.md#one-call-per-module)).
+
+- **Only the package's own SaC files get them.** A module that uses one of the
+  package's modules does not: `sac2c` preprocesses a module before it makes
+  its tree, so the tree holds no `#include`. Nor do the package's C files,
+  whose headers are found through the
+  [include directories](building-and-running.md#c-files) of `-Xp -I`.
+- **Each entry names a directory** inside the package, with the rules of
+  `build-in`: no `..`, not a symbolic link nor with one on its way from the
+  package's directory, and not, nor containing or inside, `target/` or
+  `.git/`. A list is not empty, and has no entry twice.
+- **The absolute path must not contain whitespace, nor the characters that the
+  [cache's location](central-cache.md#location) forbids,** because `sac2c`
+  passes `-cppI` to the shell without quotes. This only concerns a path
+  dependency, as the project's directory and the cache's location are
+  [checked already](building-and-running.md#paths). The error names the
+  package, the directory and the character.
+
+A file that the package includes could instead be given with a relative path,
+such as `#include "../../include/builtin.mac"`, because the preprocessor first
+looks in the directory of the file that includes it. That works without
+`cpp-include`, but every package with shared macro files would have to do it.
+This differs from the thesis, which has no way for a package to give its
+modules options.
 
 **There is no `version` field.** A package's versions are its Git tags (see
 [versions](versions-and-lock-file.md)). A field could disagree with the tag, such
@@ -233,6 +272,113 @@ profile = "release"
 `main` must not be one of the library's files, because every file there is a
 module. A program can use the modules of its own package's library.
 
+## Features
+
+A feature is a named set of macros that a package's SaC files can test with
+`#ifdef`. A package that depends on it chooses its features, after Cargo's
+features:
+
+```toml
+[features]
+default = ["ext"]
+ext = ["EXT_STDLIB"]
+fulltypes = ["FULLTYPES"]
+```
+
+Each key is a feature's name, and each value the macros that it defines. The
+key `default` is not a feature, but lists the **default features**, which are
+on unless they are turned off.
+
+- **A feature's name follows the [rules for package names](#general-rules).**
+  `default` is not a feature's name.
+- **A macro's name is a C identifier**: an ASCII letter or `_`, followed by
+  letters, digits and `_`, at most 64 characters. It has no value: KnapSaC
+  defines it with `-D <macro>`, which gives it the value `1`. A name that
+  starts with `SAC_` is an error, because `sac2c` defines macros such as
+  `SAC_TARGET_seq` and `SAC_BACKEND_C` itself. A list may be empty, and has no
+  macro twice. Two features may define the same macro.
+- **`default` lists features of the table**, each once. Without it, there are no
+  default features.
+- **The macros of the features that are on are defined for the package's own
+  SaC files only**, with `-D`, as the
+  [preprocessor include directories](#preprocessor-include-directories) are:
+  for its modules and, for the project, its executables, also with `-M`. A
+  module that uses the package's modules does not get them. The package's C
+  files and its [build script](building-and-running.md#build-scripts) do not
+  get them either: `sac2c`'s `-D` reaches only the preprocessor that runs on a
+  SaC file.
+
+### Which features are on
+
+A dependency chooses features with two fields (see
+[`[dependencies]`](#dependencies)):
+
+```toml
+[dependencies]
+stdlib = { version = "1.2", features = ["fulltypes"] }
+small = { version = "0.4", default-features = false }
+```
+
+The project chooses its own with `--features` and `--no-default-features` of
+[`knapsac build`](building-and-running.md#knapsac-build), `knapsac run` and
+`knapsac debug`.
+
+- **A package's features in a build are the union** of what every declaration
+  of it asks for: every dependency on it in the `KnapSaC.toml` of the project
+  and of every package that the project depends on, directly or indirectly,
+  at its locked version, and, for the project itself, its command
+  line, which counts as one more declaration. The project can be among its own
+  dependencies' dependencies, because packages may depend on each other in a
+  [cycle](versions-and-lock-file.md#cycles). The default features are on
+  unless every declaration turns them off, with `default-features = false` or
+  `--no-default-features`.
+- **Every declaration counts, also when the build uses none of the modules of
+  the package that declares it.** So the features of a package do not depend
+  on which executables a command builds, and `knapsac run` and
+  `knapsac build` build the same modules with the same macros.
+- **Each module is built once per build**, with the union, so a feature must
+  only add. A package whose modules are built with a feature that a
+  declaration did not ask for must still work for it. A feature that turns
+  something off, or that two declarations need the opposite of, cannot be
+  expressed.
+- **A feature that adds names to a module that re-exports others** can make
+  them clash in a module that also imports those names from elsewhere, also
+  in a package that did not ask for the feature. `EXT_STDLIB` of the standard
+  library, which makes `Array` re-export `ArrayTransformApl`, is such a
+  feature.
+- **A feature that the locked version does not define is an error,** found
+  after the versions are chosen, with the chain of packages that leads to the
+  declaration. It is not a reason to choose another version, so
+  [choosing versions](versions-and-lock-file.md#choosing-versions) does not
+  look at features, and the lock file does not record them:
+
+  ```text
+  error: stdlib 1.2.0 has no feature fulltype
+    integrationtests depends on stdlib with it. The features of stdlib are ext and fulltypes.
+  ```
+
+  ```text
+  error: matrix has no feature fast, which --features asks for
+    matrix has no features.
+  ```
+
+  With features, the second line is
+  `The features of matrix are fast and small.`
+  A longer chain is written as for a dependency on a package without a library,
+  such as `matrix → solvers depends on stdlib with it.`
+- **The macros of a package's features are part of the
+  [build keys](building-and-running.md#build-keys) and
+  [fingerprints](building-and-running.md#fingerprints-what-changed-in-target)
+  of its modules**, so building with other features builds them again, and
+  builds with different features exist side by side in the cache. They do not
+  get a directory of their own in `target/`, as options on the command line do
+  not.
+
+Features that turn on other features, optional dependencies, and choosing a
+dependency's features on the command line are in
+[unplanned work](../dev/unplanned-work.md#later-features). This differs from
+the thesis, which has no features.
+
 ## Profiles
 
 A profile is a named list of options for `sac2c`:
@@ -297,6 +443,8 @@ A dependency comes from one of three places:
 | `rev` | Only with `git`, instead of `version`: a full commit, 40 or 64 hexadecimal digits. KnapSaC makes it lowercase when it reads it, as Git writes commits. |
 | `relative-path` | The package's directory, relative to the directory of this `KnapSaC.toml`. |
 | `absolute-path` | The package's directory, as an absolute path. |
+| `features` | The package's [features](#features) that this package needs, a list of their names, each once. |
+| `default-features` | `false` turns off the package's [default features](#features) for this declaration. The default is `true`. |
 
 - **A dependency from the index** gets the location of its repository from the
   [package index](package-index.md).
@@ -326,7 +474,9 @@ not declared.
 ## Not in the first version
 
 - **Options for single packages.** Options for `sac2c` apply to every module of
-  a build (see [options for `sac2c`](sac2c-options.md)).
+  a build (see [options for `sac2c`](sac2c-options.md)). A package can only
+  give its own SaC files macros, through its [features](#features), and
+  [preprocessor include directories](#preprocessor-include-directories).
 - **Workspaces** of several packages that are built together. Packages that are
   developed together use path dependencies. Workspaces are in
   [unplanned work](../dev/unplanned-work.md#later-features).

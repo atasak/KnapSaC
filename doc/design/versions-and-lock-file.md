@@ -327,6 +327,10 @@ or through other packages:
   [manifest entry](central-cache.md#reading-the-configuration-of-a-version) in
   the central cache. KnapSaC only downloads these for the versions that it
   actually tries, which are usually only the highest one.
+- **Features play no part.** A version that lacks a
+  [feature](configuration-file.md#features) that a dependency asks for is
+  still chosen, and the build then stops with an error. The lock file does not
+  record features.
 - **The versions of a package** come from `git ls-remote --tags` (see
   [the central cache](central-cache.md#listing-the-versions-of-a-package)),
   once per repository per command.
