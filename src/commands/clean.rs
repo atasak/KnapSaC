@@ -68,10 +68,13 @@ pub fn clean(project_dir: &Path, output: &Output) -> Result<Removed, ProjectErro
 }
 
 /// Removes a file, symbolic link or directory without following symbolic
-/// links, and adds the files in it to `removed`.
+/// links, and adds the files in it to `removed`. A directory first gets
+/// write permission for the owner back, because a build script may have
+/// left one without it in its output.
 fn remove(path: &Path, removed: &mut Removed) -> Result<(), FileAccessError> {
     let metadata = file_access::symlink_metadata(path)?;
     if metadata.is_dir() {
+        file_access::add_owner_write_permission(path)?;
         for child in file_access::read_dir(path)? {
             remove(&child, removed)?;
         }

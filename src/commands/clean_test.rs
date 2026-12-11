@@ -53,6 +53,26 @@ fn clean_empties_target_but_keeps_build_lock() {
 }
 
 #[test]
+fn clean_removes_read_only_directories_in_a_script_s_output() {
+    let dir = TestDir::new();
+    let target = dir.join("target");
+    let locked = target.join("x86_64/default/script/utils/locked");
+    file_access::create_dir_all(&locked.join("sub")).unwrap();
+    file_access::write(&locked.join("sub/file"), "x").unwrap();
+    file_access::remove_write_permission(&locked.join("sub/file")).unwrap();
+    file_access::remove_write_permission(&locked.join("sub")).unwrap();
+    file_access::remove_write_permission(&locked).unwrap();
+
+    let removed = clean(dir.path(), &no_output()).unwrap();
+
+    assert_eq!(removed, Removed { files: 1, bytes: 1 });
+    assert_eq!(
+        file_access::read_dir(&target).unwrap(),
+        [target.join("build.lock")]
+    );
+}
+
+#[test]
 fn clean_of_one_file_says_file() {
     let dir = TestDir::new();
     let target = dir.dir("target");

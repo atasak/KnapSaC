@@ -152,6 +152,9 @@ too. The central cache does not change.
   wait for a program that `knapsac run` started. The lock file stays: removing
   it while another command waits for it would let two commands build the
   project at once.
+- **Directories get write permission back first**, for the owner, because a
+  build script may leave a read-only directory in its output. Symbolic links
+  are removed, not followed.
 - **It prints what it removed**, as `Removed 1204 files, 312.5 MiB`.
 - **Without `target/`,** it does nothing and succeeds.
 

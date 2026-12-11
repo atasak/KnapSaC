@@ -493,7 +493,7 @@ it, and describes what a package needs from KnapSaC for it.
   variable of its own instead of `../../../../go` (R15). *Done when:* the
   tests pass unchanged, apart from that test's script.
 
-- [ ] 16I13: **`knapsac clean` with read-only directories** (after 16I9;
+- [x] 16I13: **`knapsac clean` with read-only directories** (after 16I9;
   found in 16I9). `knapsac clean` removes `target/` without giving write
   permission back, so a read-only directory that a build script left in its
   output makes it fail. Give write permission back before removing, with the
