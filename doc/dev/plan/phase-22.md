@@ -234,14 +234,60 @@ gives no options to its own modules. It needs none.
   the `Makefile` are `-t seq`, `-t seq -check p` and `-t mt_pth` on the
   command line. `-check p` is not a second profile, and not the target
   `seq_checks`, which is `seq` with `-check p` in another installed variant.
-  The `Makefile` builds no `-check p` variant of `fft`, `fmg` and `nbody`;
-  whether the variant builds them is left to 22D6.
+  The test builds no `-check p` variant of `fft`, `fmg` and `nbody`, which
+  have no `CHECK` line (see *Running the integration tests*).
 - **The standard library gets the programs' options too.** The `Makefile`
   links every variant with the installed standard library, built with
   CMake's options and, for `-check p`, without checks. With KnapSaC, its
   modules are built with `-maxwlur 9 -maxwlmp 1`, and with `-check p` in that
   variant, so their code is checked too. So each of the three variants builds
   the modules it needs once, each with its own build key.
+
+**Running the integration tests.** One test with the real `sac2c`,
+`with_the_real_sac2c_runs_the_integration_tests` in `tests/run.rs`, builds
+and runs the programs of IntegrationTests with `knapsac run`, as `test.sh`
+does with the `Makefile`'s programs.
+
+- **A test in `tests/`, not a script in `dev/` or a command of KnapSaC.**
+  Its `TestDir` already keeps to the [rules for tests](../claude.md#tests)
+  and [restricted file access](../../design/file-access.md): a new
+  temporary directory outside every repository, `KNAPSAC_TEST_DIR`, and
+  local remotes. A script would repeat this in shell, and a test command
+  would add a feature to KnapSaC for this test alone. `knapsac run` builds
+  only the executable that it runs, which is what the test is about.
+- **Its setup** is the one of *Where the packages live*: the files of
+  `vendor/integrationtests`, without `.git` and without a `KnapSaC.lock`,
+  are copied into the `TestDir`, the commit checked out in `vendor/stdlib`
+  is pushed as branch `knapsac` to a bare repository there, and the `git`
+  URL of the dependency on `stdlib` is replaced with that repository. It
+  puts `KNAPSAC_SAC2C_WITHOUT_STDLIB` first in the `PATH` of KnapSaC, as
+  the test of 22I1 does, and is skipped when the variable is not set.
+- **The arguments come from the programs**, from the lines `SEQ`, `CHECK`
+  and `MT` at their start, as in `test.sh`, not from the test. The programs
+  are the `[[executable]]`s of `KnapSaC.toml`, so a program that upstream
+  adds is run too. A variant is built and run only when its line exists:
+  `SEQ` with `-t seq`, `CHECK` with `-t seq -check p`, and `MT` with
+  `-t mt_pth`, each as `knapsac run <name> -t … -- <arguments>` in the
+  copy's root. A line that does not start with its word, such as `nbody`'s
+  `-CHECK`, does not count. So `-check p` builds and runs five programs,
+  without `fft`, `fmg` and `nbody`, which have no `CHECK` line: the
+  programs that `test.sh` runs with it. The `Makefile` also builds `fmg_p`,
+  which `test.sh` never runs.
+- **`MT` runs with `SAC_PARALLEL=4`** in the environment of `knapsac run`,
+  which the program gets. `test.sh`'s variable `MT` is not taken over: the
+  test takes nothing from the user's environment.
+- **Only the exit codes are checked.** Every `knapsac run` must exit with 0,
+  which covers the build, the link with the package's modules and the run.
+  A failure shows the program's output. The output is not compared: it
+  contains times, and the results of `MT` can differ from `SEQ` in their
+  last digits, because its reductions add in another order. Checking the
+  results is for upstream (see
+  [unplanned work](../unplanned-work.md#later-features)).
+- **It runs with the other tests with the real `sac2c`**, so in
+  `all_checks.py`. Each of the three variants builds the standard library's
+  modules that it needs, which may take several minutes. If 22I3 finds that
+  too slow, the test is linked to existing builds of the standard library
+  instead; how is decided then.
 
 - [x] **Design steps** (*Steps and phases* in doc/dev/claude.md).
 
@@ -317,7 +363,7 @@ gives no options to its own modules. It needs none.
   options of the standard library are needed rather than tuning.
   *Done when:* this phase says how each variant is built, and I approve.
 
-- [ ] 22D6: **Running the integration tests** (22D1, 22D5). The programs
+- [x] 22D6: **Running the integration tests** (22D1, 22D5). The programs
   take the arguments of the `SEQ`, `CHECK` and `MT` lines at their start
   (`nbody`'s `-CHECK` is switched off), and `test.sh` runs the `MT` variant
   with `SAC_PARALLEL=4` and checks neither output nor exit codes. Decide how
@@ -415,10 +461,15 @@ packages use until then.
   packages live* says, and the profile `tests` on its eight executables, as
   *Targets and options* says. *Done when:* this phase's design says.
 
-- [ ] 22I3: **Running the integration tests** (22D6; after 22I2). Run the
-  programs of IntegrationTests with KnapSaC, as the design says, and add the
-  run to the checks or to its own script. *Done when:* this phase's design
-  says.
+- [ ] 22I3: **Running the integration tests** (22D6; after 22I2). Write
+  `with_the_real_sac2c_runs_the_integration_tests` in `tests/run.rs`, as
+  *Running the integration tests* says. *Done when:*
+  `dev/scripts/with_sac2c.sh cargo test --no-fail-fast with_the_real_sac2c`
+  runs every variant that has its line, 21 runs of the eight programs, each
+  exiting with 0; the test is skipped without
+  `KNAPSAC_SAC2C_WITHOUT_STDLIB`; and its time is noted in the commit. If
+  it is too slow for the checks, stop and ask how to link it to existing
+  builds of the standard library.
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
 

@@ -89,6 +89,12 @@ phases, and in what order:
   the checks that compare fields. A test could validate the example
   manifests of the tests against it, so that it stays in step with the
   design.
+- **Expected results in IntegrationTests**, for example a line with the
+  expected value next to `SEQ`, `CHECK` and `MT` at the start of each
+  program, which upstream would add. The test of
+  [phase 22](plan/phase-22.md) now checks only exit codes, because the
+  output contains times and the results of `mt_pth` can differ in their last
+  digits.
 - **An index from modules to packages**, so that KnapSaC can suggest a package
   for a module that cannot be found.
 - **Options for `sac2c` for a single package**, instead of for the whole
