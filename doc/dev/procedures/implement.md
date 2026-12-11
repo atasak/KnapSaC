@@ -22,7 +22,9 @@ work. In Claude Code: `/implement`.
 - **The report** to the orchestrator is short: done, with the commit, or
   waiting, with the question, the options, a recommendation and the stash's
   message. It also names every refused command, exactly as it was run, and what
-  the step did instead.
+  the step did instead, and every flaky test it saw, for which the
+  orchestrator adds a step (see
+  [What needs the user](finish-step.md#what-needs-the-user)).
 - **The order is the phase file's.** A waiting step is skipped, and so is every
   step that depends on it, directly or through other steps (see the dependencies
   in [Writing steps](../plan/index.md#writing-steps)). A step that names no

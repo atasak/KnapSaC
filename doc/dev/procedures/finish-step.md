@@ -69,8 +69,9 @@ A point goes in [To review](../to_review.md) only if it is one of these:
   [Small and big decisions](implement.md#small-and-big-decisions)).
 - **A changed or removed test that now checks less,** with its reason.
 - **Something left broken or undone:** a part of the *Done when* that is not
-  met, a check that did not run, a flaky test, or a bug found and not fixed,
-  with the step that will handle it, if one is planned.
+  met, a check that did not run, or a bug found and not fixed, with the step
+  that will handle it, if one is planned. A flaky test is not for the user:
+  see below.
 - **A refused command that was needed,** and what was done instead.
 
 **For these groups, the AI takes its own recommendation,** without asking the
@@ -84,7 +85,12 @@ user's opinion. They go in the commit message, not in
 - small decisions that follow from the design, the conventions or an existing
   pattern;
 - points that a later step or a review finding already handles;
-- refused commands that were not needed.
+- refused commands that were not needed;
+- a flaky test: add a step to the current phase that fixes it, before
+  *All checks*. Choose a design step if the fix needs a decision in the
+  design, and otherwise an implementation step. A subagent of a
+  [phase run](implement.md) names the flaky test in its report instead, and
+  the orchestrator adds the step.
 
 ## The commit
 

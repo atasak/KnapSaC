@@ -501,6 +501,18 @@ it, and describes what a package needs from KnapSaC for it.
   *Done when:* a test shows `knapsac clean` removing a `target/` with a
   read-only directory in a script's output.
 
+- [ ] 16I14: **The flaky test of the index lock** (after 16I8; found in
+  16I8). In one full `cargo test`,
+  `waiting_for_the_lock_of_the_index_is_said_once`
+  (`src/index/index_test.rs`) found a second `Waiting for another KnapSaC
+  process` line in its output, although each test has its own output buffer
+  and cache. 16I8 then made the test check only that no warning is printed.
+  Find where the line comes from, for example another lock that the thread
+  waits for, fix the cause, and let the test check again that the message is
+  said once. *Done when:* the cause is named in the commit message, the test
+  checks the whole output again, and it passes in 20 full runs of
+  `cargo test`.
+
 - [ ] **All checks** (*Procedures* in doc/dev/claude.md).
 
 - [ ] **Wrap-up** (*Procedures* in doc/dev/claude.md).

@@ -218,7 +218,9 @@ packages use until then.
   `dev/scripts/with_sac2c.sh cargo test --no-fail-fast with_the_real_sac2c`
   in the background, check the result, fix the script if the build fails,
   remove the local builds from `all_checks.py` and from the row in
-  `all-checks.md`, and tick the step. No decisions are open.
+  `all-checks.md`, remove the user's old standard library build in
+  `target/stdlib/` (the user agreed), and tick the step. No decisions are
+  open.
 
 - [ ] 22I4: **Features and include directories of a package** (22D3; after
   16I12). Implement in KnapSaC what 22D3 designs, with its tests and the
