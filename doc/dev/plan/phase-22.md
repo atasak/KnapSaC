@@ -127,8 +127,8 @@ three objects that have no C file next to their SaC file.
   `FibreScan.tab.h`, and no two have the same name, also not one of
   `sac2c`'s. Every `#pragma header` of the package's own headers is
   commented out; the only one left is `<math.h>`. There is no `linkwith`.
-- **CMake's `-Wno-…` flags** are left to 22D5, which decides the warning
-  flags of `-Xc`. `sac2c`'s C flags for the runtime contain `-Werror`, so a
+- **CMake's `-Wno-…` flags** are not used (see *Targets and options*).
+  `sac2c`'s C flags for the runtime contain `-Werror`, so a
   warning in a C file fails the build, but with GCC every C file and the
   generated code compile without these flags. `wordsize.c` does not compile
   with `-Wstrict-prototypes`, but no SaC file links it, so neither CMake nor
@@ -188,8 +188,60 @@ three objects that have no C file next to their SaC file.
   the target and options of KnapSaC's command. A script of its own for
   `cmake -P` works without a change to KnapSaC, because
   `#!/usr/bin/cmake -P` passes the command on in `CMAKE_ARGV3` and after, but
-  would only add CMake as a requirement. It becomes worth it if 22D5 needs
-  CMake's checks of which `-Wno-…` flags the C compiler takes.
+  would only add CMake as a requirement. It becomes worth it if the package
+  needs CMake's checks of which `-Wno-…` flags the C compiler takes.
+
+**Targets and options.** Every module of a build gets the project's options,
+and the profiles of dependencies are ignored (see
+[options for `sac2c`](../../design/sac2c-options.md)), so the standard library
+gives no options to its own modules. It needs none.
+
+- **The standard library has no targets of its own.** It is built for the
+  target of the project's build. CMake's `TARGETS` (`seq`, `seq_checks` and
+  `mt_pth`) only choose which variants are installed. Its only parts that
+  depend on the target are the `#ifdef SAC_BACKEND_CUDA` of `Benchmarking`
+  and the build script's `bench.o`; `MTClock`'s C file is compiled for every
+  target. The test of 22I1 builds it for `seq`, and for `cuda` when `sac2c`
+  has it; IntegrationTests builds it for `seq`, `seq` with `-check p`, and
+  `mt_pth`.
+- **CMake's `-maxoptcyc 2 -linksetsize 500` are dropped.** Both only make
+  the build faster: `-maxoptcyc` limits the optimisation cycles (`sac2c`'s
+  default is 10), and `-linksetsize` is the number of functions in each
+  generated C file (default 10). Without them the standard library builds
+  more slowly. A project can put them in its profile, but then they apply to
+  its own modules too. Options for the modules of one dependency are in
+  [unplanned work](../unplanned-work.md#later-features).
+- **No warning flags of `-Xc`.** CMake gives its checked `-Wno-…` flags only
+  to the generated C of the modules and to the Flex and Bison objects; its C
+  files get none. With GCC everything compiles without them (see *The C code
+  and the build script*). Most of them are for clang on macOS, which is not
+  tested here. That gap and its workaround are in
+  [unplanned work](../unplanned-work.md#later-features).
+- **IntegrationTests has one profile, on all eight executables:**
+
+  ```toml
+  [profile.tests]
+  sac2c = ["-maxwlur", "9", "-maxwlmp", "1"]
+
+  [[executable]]
+  name = "fft"
+  main = "src/fft.sac"
+  profile = "tests"
+  ```
+
+  and the same for the other seven. The two options only tune, but they
+  stay, because they are what the test suite tests. The three variants of
+  the `Makefile` are `-t seq`, `-t seq -check p` and `-t mt_pth` on the
+  command line. `-check p` is not a second profile, and not the target
+  `seq_checks`, which is `seq` with `-check p` in another installed variant.
+  The `Makefile` builds no `-check p` variant of `fft`, `fmg` and `nbody`;
+  whether the variant builds them is left to 22D6.
+- **The standard library gets the programs' options too.** The `Makefile`
+  links every variant with the installed standard library, built with
+  CMake's options and, for `-check p`, without checks. With KnapSaC, its
+  modules are built with `-maxwlur 9 -maxwlmp 1`, and with `-check p` in that
+  variant, so their code is checked too. So each of the three variants builds
+  the modules it needs once, each with its own build key.
 
 - [x] **Design steps** (*Steps and phases* in doc/dev/claude.md).
 
@@ -256,7 +308,7 @@ three objects that have no C file next to their SaC file.
   script and every gap is a design change or in unplanned work, and I
   approve.
 
-- [ ] 22D5: **Targets and options** (22D2). The standard library builds for
+- [x] 22D5: **Targets and options** (22D2). The standard library builds for
   `seq`, `seq_checks` and `mt_pth` with `-maxoptcyc 2 -linksetsize 500` and
   warning flags of `-Xc`. IntegrationTests builds its programs with
   `-maxwlur 9 -maxwlmp 1` as `seq`, `seq` with `-check p` (not the target
@@ -348,7 +400,7 @@ packages use until then.
   22D5; after 20I5, 22I4). On the standard library's branch `knapsac`: rename
   the 15 `.xsac` files and their lines in `cmake/sac-core-ext.txt` to `.sac`,
   and write `KnapSaC.toml` and `knapsac-build-c.sh`, as *The standard
-  library's package*, *The C code and the build script* and the design say. In KnapSaC: the second `sac2crc` of
+  library's package*, *The C code and the build script*, *Targets and options* and the design say. In KnapSaC: the second `sac2crc` of
   `dev/scripts/with_sac2c.sh`, without the standard library, and
   `KNAPSAC_SAC2C_WITHOUT_STDLIB`. *Done when:* the CMake build of the branch
   still builds every module for `seq`; a test with the real `sac2c` builds
@@ -360,7 +412,8 @@ packages use until then.
 - [ ] 22I2: **The integration tests as a package** (22D1, 22D5; after 22I1).
   Write the configuration of IntegrationTests on its branch `knapsac`, with a
   dependency on the standard library's branch `knapsac`, as *Where the
-  packages live* says. *Done when:* this phase's design says.
+  packages live* says, and the profile `tests` on its eight executables, as
+  *Targets and options* says. *Done when:* this phase's design says.
 
 - [ ] 22I3: **Running the integration tests** (22D6; after 22I2). Run the
   programs of IntegrationTests with KnapSaC, as the design says, and add the

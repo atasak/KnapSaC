@@ -94,7 +94,23 @@ phases, and in what order:
 - **Options for `sac2c` for a single package**, instead of for the whole
   build (see [building](../design/building-and-running.md#options-for-sac2c)).
   A package can now give its own SaC files only macros, through its features,
-  and `-cppI`, through `cpp-include`.
+  and `-cppI`, through `cpp-include`. One form is Cargo's
+  `[profile.<name>.package.<package>]`: the project gives options to the
+  modules of one dependency. The standard library's CMake build uses
+  `-maxoptcyc 2 -linksetsize 500` to build faster; as a package it builds
+  without them, more slowly (see
+  [phase 22](plan/phase-22.md), *Targets and options*).
+- **Warnings of the standard library with clang.** `sac2c` compiles the
+  generated C and the C files with `-Werror`. The standard library's CMake
+  build adds `-Xc -Wno-…` flags, checked against the C compiler, to the
+  generated C of its modules (`c2x-compat`, `gnu-line-marker`,
+  `stringop-overflow`, `comma`, `unreachable-code`) and to its Flex and Bison
+  objects. Its package uses none, because with GCC everything compiles
+  without them, and it cannot give options to its own modules. With clang,
+  as on macOS, this is not tested. Workaround: the project's profile adds
+  the `-Xc -Wno-…` flags; the build script can add its own for the Flex and
+  Bison objects. Warnings in generated code are best switched off in
+  `sac2c`'s own `RCCCFLAGS`.
 - **More of Cargo's [features](../design/configuration-file.md#features):**
   features that turn on other features, or features of a dependency, such as
   `ext = ["fulltypes", "stdlib/fulltypes"]`; optional dependencies, which a
