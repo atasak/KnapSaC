@@ -51,6 +51,7 @@ was considered and dropped: other users could not use it.
 [package]
 name = "stdlib"
 cpp-include = "include"
+build = "knapsac-build-c.sh"
 
 [library]
 dirs = "src"
@@ -109,6 +110,87 @@ fulltypes = ["FULLTYPES"]
   installed module and a package's module are the same library, after which
   the second `sac2crc` may go.
 
+**The C code and the build script.** KnapSaC compiles the standard
+library's C files itself, as [C files](../../design/building-and-running.md#c-files)
+says, with nothing in the package for them, and a build script makes the
+three objects that have no C file next to their SaC file.
+
+- **`ccmod` instead of CMake's `ccrmod` changes nothing.** Outside CUDA both
+  get `%cppflags% %compileflags%`; `ccmod` only preprocesses into a `.i`
+  first. Every C file that a `linkobj` names compiles with
+  `sac2c -t seq -Xp -I<its directory> -cc ccmod`. CMake's `-noprelude` does
+  nothing with `-cc`, because `sac2c` returns before it loads the prelude.
+- **Its flags are not needed.** No C file uses `HAVE_CONFIG_H`, `EXT_STDLIB`
+  or `FULLTYPES`, and none needs the `-I include` of CMake's
+  `SAC2C_EXTRA_INC`. Every header that a C file includes is next to it,
+  apart from `sac2c`'s `sac.h` and `sacinterface.h` and the generated
+  `FibreScan.tab.h`, and no two have the same name, also not one of
+  `sac2c`'s. Every `#pragma header` of the package's own headers is
+  commented out; the only one left is `<math.h>`. There is no `linkwith`.
+- **CMake's `-Wno-…` flags** are left to 22D5, which decides the warning
+  flags of `-Xc`. `sac2c`'s C flags for the runtime contain `-Werror`, so a
+  warning in a C file fails the build, but with GCC every C file and the
+  generated code compile without these flags. `wordsize.c` does not compile
+  with `-Wstrict-prototypes`, but no SaC file links it, so neither CMake nor
+  KnapSaC compiles it.
+- **The build script, `knapsac-build-c.sh`**, does only the C work that a C
+  file next to the SaC file cannot do, not the build of the SaC modules.
+  Flex and Bison make the C of `lex.FibreScan.o` and `FibreScan.tab.o` of
+  `FibreIO`, and on the backend `Cuda`, `nvcc` makes
+  `src/CudaBenchmarking/bench.o` from `bench.cu`:
+
+  ```sh
+  #!/bin/sh
+  # Makes the objects of the standard library that KnapSaC cannot compile from
+  # a C file next to the SaC file. "$@" is <sac2c> -t <target> <options>.
+  set -e
+  for tool in flex bison; do
+      command -v "$tool" >/dev/null ||
+          { echo "the standard library needs $tool to build FibreIO" >&2; exit 1; }
+  done
+  fibre="$KNAPSAC_PACKAGE_DIR/src/stdio/src/FibreIO"
+  bison --defines=FibreScan.tab.h -o FibreScan.tab.c "$fibre/FibreScan.y"
+  flex -PFibreScan -o lex.FibreScan.c "$fibre/FibreScan.l"
+  mkdir -p "$KNAPSAC_OUT_DIR/src/FibreIO"
+  for c in FibreScan.tab lex.FibreScan; do
+      "$@" -Xp "-I$fibre" -Xp "-I$PWD" -cc ccmod -o "$PWD/$c.o" "$c.c"
+      mv "$c.o" "$KNAPSAC_OUT_DIR/src/FibreIO/"
+  done
+  # The Scan*.c files of FibreIO, which KnapSaC compiles, include it.
+  cp FibreScan.tab.h "$KNAPSAC_OUT_DIR/"
+
+  if [ "$("$@" -CBACKEND)" = Cuda ]; then
+      mkdir -p "$KNAPSAC_OUT_DIR/src/CudaBenchmarking"
+      "$@" -cc ccmod -o "$PWD/bench.o" \
+          "$KNAPSAC_PACKAGE_DIR/src/auxiliary/src/CudaBenchmarking/bench.cu"
+      mv bench.o "$KNAPSAC_OUT_DIR/src/CudaBenchmarking/"
+  fi
+  ```
+
+  The objects go to `<out>/<path>.o` with the path of the `linkobj`, where
+  KnapSaC [finds them](../../design/building-and-running.md#what-a-build-script-makes).
+  `FibreScan.tab.h` directly in the output makes it an include directory of
+  the package's modules, so the C files of `FibreIO` get it. The generated C
+  and the `.i` files stay in the working directory.
+- **The generated C is not checked in**, so that `FibreScan.y` and
+  `FibreScan.l` stay the only source, as in the CMake build. The package
+  needs `flex` and `bison`, as CMake does.
+- **The CUDA object follows the backend, not the target's name.** The SaC
+  code chooses it with `#ifdef SAC_BACKEND_CUDA`, which only the backend
+  `Cuda` defines. CMake matches the names `^cuda.*` and `multi_gpu`, which
+  misses `sac2c`'s targets `MBair_cuda` and `MBpro_cuda` and a user's own
+  target, whose modules then link an object that was not made, and builds it
+  for nothing for `cudahybrid`, whose backend `CudaHybrid` links the C99
+  `bench.o`.
+- **A script for `sh`, not CMake.** The existing CMake build makes every
+  module for every target in `TARGETS`, runs `sac2c -M` on all modules when
+  it is configured, has no target for the objects alone, and does not take
+  the target and options of KnapSaC's command. A script of its own for
+  `cmake -P` works without a change to KnapSaC, because
+  `#!/usr/bin/cmake -P` passes the command on in `CMAKE_ARGV3` and after, but
+  would only add CMake as a requirement. It becomes worth it if 22D5 needs
+  CMake's checks of which `-Wno-…` flags the C compiler takes.
+
 - [x] **Design steps** (*Steps and phases* in doc/dev/claude.md).
 
 - [x] 22D1: **Where the packages live** (stands alone). The two repositories
@@ -163,7 +245,7 @@ fulltypes = ["FULLTYPES"]
   work with the workaround of relative includes. *Done when:* the design
   pages and the user guide say this, and I approve.
 
-- [ ] 22D4: **The C code and the build script** (22D2). Check the standard
+- [x] 22D4: **The C code and the build script** (22D2). Check the standard
   library's C files against [C files](../../design/building-and-running.md#c-files):
   CMake compiles them with `-cc ccrmod` and they include `sac.h`, while
   KnapSaC uses `ccmod`; `-DHAVE_CONFIG_H` is left over, because `config.h`
@@ -228,6 +310,17 @@ packages use until then.
   `target/stdlib/` (the user agreed), and tick the step. No decisions are
   open.
 
+  *Note:* during 22D4, `target/sac/sac2c` was configured again with CUDA
+  (the old `CMakeCache.txt` and `knapsac-built` are kept aside as
+  `*.no-cuda`), and its build failed in `libsac-cuda` with GCC 16 (see
+  *22D4* in `to_review.md`). The user asked for this order, without stopping
+  to ask in between: remove the build in `target/sac/sac2c` completely and
+  build `sac2c` from scratch with `-DCUDA=ON`. If that fails, remove it again
+  and build it with `-DCUDA=OFF`. Once `sac2c` works, build the standard
+  library in `target/sac/stdlib` again from scratch, with CUDA if `sac2c`
+  has it. `dev/scripts/with_sac2c.sh` passes no `-DCUDA` now, so CMake finds
+  CUDA by itself.
+
 - [ ] 22I4: **Features and include directories of a package** (22D3; after
   16I12). In KnapSaC: `cpp-include` in `[package]`, `[features]`, and
   `features` and `default-features` of a dependency, with their checks, as
@@ -254,14 +347,15 @@ packages use until then.
 - [ ] 22I1: **The standard library as a package** (22D1, 22D2, 22D3, 22D4,
   22D5; after 20I5, 22I4). On the standard library's branch `knapsac`: rename
   the 15 `.xsac` files and their lines in `cmake/sac-core-ext.txt` to `.sac`,
-  and write `KnapSaC.toml` and the build script, as *The standard library's
-  package* and the design say. In KnapSaC: the second `sac2crc` of
+  and write `KnapSaC.toml` and `knapsac-build-c.sh`, as *The standard
+  library's package*, *The C code and the build script* and the design say. In KnapSaC: the second `sac2crc` of
   `dev/scripts/with_sac2c.sh`, without the standard library, and
   `KNAPSAC_SAC2C_WITHOUT_STDLIB`. *Done when:* the CMake build of the branch
   still builds every module for `seq`; a test with the real `sac2c` builds
   the package with and without `fulltypes`, and with
   `default-features = false`, and is skipped without
-  `KNAPSAC_SAC2C_WITHOUT_STDLIB`; and the rest of this phase's design says.
+  `KNAPSAC_SAC2C_WITHOUT_STDLIB`; the test also builds `Benchmarking` for
+  the target `cuda` when `sac2c` has it, and skips that part otherwise; and the rest of this phase's design says.
 
 - [ ] 22I2: **The integration tests as a package** (22D1, 22D5; after 22I1).
   Write the configuration of IntegrationTests on its branch `knapsac`, with a

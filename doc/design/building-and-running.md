@@ -679,8 +679,14 @@ build = "build.sh"
 #!/bin/sh
 set -e
 # "$@" is the command that compiles C for this build: <sac2c> -t <target> <options>
-"$@" -Xp -DFFT_FAST -cc ccmod -o "$KNAPSAC_OUT_DIR/twiddle.o" "$KNAPSAC_PACKAGE_DIR/src/twiddle.c"
+"$@" -Xp -DFFT_FAST -cc ccmod -o "$PWD/twiddle.o" "$KNAPSAC_PACKAGE_DIR/src/twiddle.c"
+mv twiddle.o "$KNAPSAC_OUT_DIR/"
 ```
+
+The script compiles in its [working directory](#how-it-runs) and moves only the
+object into its output, because `-cc ccmod` leaves the preprocessed
+`twiddle.i` next to the object, and the output of a package from the index or
+from Git is kept in the cache.
 
 #### How it runs
 
