@@ -546,6 +546,15 @@ packages use until then.
 
 - [ ] **Full review** (*Procedures* in doc/dev/claude.md).
 
+  *Note:* the user asked for this review to cover the whole of KnapSaC, not
+  only what this phase changed: all of its design, code, tests and
+  documentation, with the same points to look for. After this phase, KnapSaC
+  is to be ready for testing by real users, so the review also looks for what
+  stands in the way of that, such as unclear messages, missing or outdated
+  documentation for a first user, and rough edges in everyday commands. The
+  subagent may be split by area if one cannot read everything; the findings
+  are still handled together.
+
 - [ ] **All checks** (*Procedures* in doc/dev/claude.md).
 
 - [ ] **Wrap-up** (*Procedures* in doc/dev/claude.md).
