@@ -513,6 +513,6 @@ it, and describes what a package needs from KnapSaC for it.
   checks the whole output again, and it passes in 20 full runs of
   `cargo test`.
 
-- [ ] **All checks** (*Procedures* in doc/dev/claude.md).
+- [x] **All checks** (*Procedures* in doc/dev/claude.md).
 
 - [ ] **Wrap-up** (*Procedures* in doc/dev/claude.md).
